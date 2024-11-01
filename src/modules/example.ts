@@ -1,18 +1,5 @@
 import { Express, Request, Response } from 'express';
-
-interface ModuleInfo {
-  name: string;
-  description: string;
-  version: string;
-  moduleVersion: string;
-  author: string;
-  license: string;
-}
-
-interface Module {
-  info: ModuleInfo;
-  init: (app: Express) => void;
-}
+import { Module } from '../handlers/moduleInit';
 
 const exampleModule: Module = {
   info: {
