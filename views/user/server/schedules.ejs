@@ -12,7 +12,7 @@
         { label: 'Schedules' }
       ] }) %>
       <!-- Page Header: title + meta left, buttons right -->
-      <div class="px-4 sm:px-8 pt-4">
+      <div class="px-4 sm:px-8 pt-4 pb-2 sm:pb-6">
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="flex-1 min-w-0">
             <%- include('../../components/serverHeader') %>
@@ -37,7 +37,7 @@
       <div id="server-page-body">
 
       <!-- Schedules -->
-      <div class="px-6">
+      <div class="px-6 mt-8">
         <% if (schedules.length > 0) { %>
           <div class="al-card rounded-xl overflow-hidden p-0">
             <% schedules.forEach((schedule, i) => { %>
