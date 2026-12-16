@@ -8,6 +8,7 @@ import axios from 'axios';
 import { Buffer } from 'buffer';
 import { getParamAsString, getParamAsNumber } from "../../utils/typeHelpers";
 import { daemonSchemeSync } from '../../handlers/utils/core/daemonRequest';
+import crypto from 'crypto';
 
 
 function generateApiKey(length: number): string {
@@ -15,7 +16,7 @@ function generateApiKey(length: number): string {
     'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let result = '';
   for (let i = 0; i < length; i++) {
-    const randomIndex = Math.floor(Math.random() * characters.length);
+    const randomIndex = crypto.randomInt(0, characters.length);
     result += characters[randomIndex];
   }
   return result;
