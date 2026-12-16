@@ -238,21 +238,64 @@
     }
 
     const heavyEl = document.getElementById('sv-heavy');
-    heavyEl.innerHTML = s.topServers.map(sv => `
-      <div class="flex items-center gap-4 px-5 py-3">
-        <div class="min-w-0 flex-1">
-          <p class="text-sm text-neutral-700 dark:text-neutral-300 truncate font-medium">${sv.name}</p>
-          <p class="text-xs text-neutral-400">${sv.owner} · ${sv.image}</p>
-        </div>
-        <div class="flex items-center gap-3 shrink-0 text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
-          <span>${fmt(sv.memory)} MB</span>
-          <span class="text-neutral-300 dark:text-neutral-600">·</span>
-          <span>${sv.cpu}%</span>
-          <span class="text-neutral-300 dark:text-neutral-600">·</span>
-          <span>${sv.storage} GB</span>
-        </div>
-        ${sv.suspended ? '<span class="text-[10px] font-medium text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 px-1.5 py-0.5 rounded-md shrink-0">Suspended</span>' : ''}
-      </div>`).join('') || '<p class="px-5 py-4 text-sm text-neutral-400">No servers.</p>';
+    heavyEl.textContent = '';
+    if (!s.topServers.length) {
+      const empty = document.createElement('p');
+      empty.className = 'px-5 py-4 text-sm text-neutral-400';
+      empty.textContent = 'No servers.';
+      heavyEl.appendChild(empty);
+      return;
+    }
+
+    s.topServers.forEach(sv => {
+      const row = document.createElement('div');
+      row.className = 'flex items-center gap-4 px-5 py-3';
+
+      const info = document.createElement('div');
+      info.className = 'min-w-0 flex-1';
+
+      const nameEl = document.createElement('p');
+      nameEl.className = 'text-sm text-neutral-700 dark:text-neutral-300 truncate font-medium';
+      nameEl.textContent = sv.name;
+
+      const metaEl = document.createElement('p');
+      metaEl.className = 'text-xs text-neutral-400';
+      metaEl.textContent = `${sv.owner} · ${sv.image}`;
+
+      info.append(nameEl, metaEl);
+
+      const stats = document.createElement('div');
+      stats.className = 'flex items-center gap-3 shrink-0 text-xs text-neutral-500 dark:text-neutral-400 tabular-nums';
+
+      const memEl = document.createElement('span');
+      memEl.textContent = `${fmt(sv.memory)} MB`;
+
+      const sep1 = document.createElement('span');
+      sep1.className = 'text-neutral-300 dark:text-neutral-600';
+      sep1.textContent = '·';
+
+      const cpuEl = document.createElement('span');
+      cpuEl.textContent = `${sv.cpu}%`;
+
+      const sep2 = document.createElement('span');
+      sep2.className = 'text-neutral-300 dark:text-neutral-600';
+      sep2.textContent = '·';
+
+      const storageEl = document.createElement('span');
+      storageEl.textContent = `${sv.storage} GB`;
+
+      stats.append(memEl, sep1, cpuEl, sep2, storageEl);
+      row.append(info, stats);
+
+      if (sv.suspended) {
+        const badge = document.createElement('span');
+        badge.className = 'text-[10px] font-medium text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 px-1.5 py-0.5 rounded-md shrink-0';
+        badge.textContent = 'Suspended';
+        row.appendChild(badge);
+      }
+
+      heavyEl.appendChild(row);
+    });
   }
 
   function renderNodes(d) {
