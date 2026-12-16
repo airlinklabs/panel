@@ -50,24 +50,22 @@ export const isAuthenticatedForServer =
 export const isAuthenticatedForServerWS =
   (serverIdParam: string = 'id', passwordParam: string = 'password') =>
   async (ws: WebSocket, req: any, next: NextFunction): Promise<void> => {
-    const userId = req.session?.user?.id || +req.query.userId;
+    const userId = req.session?.user?.id;
     const password = req.params[passwordParam];
 
-    if (!userId) {
+    if (!userId && !password) {
       ws.close();
       return;
     }
 
     try {
-      const user = await prisma.users.findUnique({ where: { id: userId } });
-      if (!user) {
-        ws.close();
-        return;
-      }
-
-      if (user.isAdmin) {
-        next();
-        return;
+      let user = null;
+      if (userId) {
+        user = await prisma.users.findUnique({ where: { id: userId } });
+        if (user?.isAdmin) {
+          next();
+          return;
+        }
       }
 
       const serverId = req.params[serverIdParam];
@@ -76,7 +74,7 @@ export const isAuthenticatedForServerWS =
         include: { owner: true },
       });
 
-      if (server?.ownerId === req.session?.user?.id) {
+      if (user && server?.ownerId === user.id) {
         next();
         return;
       }

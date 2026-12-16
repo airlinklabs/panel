@@ -95,13 +95,24 @@ const wsServerConsoleModule: Module = {
       '/api/console/:id/:password',
       isAuthenticatedForServerWS('id', 'password'),
       async (ws: WebSocket, req: Request) => {
-        if (!req.query.userId) {
+        let userId = req.session?.user?.id;
+        if (!userId) {
+          const serverId = getParamAsString(req.params.id);
+          const server = serverId
+            ? await prisma.server.findUnique({
+                where: { UUID: serverId },
+                select: { ownerId: true },
+              })
+            : null;
+          userId = server?.ownerId;
+        }
+        if (!userId) {
           ws.send(JSON.stringify({ error: 'User not authenticated' }));
           ws.close();
           return;
         }
         await proxyConsole(
-          ws, req, +req.query.userId,
+          ws, req, userId,
           (addr, port, id) => `ws://${addr}:${port}/container/${id}`,
         );
       },
