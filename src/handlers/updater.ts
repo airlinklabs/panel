@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import logger from './logger';
@@ -85,9 +85,16 @@ export async function performUpdate(): Promise<boolean> {
         'https://api.github.com/repos/airlinklabs/panel/releases/latest',
       );
       const latestRelease: GithubRelease = response.data;
-      execSync(`git fetch && git checkout ${latestRelease.tag_name}`, {
-        stdio: 'inherit',
-      });
+      const tagName = latestRelease.tag_name;
+      if (
+        typeof tagName !== 'string' ||
+        tagName.startsWith('-') ||
+        !/^v?[0-9A-Za-z._-]+$/.test(tagName)
+      ) {
+        throw new Error(`Invalid release tag name: ${String(tagName)}`);
+      }
+      execFileSync('git', ['fetch'], { stdio: 'inherit' });
+      execFileSync('git', ['checkout', tagName], { stdio: 'inherit' });
     }
 
     // Update dependencies and rebuild
