@@ -121,11 +121,6 @@ const userCreateServerModule: Module = {
           return res.status(403).json({ error: 'You are not allowed to create servers.' });
         }
 
-        const currentCount = await prisma.server.count({ where: { ownerId: userId } });
-        if (currentCount >= serverLimit) {
-          return res.status(403).json({ error: `You have reached your server limit of ${serverLimit}.` });
-        }
-
         const resourceLimits = await resolveUserResourceLimits(userId!, settings);
 
         const { name, description, nodeId, imageId, dockerImage, Memory, Cpu, Storage } = req.body;
@@ -158,14 +153,6 @@ const userCreateServerModule: Module = {
           return res.status(500).json({ error: 'Node port configuration is invalid.' });
         }
 
-        const existingServers = await prisma.server.findMany({ where: { nodeId: node.id } });
-        const usedPorts = getUsedPortsOnNode(existingServers);
-        const assignedPort = pickAvailablePort(allocatedPorts, usedPorts);
-
-        if (!assignedPort) {
-          return res.status(503).json({ error: 'No available ports on the selected node.' });
-        }
-
         const image = await prisma.images.findUnique({ where: { id: parseInt(imageId) } });
         if (!image) return res.status(400).json({ error: 'Image not found.' });
 
@@ -189,25 +176,56 @@ const userCreateServerModule: Module = {
           imageVariables = [];
         }
 
-        const portString = `${assignedPort}:${assignedPort}`;
-        const portsJson = JSON.stringify([{ Port: portString, primary: true }]);
+        const txResult = await prisma.$transaction(async (tx) => {
+          const currentCount = await tx.server.count({ where: { ownerId: userId } });
+          if (currentCount >= serverLimit) {
+            return {
+              ok: false as const,
+              status: 403,
+              error: `You have reached your server limit of ${serverLimit}.`,
+            };
+          }
 
-        const createdServer = await prisma.server.create({
-          data: {
-            name: name.trim(),
-            description: description?.trim() || null,
-            ownerId: userId!,
-            nodeId: node.id,
-            imageId: image.id,
-            Ports: portsJson,
-            Memory: memory,
-            Cpu: cpu,
-            Storage: storage,
-            Variables: JSON.stringify(imageVariables),
-            StartCommand: startCommand,
-            dockerImage: JSON.stringify(imageDocker),
-          },
+          const existingServers = await tx.server.findMany({ where: { nodeId: node.id } });
+          const usedPorts = getUsedPortsOnNode(existingServers);
+          const assignedPort = pickAvailablePort(allocatedPorts, usedPorts);
+
+          if (!assignedPort) {
+            return {
+              ok: false as const,
+              status: 503,
+              error: 'No available ports on the selected node.',
+            };
+          }
+
+          const portString = `${assignedPort}:${assignedPort}`;
+          const portsJson = JSON.stringify([{ Port: portString, primary: true }]);
+
+          const createdServer = await tx.server.create({
+            data: {
+              name: name.trim(),
+              description: description?.trim() || null,
+              ownerId: userId!,
+              nodeId: node.id,
+              imageId: image.id,
+              Ports: portsJson,
+              Memory: memory,
+              Cpu: cpu,
+              Storage: storage,
+              Variables: JSON.stringify(imageVariables),
+              StartCommand: startCommand,
+              dockerImage: JSON.stringify(imageDocker),
+            },
+          });
+
+          return { ok: true as const, createdServer, assignedPort };
         });
+
+        if (!txResult.ok) {
+          return res.status(txResult.status).json({ error: txResult.error });
+        }
+
+        const { createdServer, assignedPort } = txResult;
 
         queueer.addTask(async () => {
           const servers = await prisma.server.findMany({
