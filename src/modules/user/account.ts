@@ -167,8 +167,12 @@ const accountModule: Module = {
 
           await prisma.users.update({
             where: { id: userId },
-            data: { description },
+            data: { description: cleanDesc },
           });
+
+          if (req.session?.user) {
+            req.session.user.description = cleanDesc;
+          }
 
           res.status(200).json({ message: 'Description updated successfully.' });
           return;
@@ -209,7 +213,7 @@ const accountModule: Module = {
           }
 
           const newUsernameExist = await prisma.users.findFirst({
-            where: { username: newUsername },
+            where: { username: cleanUsername },
           });
 
           if (newUsernameExist) {
@@ -218,9 +222,13 @@ const accountModule: Module = {
           }
 
           await prisma.users.updateMany({
-            data: { username: newUsername },
+            data: { username: cleanUsername },
             where: { username: userExist.username },
           });
+
+          if (req.session?.user) {
+            req.session.user.username = cleanUsername;
+          }
 
           res.status(200).json({ message: 'Username updated successfully.' });
         } catch (error) {
@@ -370,7 +378,7 @@ const accountModule: Module = {
 
         try {
           const user = await prisma.users.findFirst({
-            where: { email: email },
+            where: { email: cleanEmail },
           });
 
           if (user) {
@@ -380,8 +388,12 @@ const accountModule: Module = {
 
           await prisma.users.update({
             where: { id: userId },
-            data: { email },
+            data: { email: cleanEmail },
           });
+
+          if (req.session?.user) {
+            req.session.user.email = cleanEmail;
+          }
 
           res.status(200).json({ message: 'Email updated successfully.' });
         } catch (error) {
