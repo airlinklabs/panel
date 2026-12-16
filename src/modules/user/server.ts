@@ -489,7 +489,7 @@ const dashboardModule: Module = {
 
           const filesRequest = {
             method: 'GET',
-            url: `${daemonSchemeSync()}://${server.node.address}:${server.node.port}/fs/list?id=${server.UUID}&path=${path}`,
+            url: `${daemonSchemeSync()}://${server.node.address}:${server.node.port}/fs/list?id=${encodeURIComponent(server.UUID)}&path=${encodeURIComponent(path)}`,
             auth: {
               username: 'Airlink',
               password: server.node.key,
