@@ -190,10 +190,28 @@ export async function loadAddons(app: Express | any) {
         }
 
         const mainFile = packageJson.main || 'index.ts';
-        const mainFilePath = path.join(addonPath, mainFile);
+        if (typeof mainFile !== 'string') {
+          logger.warn(`Addon ${packageJson.name} has invalid main file path, skipping`);
+          continue;
+        }
+
+        const resolvedAddonPath = path.resolve(addonPath);
+        const mainFilePath = path.resolve(resolvedAddonPath, mainFile);
+
+        if (!mainFilePath.startsWith(resolvedAddonPath + path.sep)) {
+          logger.warn(`Addon ${packageJson.name} has main file outside addon directory (${mainFile}), skipping`);
+          continue;
+        }
 
         if (!fs.existsSync(mainFilePath)) {
           logger.warn(`Addon ${packageJson.name} is missing main file (${mainFile}), skipping`);
+          continue;
+        }
+
+        const realAddonPath = fs.realpathSync(resolvedAddonPath);
+        const realMainFilePath = fs.realpathSync(mainFilePath);
+        if (!realMainFilePath.startsWith(realAddonPath + path.sep)) {
+          logger.warn(`Addon ${packageJson.name} main file resolves outside addon directory (${mainFile}), skipping`);
           continue;
         }
 
@@ -329,7 +347,7 @@ export async function loadAddons(app: Express | any) {
         };
 
         try {
-          const addonModule = require(mainFilePath);
+          const addonModule = require(realMainFilePath);
           const routerPath = packageJson.router || '/';
           const animationsDisabled = packageJson.dontfuckinganimateme === true;
 
@@ -367,6 +385,36 @@ export async function loadAddons(app: Express | any) {
   }
 
   buildTailwind();
+}
+
+/**
+ * Validate that a migration SQL value is a non-empty single SQL statement.
+ */
+function isValidMigrationSql(sql: unknown): sql is string {
+  if (typeof sql !== 'string') {
+    return false;
+  }
+
+  const trimmed = sql.trim();
+  if (!trimmed) {
+    return false;
+  }
+
+  // Strip string literals and SQL comments before checking for statement separators.
+  const withoutStringsAndComments = trimmed
+    .replace(/'(?:''|[^'])*'/g, "''")
+    .replace(/"(?:""|[^"])*"/g, '""')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/--[^\r\n]*/g, ' ')
+    .trim();
+
+  if (!withoutStringsAndComments) {
+    return false;
+  }
+
+  // Allow a single optional trailing semicolon, but reject any embedded semicolons.
+  const withoutTrailingSemicolon = withoutStringsAndComments.replace(/;\s*$/, '').trim();
+  return Boolean(withoutTrailingSemicolon) && !withoutTrailingSemicolon.includes(';');
 }
 
 /**
@@ -412,6 +460,16 @@ async function applyAddonMigrations(slug: string, packageJson: AddonPackageJson)
 
     // Apply each migration that hasn't been applied yet
     for (const migration of pendingMigrations) {
+      if (!migration || typeof migration.name !== 'string' || !migration.name.trim()) {
+        logger.error(`Invalid migration entry for addon ${packageJson.name}`);
+        return { success: false, message: 'Invalid migration entry: missing migration name' };
+      }
+
+      if (!isValidMigrationSql(migration.sql)) {
+        logger.error(`Invalid migration SQL for ${migration.name} in addon ${packageJson.name}`);
+        return { success: false, message: `Invalid migration SQL for ${migration.name}` };
+      }
+
       try {
         logger.info(`Applying migration ${migration.name} for addon ${packageJson.name}...`);
 
