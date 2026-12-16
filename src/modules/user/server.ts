@@ -48,6 +48,16 @@ function getImageFeatures(image: any): string[] {
   }
 }
 
+const RESERVED_ENV_KEYS = new Set([
+  'SERVER_PORT',
+  'SERVER_MEMORY',
+  'SERVER_CPU',
+  'LD_PRELOAD',
+  'PATH',
+  'START',
+  'STARTUP',
+]);
+
 function buildEnvVariables(variables: string | null | ServerVariable[]): Record<string, string> {
   if (!variables) return {};
   try {
@@ -56,7 +66,7 @@ function buildEnvVariables(variables: string | null | ServerVariable[]): Record<
     for (const v of vars) {
       // Support both Pterodactyl egg format (env_variable) and legacy format (env)
       const key = v.env_variable || v.env;
-      if (!key) continue;
+      if (!key || RESERVED_ENV_KEYS.has(String(key).toUpperCase())) continue;
       const raw = v.value !== undefined ? v.value : (v.default_value ?? '');
       env[key] = String(raw);
     }
@@ -1498,17 +1508,6 @@ const dashboardModule: Module = {
             return;
           }
 
-          const server = await prisma.server.findUnique({
-            where: { UUID: getParamAsString(serverId) },
-            include: { node: true, image: true },
-          });
-
-          if (!server) {
-            logger.warn(`Server not found: ${serverId}`);
-            res.status(404).json({ error: 'Server not found' });
-            return;
-          }
-
           if (!fileName) {
             logger.warn('File name is required');
             res.status(400).json({ error: 'File name is required' });
@@ -1771,17 +1770,6 @@ const dashboardModule: Module = {
             return;
           }
 
-          const server = await prisma.server.findUnique({
-            where: { UUID: getParamAsString(serverId) },
-            include: { node: true, image: true },
-          });
-
-          if (!server) {
-            logger.warn(`Server not found: ${serverId}`);
-            res.status(404).json({ error: 'Server not found' });
-            return;
-          }
-
           const allowStartupEdit =
             await prisma.$queryRaw`SELECT "allowStartupEdit" FROM "Server" WHERE "UUID" = ${serverId}`;
           const isEditAllowed =
@@ -1950,17 +1938,6 @@ const dashboardModule: Module = {
           if (!user) {
             logger.warn(`User not found: ${userId}`);
             res.status(404).json({ error: 'User not found' });
-            return;
-          }
-
-          const server = await prisma.server.findUnique({
-            where: { UUID: getParamAsString(serverId) },
-            include: { node: true, image: true },
-          });
-
-          if (!server) {
-            logger.warn(`Server not found: ${serverId}`);
-            res.status(404).json({ error: 'Server not found' });
             return;
           }
 
@@ -2152,24 +2129,107 @@ const dashboardModule: Module = {
         let variables = [];
         const contentType = req.headers['content-type'] || '';
 
+        const server = await prisma.server.findUnique({
+          where: { UUID: getParamAsString(serverId) },
+          include: { node: true, image: true },
+        });
+
+        if (!server) {
+          logger.warn(`Server not found: ${serverId}`);
+          res.status(404).json({ error: 'Server not found' });
+          return;
+        }
+
+        let imageVariables: any[] = [];
+        try {
+          if (server.image && server.image.variables) {
+            const parsed = JSON.parse(server.image.variables);
+            if (Array.isArray(parsed)) {
+              imageVariables = parsed;
+            }
+          }
+        } catch (error) {
+          logger.error('Error parsing image variables:', error);
+          imageVariables = [];
+        }
+
         if (contentType.includes('application/json')) {
-          variables = req.body.variables || [];
-        } else {
-          logger.info(`Processing form data: ${JSON.stringify(req.body)}`);
-
-          const server = await prisma.server.findUnique({
-            where: { UUID: getParamAsString(serverId) },
-            include: { image: true },
-          });
-
-          if (!server) {
-            logger.warn(`Server not found: ${serverId}`);
-            res.status(404).json({ error: 'Server not found' });
+          const rawVariables = req.body?.variables;
+          if (!Array.isArray(rawVariables)) {
+            res.status(400).json({ error: 'Invalid variables payload' });
             return;
           }
 
+          const allowedImageVars = new Map<string, any>();
+          for (const imgVar of imageVariables) {
+            if (!imgVar || typeof imgVar !== 'object') continue;
+            const key = String(imgVar.env_variable ?? imgVar.env ?? '');
+            if (!key || RESERVED_ENV_KEYS.has(key.toUpperCase())) continue;
+            allowedImageVars.set(key, imgVar);
+          }
+
+          const validatedVariables = [];
+          for (const entry of rawVariables) {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+              res.status(400).json({ error: 'Invalid variable entry' });
+              return;
+            }
+
+            if (
+              entry.env_variable !== undefined &&
+              entry.env !== undefined &&
+              String(entry.env_variable) !== String(entry.env)
+            ) {
+              res.status(400).json({ error: 'Conflicting variable keys' });
+              return;
+            }
+
+            const rawKey =
+              entry.env_variable !== undefined ? entry.env_variable : entry.env;
+            if (typeof rawKey !== 'string' || rawKey.length === 0) {
+              res.status(400).json({ error: 'Missing variable key' });
+              return;
+            }
+
+            if (RESERVED_ENV_KEYS.has(rawKey.toUpperCase())) {
+              res.status(400).json({ error: `Reserved variable key: ${rawKey}` });
+              return;
+            }
+
+            const imageVar = allowedImageVars.get(rawKey);
+            if (!imageVar) {
+              res.status(400).json({ error: `Unknown variable key: ${rawKey}` });
+              return;
+            }
+
+            const val = entry.value;
+            if (
+              val !== undefined &&
+              typeof val !== 'string' &&
+              typeof val !== 'number' &&
+              typeof val !== 'boolean'
+            ) {
+              res.status(400).json({ error: `Invalid value for variable: ${rawKey}` });
+              return;
+            }
+
+            validatedVariables.push({
+              name: imageVar.name ?? rawKey,
+              env: rawKey,
+              type: imageVar.type ?? 'text',
+              default: imageVar.default_value ?? imageVar.default ?? '',
+              value:
+                val !== undefined
+                  ? val
+                  : (imageVar.default_value ?? imageVar.default ?? ''),
+            });
+          }
+
+          variables = validatedVariables;
+        } else {
+          logger.info(`Processing form data: ${JSON.stringify(req.body)}`);
+
           let serverVariables = [];
-          let imageVariables = [];
 
           try {
             if (server.Variables) {
@@ -2178,19 +2238,6 @@ const dashboardModule: Module = {
           } catch (error) {
             logger.error('Error parsing server variables:', error);
             serverVariables = [];
-          }
-
-          // Get original default values from the server image
-          try {
-            if (server.image && server.image.variables) {
-              imageVariables = JSON.parse(server.image.variables);
-              logger.info(
-                `Image variables for server ${serverId}: ${JSON.stringify(imageVariables)}`,
-              );
-            }
-          } catch (error) {
-            logger.error('Error parsing image variables:', error);
-            imageVariables = [];
           }
 
           variables = serverVariables.map((variable: ServerVariable) => {
@@ -2241,17 +2288,6 @@ const dashboardModule: Module = {
           if (!user) {
             logger.warn(`User not found: ${userId}`);
             res.status(404).json({ error: 'User not found' });
-            return;
-          }
-
-          const server = await prisma.server.findUnique({
-            where: { UUID: getParamAsString(serverId) },
-            include: { node: true, image: true },
-          });
-
-          if (!server) {
-            logger.warn(`Server not found: ${serverId}`);
-            res.status(404).json({ error: 'Server not found' });
             return;
           }
 
