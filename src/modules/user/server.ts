@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import path from 'path';
 import { Module } from '../../handlers/moduleInit';
 import { isAuthenticatedForServer } from '../../handlers/utils/auth/serverAuthUtil';
 import logger from '../../handlers/logger';
@@ -46,6 +47,18 @@ function getImageFeatures(image: any): string[] {
   } catch {
     return [];
   }
+}
+
+function sanitizeContentDispositionFilename(rawName: string, fallback = 'download'): string {
+  const baseName = path.basename(rawName);
+  const cleaned = Array.from(baseName)
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 0x20 && code !== 0x7f && ch !== '"' && ch !== ';';
+    })
+    .join('')
+    .trim();
+  return cleaned || fallback;
 }
 
 const RESERVED_ENV_KEYS = new Set([
@@ -906,9 +919,13 @@ const dashboardModule: Module = {
             responseType: 'stream',
           });
 
+          const safeFileName = sanitizeContentDispositionFilename(
+            getParamAsString(filePath),
+            'download',
+          );
           res.setHeader(
             'Content-Disposition',
-            `attachment; filename="${filePath}"`,
+            `attachment; filename="${safeFileName}"`,
           );
           res.setHeader('Content-Type', 'application/octet-stream');
 
@@ -3104,7 +3121,10 @@ const dashboardModule: Module = {
             responseType: 'stream',
           });
 
-          const fileName = `${backup.name}_${backup.createdAt.toISOString().split('T')[0]}.tar.gz`;
+          const fileName = sanitizeContentDispositionFilename(
+            `${backup.name}_${backup.createdAt.toISOString().split('T')[0]}.tar.gz`,
+            'backup.tar.gz',
+          );
           res.setHeader(
             'Content-Disposition',
             `attachment; filename="${fileName}"`,
