@@ -11,8 +11,24 @@ interface SPAPageData {
   meta?: Record<string, string>;
 }
 
+const MAX_PAGE_CACHE_SIZE = 200;
+const VOLATILE_CACHE_KEYS = new Set([
+  'csrfToken',
+  'csrf',
+  '_csrf',
+  'user',
+  'req',
+  'res',
+  'session',
+  'nonce',
+  'timestamp',
+  'isSPA',
+  '_locals',
+]);
+
 export class SPAHandler {
   private static instance: SPAHandler;
+  private static readonly MAX_CACHE_SIZE = MAX_PAGE_CACHE_SIZE;
   private pageCache = new Map<string, SPAPageData>();
   private cacheEnabled = process.env.NODE_ENV === 'production';
 
@@ -23,11 +39,66 @@ export class SPAHandler {
     return SPAHandler.instance;
   }
 
+  private buildCacheKey(viewPath: string, data: unknown): string | null {
+    if (data === null || data === undefined) {
+      return `${viewPath}_`;
+    }
+
+    if (typeof data !== 'object') {
+      return `${viewPath}_${String(data)}`;
+    }
+
+    const seen = new WeakSet<object>();
+    try {
+      const serialized = JSON.stringify(data, (key, value) => {
+        if (key && VOLATILE_CACHE_KEYS.has(key)) {
+          return undefined;
+        }
+        if (typeof value === 'bigint') {
+          return value.toString();
+        }
+        if (typeof value === 'function' || typeof value === 'symbol') {
+          return undefined;
+        }
+        if (value !== null && typeof value === 'object') {
+          if (seen.has(value)) {
+            return '[Circular]';
+          }
+          seen.add(value);
+        }
+        return value;
+      });
+
+      if (serialized === undefined) {
+        return null;
+      }
+
+      return `${viewPath}_${serialized}`;
+    } catch {
+      return null;
+    }
+  }
+
+  private setCacheEntry(cacheKey: string, pageData: SPAPageData): void {
+    if (this.pageCache.has(cacheKey)) {
+      this.pageCache.delete(cacheKey);
+    } else if (this.pageCache.size >= SPAHandler.MAX_CACHE_SIZE) {
+      const oldestKey = this.pageCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.pageCache.delete(oldestKey);
+      }
+    }
+    this.pageCache.set(cacheKey, pageData);
+  }
+
   async renderPageContent(viewPath: string, data: any): Promise<SPAPageData> {
-    const cacheKey = `${viewPath}_${JSON.stringify(data)}`;
-    
-    if (this.cacheEnabled && this.pageCache.has(cacheKey)) {
-      return this.pageCache.get(cacheKey)!;
+    const cacheKey = this.cacheEnabled ? this.buildCacheKey(viewPath, data) : null;
+
+    if (this.cacheEnabled && cacheKey !== null && this.pageCache.has(cacheKey)) {
+      const cached = this.pageCache.get(cacheKey)!;
+      this.pageCache.delete(cacheKey);
+      this.pageCache.set(cacheKey, cached);
+      return cached;
     }
 
     try {
@@ -40,8 +111,8 @@ export class SPAHandler {
         meta: this.extractMeta(data)
       };
 
-      if (this.cacheEnabled) {
-        this.pageCache.set(cacheKey, pageData);
+      if (this.cacheEnabled && cacheKey !== null) {
+        this.setCacheEntry(cacheKey, pageData);
       }
 
       return pageData;
@@ -158,8 +229,9 @@ export function handleSPAPageRequest(originalRender: Function) {
       }
 
       const viewPath = path.resolve(process.cwd(), 'views', spaView + '.ejs');
+      const renderOptions = options && typeof options === 'object' ? options : {};
 
-      spaHandler.renderPageContent(viewPath, { ...this.locals, ...options })
+      spaHandler.renderPageContent(viewPath, { ...(this.locals || {}), ...renderOptions })
         .then(pageData => {
           this.json(pageData);
         })
