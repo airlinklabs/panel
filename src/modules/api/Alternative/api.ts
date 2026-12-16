@@ -74,7 +74,23 @@ const coreModule: Module = {
           if (include && include === 'servers') {
             serverData = await prisma.server.findMany({
               where: { ownerId: { in: users.map((user: any) => user.id) } },
-              include: { node: true, owner: true },
+              include: {
+                node: {
+                  select: {
+                    id: true,
+                    name: true,
+                    ram: true,
+                    cpu: true,
+                    disk: true,
+                    address: true,
+                    port: true,
+                    createdAt: true,
+                    allocatedPorts: true,
+                    sftpPort: true,
+                  },
+                },
+                owner: true,
+              },
             });
           }
 
@@ -178,7 +194,23 @@ const coreModule: Module = {
           if (include === 'servers') {
             const servers = await prisma.server.findMany({
               where: { ownerId: user.id },
-              include: { node: true, owner: true },
+              include: {
+                node: {
+                  select: {
+                    id: true,
+                    name: true,
+                    ram: true,
+                    cpu: true,
+                    disk: true,
+                    address: true,
+                    port: true,
+                    createdAt: true,
+                    allocatedPorts: true,
+                    sftpPort: true,
+                  },
+                },
+                owner: true,
+              },
             });
 
             const formattedServers = servers.map((server: any) => ({
@@ -210,7 +242,6 @@ const coreModule: Module = {
                     disk: server.node.disk,
                     address: server.node.address,
                     port: server.node.port,
-                    key: server.node.key,
                     createdAt: server.node.createdAt,
                   },
                 },
