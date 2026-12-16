@@ -71,6 +71,16 @@ const airlinkVersion = config.meta.version;
 // Load websocket
 expressWs(app);
 
+// Security middleware (mounted before static files so static assets receive security headers)
+app.use(
+  helmet({
+    noSniff: true,
+    frameguard: { action: 'deny' },
+    contentSecurityPolicy:
+      process.env.NODE_ENV === 'production' ? undefined : false,
+  }),
+);
+
 // Load static files
 app.use(express.static(path.join(__dirname, '../public')));
 
@@ -140,15 +150,6 @@ function getAddonDirs(): string[] {
 // Load compression
 app.use(compression());
 
-// Security middleware
-app.use(
-  helmet({
-    noSniff: true,
-    frameguard: { action: 'deny' },
-    contentSecurityPolicy:
-      process.env.NODE_ENV === 'production' ? undefined : false,
-  }),
-);
 app.use(hpp());
 
 // IP ban middleware — checked before rate limiting
