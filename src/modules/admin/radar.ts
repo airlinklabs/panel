@@ -209,6 +209,14 @@ const radarModule: Module = {
             return;
           }
 
+          if (typeof scriptId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(scriptId)) {
+            res.status(400).json({
+              success: false,
+              error: 'Invalid Script ID'
+            });
+            return;
+          }
+
           // Get server information
           const server = await prisma.server.findUnique({
             where: { id: getParamAsNumber(serverId) },
@@ -224,7 +232,15 @@ const radarModule: Module = {
           }
 
           // Get the script content
-          const scriptPath = path.join(__dirname, '../../../storage/radar', `${scriptId}.json`);
+          const radarDir = path.join(__dirname, '../../../storage/radar');
+          const scriptPath = path.join(radarDir, `${scriptId}.json`);
+          if (!path.resolve(scriptPath).startsWith(path.resolve(radarDir) + path.sep)) {
+            res.status(400).json({
+              success: false,
+              error: 'Invalid Script ID'
+            });
+            return;
+          }
           const scriptContent = await fs.readFile(scriptPath, 'utf-8');
           const script = JSON.parse(scriptContent);
           
