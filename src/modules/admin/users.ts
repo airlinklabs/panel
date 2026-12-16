@@ -7,6 +7,35 @@ import logger from '../../handlers/logger';
 import bcrypt from 'bcrypt';
 import { getParamAsString, getParamAsNumber } from "../../utils/typeHelpers";
 
+function parsePositiveInt(param: string | string[] | undefined): number | null {
+  const raw = getParamAsString(param).trim();
+  if (!/^\d+$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function parseOptionalNonNegativeInt(
+  value: unknown,
+): { valid: true; value: number | null } | { valid: false } {
+  if (value === '' || value === null) {
+    return { valid: true, value: null };
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Number.isSafeInteger(value) && value >= 0
+      ? { valid: true, value }
+      : { valid: false };
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) return { valid: false };
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && Number.isSafeInteger(parsed) && parsed >= 0
+      ? { valid: true, value: parsed }
+      : { valid: false };
+  }
+  return { valid: false };
+}
+
 
 async function listUsers(res: Response) {
   try {
@@ -228,15 +257,20 @@ const adminModule: Module = {
             return res.redirect('/login');
           }
 
+          const targetUserId = parsePositiveInt(req.params.id);
+          if (targetUserId === null) {
+            return res.status(400).json({ error: 'Invalid user ID' });
+          }
+
           const dataUser = await prisma.users.findUnique({
-            where: { id: getParamAsNumber(req.params.id) },
+            where: { id: targetUserId },
           });
           if (!dataUser) {
             return res.redirect('/admin/users');
           }
 
           await prisma.users.delete({
-            where: { id: getParamAsNumber(req.params.id) },
+            where: { id: targetUserId },
           });
 
           res.status(200).json({ message: 'User deleted successfully.' });
@@ -259,7 +293,12 @@ const adminModule: Module = {
             return;
           }
 
-          const targetUserId = getParamAsNumber(req.params.id);
+          const targetUserId = parsePositiveInt(req.params.id);
+          if (targetUserId === null) {
+            res.status(400).json({ error: 'Invalid user ID' });
+            return;
+          }
+
           const targetUser = await prisma.users.findUnique({
             where: { id: targetUserId },
           });
@@ -313,17 +352,22 @@ const adminModule: Module = {
           }
 
           // Handle optional resource limits — null means "use global default"
-          if (serverLimit !== undefined) {
-            updateData.serverLimit = serverLimit === '' || serverLimit === null ? null : parseInt(serverLimit, 10);
-          }
-          if (maxMemory !== undefined) {
-            updateData.maxMemory = maxMemory === '' || maxMemory === null ? null : parseInt(maxMemory, 10);
-          }
-          if (maxCpu !== undefined) {
-            updateData.maxCpu = maxCpu === '' || maxCpu === null ? null : parseInt(maxCpu, 10);
-          }
-          if (maxStorage !== undefined) {
-            updateData.maxStorage = maxStorage === '' || maxStorage === null ? null : parseInt(maxStorage, 10);
+          const limitFields = [
+            ['serverLimit', serverLimit],
+            ['maxMemory', maxMemory],
+            ['maxCpu', maxCpu],
+            ['maxStorage', maxStorage],
+          ] as const;
+
+          for (const [field, rawValue] of limitFields) {
+            if (rawValue !== undefined) {
+              const parsed = parseOptionalNonNegativeInt(rawValue);
+              if (!parsed.valid) {
+                res.status(400).json({ error: `Invalid ${field}: must be a non-negative integer` });
+                return;
+              }
+              updateData[field] = parsed.value;
+            }
           }
 
           // Handle password update if provided
