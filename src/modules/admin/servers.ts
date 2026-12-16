@@ -9,6 +9,21 @@ import { Buffer } from 'buffer';
 import { getParamAsString, getParamAsNumber } from "../../utils/typeHelpers";
 import { daemonSchemeSync } from '../../handlers/utils/core/daemonRequest';
 
+function parsePositiveInt(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      return null;
+    }
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  }
+  return null;
+}
+
 
 const adminModule: Module = {
   info: {
@@ -156,6 +171,25 @@ const adminModule: Module = {
             return;
           }
 
+          const parsedOwnerId = parsePositiveInt(ownerId);
+          const parsedNodeId = parsePositiveInt(nodeId);
+          const parsedImageId = parsePositiveInt(imageId);
+          const parsedMemory = parsePositiveInt(Memory);
+          const parsedCpu = parsePositiveInt(Cpu);
+          const parsedStorage = parsePositiveInt(Storage);
+
+          if (
+            parsedOwnerId === null ||
+            parsedNodeId === null ||
+            parsedImageId === null ||
+            parsedMemory === null ||
+            parsedCpu === null ||
+            parsedStorage === null
+          ) {
+            res.status(400).json({ error: 'Invalid numeric field value' });
+            return;
+          }
+
           // Check if suspension status is changing
           const currentSuspendedState = server.Suspended;
           const newSuspendedState = Suspended === 'true';
@@ -167,12 +201,12 @@ const adminModule: Module = {
             data: {
               name,
               description,
-              ownerId: parseInt(ownerId),
-              nodeId: parseInt(nodeId),
-              imageId: parseInt(imageId),
-              Memory: parseInt(Memory),
-              Cpu: parseInt(Cpu),
-              Storage: parseInt(Storage),
+              ownerId: parsedOwnerId,
+              nodeId: parsedNodeId,
+              imageId: parsedImageId,
+              Memory: parsedMemory,
+              Cpu: parsedCpu,
+              Storage: parsedStorage,
               StartCommand,
               Suspended: newSuspendedState,
             },
@@ -288,6 +322,11 @@ const adminModule: Module = {
           return;
         }
 
+        if (typeof Ports !== 'string' || !/^\d+:\d+$/.test(Ports)) {
+          res.status(400).send('Invalid port format');
+          return;
+        }
+
         // Validate that the selected port is allocated to the node and not already in use
         try {
           const node = await prisma.node.findUnique({
@@ -300,7 +339,7 @@ const adminModule: Module = {
           }
 
           // Extract the port number from the port string (e.g., "25565:25565" -> 25565)
-          const portNumber = parseInt(Ports.split(':')[0]);
+          const portNumber = parseInt(Ports.split(':')[0], 10);
 
           // Check if the port is allocated to the node
           let allocatedPorts = [];
@@ -348,7 +387,7 @@ const adminModule: Module = {
           return;
         }
 
-        const Port = `[{"Port": "${Ports}", "primary": true}]`;
+        const Port = JSON.stringify([{ Port: Ports, primary: true }]);
 
         try {
           const dockerImages = await prisma.images
