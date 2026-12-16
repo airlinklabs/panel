@@ -189,7 +189,7 @@ require.config({
 
     // Create editor with enhanced options
     editor = monaco.editor.create(document.getElementById('editor-container'), {
-      value: `<%- file.content.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$/g, '\\$') %>`,
+      value: <%- JSON.stringify(file.content ?? '').replace(/</g, '\\u003c') %>,
       language: '<%= language %>',
       theme: document.documentElement.classList.contains('dark') ? 'custom-dark' : 'custom-light',
       automaticLayout: true,
