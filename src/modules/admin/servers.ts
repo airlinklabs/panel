@@ -597,7 +597,7 @@ const adminModule: Module = {
       },
     );
 
-    router.get(
+    router.delete(
       '/admin/server/delete/:id',
       isAuthenticated(true),
       async (req: Request, res: Response) => {
@@ -676,7 +676,7 @@ const adminModule: Module = {
             await prisma.server.delete({ where: { id: serverId } });
 
             logger.info(`Server ${serverId} successfully deleted`);
-            res.redirect('/admin/servers');
+            res.status(200).json({ success: true, message: 'Server deleted successfully' });
             return;
           } catch (error: unknown) {
             logger.error('Error deleting server:', error);

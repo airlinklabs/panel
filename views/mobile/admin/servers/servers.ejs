@@ -358,7 +358,18 @@
       danger: true,
       confirmLabel: 'Delete',
       onConfirm: function () {
-        checked.forEach(function (cb) { window.location.href = '/admin/server/delete/' + cb.value; });
+        var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        var chain = Promise.resolve();
+        checked.forEach(function (cb) {
+          chain = chain.then(function () {
+            return fetch('/admin/server/delete/' + cb.value, {
+              method: 'DELETE',
+              headers: { 'CSRF-Token': csrfToken }
+            });
+          });
+        });
+        chain.then(function () { window.location.reload(); })
+             .catch(function () { window.location.reload(); });
       }
     });
   }
@@ -369,7 +380,15 @@
       body: 'Delete "' + serverName + '"? All server data will be permanently removed.',
       danger: true,
       confirmLabel: 'Delete',
-      onConfirm: function () { window.location.href = '/admin/server/delete/' + serverId; }
+      onConfirm: function () {
+        var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        fetch('/admin/server/delete/' + serverId, {
+          method: 'DELETE',
+          headers: { 'CSRF-Token': csrfToken }
+        })
+          .then(function () { window.location.reload(); })
+          .catch(function () { window.location.reload(); });
+      }
     });
   }
 

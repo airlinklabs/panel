@@ -157,8 +157,21 @@
               danger: true,
               confirmLabel: 'Yes, Delete',
               onConfirm: function() {
-                showLoadingPopup('Deleting Server', 'Removing server and all data...');
-                window.location.href = '/admin/server/delete/<%= server.id %>';
+                var loader = showLoadingPopup('Deleting Server', 'Removing server and all data...');
+                var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                fetch('/admin/server/delete/<%= server.id %>', {
+                  method: 'DELETE',
+                  headers: { 'CSRF-Token': csrfToken }
+                })
+                  .then(function(r) {
+                    if (loader && loader.close) loader.close();
+                    if (r.ok) window.location.href = '/admin/servers';
+                    else showToast('Failed to delete server.', 'error');
+                  })
+                  .catch(function() {
+                    if (loader && loader.close) loader.close();
+                    showToast('An error occurred.', 'error');
+                  });
               }
             });
           }
