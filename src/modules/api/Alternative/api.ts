@@ -11,6 +11,63 @@ import { daemonSchemeSync } from '../../../handlers/utils/core/daemonRequest';
 import { apiValidator } from '../../../handlers/utils/api/apiValidator';
 
 
+type UserFilter = {
+  email?: string;
+  username?: string;
+  id?: number;
+};
+
+const ALLOWED_USER_FILTER_FIELDS = new Set(['email', 'username', 'id']);
+
+function parseUserFilter(rawFilter: unknown): UserFilter | null {
+  if (rawFilter === undefined) {
+    return {};
+  }
+
+  let parsed: unknown = rawFilter;
+  if (typeof rawFilter === 'string') {
+    try {
+      parsed = JSON.parse(rawFilter);
+    } catch {
+      return null;
+    }
+  }
+
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return null;
+  }
+
+  const where: UserFilter = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!ALLOWED_USER_FILTER_FIELDS.has(key)) {
+      return null;
+    }
+    if (key === 'email' || key === 'username') {
+      if (typeof value !== 'string') {
+        return null;
+      }
+      where[key] = value;
+    } else if (key === 'id') {
+      if (typeof value === 'number') {
+        if (!Number.isInteger(value)) {
+          return null;
+        }
+        where.id = value;
+      } else if (typeof value === 'string' && /^\d+$/.test(value)) {
+        const num = Number(value);
+        if (!Number.isSafeInteger(num)) {
+          return null;
+        }
+        where.id = num;
+      } else {
+        return null;
+      }
+    }
+  }
+
+  return where;
+}
+
 const coreModule: Module = {
   info: {
     name: 'Core Module',
@@ -29,14 +86,15 @@ const coreModule: Module = {
       apiValidator('airlink.api.users.read'),
       async (req: Request, res: Response) => {
         try {
-          const filter =
-            typeof req.query.filter === 'string'
-              ? JSON.parse(req.query.filter)
-              : req.query.filter;
+          const where = parseUserFilter(req.query.filter);
+          if (!where) {
+            res.status(400).json({ error: 'Invalid filter parameter' });
+            return;
+          }
 
           const include = req.query.include;
           const users = await prisma.users.findMany({
-            where: filter || {},
+            where,
           });
 
           let serverData = null;
@@ -120,10 +178,11 @@ const coreModule: Module = {
       async (req: Request, res: Response) => {
         try {
           const userId = req.params.user;
-          const filter =
-            typeof req.query.filter === 'string'
-              ? JSON.parse(req.query.filter)
-              : req.query.filter;
+          const filter = parseUserFilter(req.query.filter);
+          if (!filter) {
+            res.status(400).json({ error: 'Invalid filter parameter' });
+            return;
+          }
           const include = req.query.include;
 
           let user;
@@ -132,7 +191,7 @@ const coreModule: Module = {
             user = await prisma.users.findUnique({
               where: { id: getParamAsNumber(userId) },
             });
-          } else if (filter?.email) {
+          } else if (filter.email) {
             user = await prisma.users.findUnique({
               where: { email: filter.email },
             });
