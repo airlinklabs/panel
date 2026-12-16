@@ -251,12 +251,47 @@ const coreModule: Module = {
       }
     );
 
+    const settingsSelect = {
+      id: true,
+      title: true,
+      description: true,
+      logo: true,
+      favicon: true,
+      theme: true,
+      lightTheme: true,
+      darkTheme: true,
+      language: true,
+      allowRegistration: true,
+      uploadLimit: true,
+      createdAt: true,
+      updatedAt: true,
+      sftpPort: true,
+      rateLimitEnabled: true,
+      rateLimitRpm: true,
+      bannedIps: true,
+      allowUserCreateServer: true,
+      allowUserDeleteServer: true,
+      defaultServerLimit: true,
+      defaultMaxMemory: true,
+      defaultMaxCpu: true,
+      defaultMaxStorage: true,
+      loginWallpaper: true,
+      registerWallpaper: true,
+      loginMaxAttempts: true,
+      loginLockoutMinutes: true,
+      enforceDaemonHttps: true,
+      behindReverseProxy: true,
+      hashApiKeys: true,
+    } as const;
+
     router.get(
       '/api/v1/settings',
       apiValidator('airlink.api.settings.read'),
       async (_req: Request, res: Response) => {
         try {
-          const settings = await prisma.settings.findFirst();
+          const settings = await prisma.settings.findFirst({
+            select: settingsSelect,
+          });
 
           if (!settings) {
             res.status(404).json({ error: 'Settings not found' });
@@ -279,7 +314,17 @@ const coreModule: Module = {
         try {
           const { title, description, logo, favicon, theme, language } = req.body;
 
-          const currentSettings = await prisma.settings.findFirst();
+          const currentSettings = await prisma.settings.findFirst({
+            select: {
+              id: true,
+              title: true,
+              description: true,
+              logo: true,
+              favicon: true,
+              theme: true,
+              language: true,
+            },
+          });
 
           if (!currentSettings) {
             res.status(404).json({ error: 'Settings not found' });
@@ -297,6 +342,7 @@ const coreModule: Module = {
               language: language !== undefined ? language : currentSettings.language,
               updatedAt: new Date(),
             },
+            select: settingsSelect,
           });
 
           res.json({ data: updatedSettings });
