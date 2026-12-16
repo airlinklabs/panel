@@ -4,6 +4,7 @@ import logger from '../../handlers/logger';
 import os from 'os';
 import prisma from '../../db';
 import { checkNodeStatus } from '../../handlers/utils/node/nodeStatus';
+import { isAuthenticated } from '../../handlers/utils/auth/authUtil';
 
 const coreModule: Module = {
   info: {
@@ -18,7 +19,7 @@ const coreModule: Module = {
   router: () => {
     const router = Router();
 
-    router.get('/api/system/status', async (_req: Request, res: Response) => {
+    router.get('/api/system/status', isAuthenticated(true), async (_req: Request, res: Response) => {
       try {
         const systemInfo = {
           hostname: os.hostname(),
@@ -37,10 +38,12 @@ const coreModule: Module = {
           nodes.map(async (node) => {
             try {
               const nodeWithStatus = await checkNodeStatus(node);
-              return nodeWithStatus;
+              const { key: _key, ...safeNode } = nodeWithStatus;
+              return safeNode;
             } catch (error) {
               logger.error(`Error checking node status for ${node.name}:`, error);
-              return { ...node, status: 'Error', error: 'Failed to check status' };
+              const { key: _key, ...safeNode } = node;
+              return { ...safeNode, status: 'Error', error: 'Failed to check status' };
             }
           })
         );
