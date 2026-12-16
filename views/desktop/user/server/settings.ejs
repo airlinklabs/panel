@@ -189,7 +189,17 @@
                 const loader = showLoadingPopup('Deleting Server', 'Removing server and all data...');
                 loader.updateProgress(20, 'Contacting node...');
                 <% if (user && user.isAdmin) { %>
-                window.location.href = '/admin/server/delete/<%= server.id %>';
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                fetch('/admin/server/delete/<%= server.id %>', {
+                  method: 'DELETE',
+                  headers: { 'CSRF-Token': csrfToken }
+                })
+                  .then(r => {
+                    loader.close();
+                    if (r.ok) window.location.href = '/admin/servers';
+                    else showToast('Failed to delete server.', 'error');
+                  })
+                  .catch(() => { loader.close(); showToast('An error occurred.', 'error'); });
                 <% } else { %>
                 fetch('/user/server/<%= server.UUID %>', { method: 'DELETE' })
                   .then(r => r.json())

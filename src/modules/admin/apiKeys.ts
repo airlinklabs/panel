@@ -31,7 +31,7 @@ function generateApiKey(length: number): string {
     'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let result = '';
   for (let i = 0; i < length; i++) {
-    const randomIndex = Math.floor(Math.random() * characters.length);
+    const randomIndex = crypto.randomInt(0, characters.length);
     result += characters[randomIndex];
   }
   return result;
@@ -325,10 +325,16 @@ const coreModule: Module = {
             { name: 'Settings - Update', value: 'airlink.api.settings.update' },
           ];
 
+          const newApiKey = (req.session as any)?.newApiKey;
+          if (req.session && 'newApiKey' in req.session) {
+            delete (req.session as any).newApiKey;
+          }
+
           res.render('admin/apikeys/apikeys', {
             apiKeys,
             allPermissions,
             settings,
+            newApiKey,
             user: req.session.user,
             req,
           });
@@ -375,10 +381,9 @@ const coreModule: Module = {
           });
 
           if (useHash) {
-            res.redirect(`/admin/apikeys?created=${encodeURIComponent(rawKey)}`);
-          } else {
-            res.redirect('/admin/apikeys');
+            (req.session as any).newApiKey = rawKey;
           }
+          res.redirect('/admin/apikeys');
         } catch (error) {
           logger.error('Error creating API key:', error);
           res.status(500).json({ error: 'Failed to create API key' });

@@ -5,12 +5,13 @@ import { WebSocket } from 'ws';
 import { isAuthenticatedForServerWS } from '../../handlers/utils/auth/serverAuthUtil';
 import logger from '../../handlers/logger';
 import { getParamAsString } from '../../utils/typeHelpers';
+import { daemonScheme } from '../../handlers/utils/core/daemonRequest';
 
 async function proxyConsole(
   ws: WebSocket,
   req: Request,
   userId: number,
-  daemonPath: (nodeAddress: string, nodePort: number, serverId: string) => string,
+  daemonPath: (scheme: 'ws' | 'wss', nodeAddress: string, nodePort: number, serverId: string) => string,
 ) {
   try {
     const user = await prisma.users.findUnique({ where: { id: userId } });
@@ -38,7 +39,8 @@ async function proxyConsole(
     }
 
     const { node } = server;
-    const socket = new WebSocket(daemonPath(node.address, node.port, serverId));
+    const scheme = (await daemonScheme()) === 'https' ? 'wss' : 'ws';
+    const socket = new WebSocket(daemonPath(scheme, node.address, node.port, serverId));
 
     socket.onopen = () => {
       socket.send(JSON.stringify({ event: 'auth', args: [node.key] }));
@@ -86,7 +88,7 @@ const wsServerConsoleModule: Module = {
         }
         await proxyConsole(
           ws, req, userId,
-          (addr, port, id) => `ws://${addr}:${port}/container/${id}`,
+          (scheme, addr, port, id) => `${scheme}://${addr}:${port}/container/${id}`,
         );
       },
     );
@@ -95,14 +97,25 @@ const wsServerConsoleModule: Module = {
       '/api/console/:id/:password',
       isAuthenticatedForServerWS('id', 'password'),
       async (ws: WebSocket, req: Request) => {
-        if (!req.query.userId) {
+        let userId = req.session?.user?.id;
+        if (!userId) {
+          const serverId = getParamAsString(req.params.id);
+          const server = serverId
+            ? await prisma.server.findUnique({
+                where: { UUID: serverId },
+                select: { ownerId: true },
+              })
+            : null;
+          userId = server?.ownerId;
+        }
+        if (!userId) {
           ws.send(JSON.stringify({ error: 'User not authenticated' }));
           ws.close();
           return;
         }
         await proxyConsole(
-          ws, req, +req.query.userId,
-          (addr, port, id) => `ws://${addr}:${port}/container/${id}`,
+          ws, req, userId,
+          (scheme, addr, port, id) => `${scheme}://${addr}:${port}/container/${id}`,
         );
       },
     );
@@ -119,7 +132,7 @@ const wsServerConsoleModule: Module = {
         }
         await proxyConsole(
           ws, req, userId,
-          (addr, port, id) => `ws://${addr}:${port}/containerstatus/${id}`,
+          (scheme, addr, port, id) => `${scheme}://${addr}:${port}/containerstatus/${id}`,
         );
       },
     );
@@ -136,7 +149,7 @@ const wsServerConsoleModule: Module = {
         }
         await proxyConsole(
           ws, req, userId,
-          (addr, port, id) => `ws://${addr}:${port}/containerevents/${id}`,
+          (scheme, addr, port, id) => `${scheme}://${addr}:${port}/containerevents/${id}`,
         );
       },
     );

@@ -208,17 +208,17 @@
   const imageId = <%= image.id %>;
 
   let state = {
-    name: <%- JSON.stringify(image.name || '') %>,
-    description: <%- JSON.stringify(image.description || '') %>,
-    author: <%- JSON.stringify(image.author || '') %>,
-    startup: <%- JSON.stringify(image.startup || '') %>,
-    stop: <%- JSON.stringify(image.stop || 'stop') %>,
-    startup_done: <%- JSON.stringify(image.startup_done || '') %>,
-    docker_images: <%- JSON.stringify(image.dockerImages || {}) %>,
-    variables: <%- JSON.stringify(image.variables || []) %>,
-    scripts: <%- JSON.stringify(image.scripts || {}) %>,
-    info: <%- JSON.stringify(image.info || {}) %>,
-    meta: <%- JSON.stringify(image.meta || {}) %>,
+    name: <%- JSON.stringify(image.name || '').replace(/</g, '\\u003c') %>,
+    description: <%- JSON.stringify(image.description || '').replace(/</g, '\\u003c') %>,
+    author: <%- JSON.stringify(image.author || '').replace(/</g, '\\u003c') %>,
+    startup: <%- JSON.stringify(image.startup || '').replace(/</g, '\\u003c') %>,
+    stop: <%- JSON.stringify(image.stop || 'stop').replace(/</g, '\\u003c') %>,
+    startup_done: <%- JSON.stringify(image.startup_done || '').replace(/</g, '\\u003c') %>,
+    docker_images: <%- JSON.stringify(image.dockerImages || {}).replace(/</g, '\\u003c') %>,
+    variables: <%- JSON.stringify(image.variables || []).replace(/</g, '\\u003c') %>,
+    scripts: <%- JSON.stringify(image.scripts || {}).replace(/</g, '\\u003c') %>,
+    info: <%- JSON.stringify(image.info || {}).replace(/</g, '\\u003c') %>,
+    meta: <%- JSON.stringify(image.meta || {}).replace(/</g, '\\u003c') %>,
   };
 
   // ── Tabs ───────────────────────────────────────────────────────────────────

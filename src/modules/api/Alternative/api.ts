@@ -1,4 +1,4 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { Router, Request, Response } from 'express';
 import { Module } from '../../../handlers/moduleInit';
 import prisma from '../../../db';
 import logger from '../../../handlers/logger';
@@ -8,7 +8,65 @@ import bcrypt from 'bcrypt';
 import { Buffer } from 'buffer';
 import { getParamAsString, getParamAsNumber } from "../../../utils/typeHelpers";
 import { daemonSchemeSync } from '../../../handlers/utils/core/daemonRequest';
+import { apiValidator } from '../../../handlers/utils/api/apiValidator';
 
+
+type UserFilter = {
+  email?: string;
+  username?: string;
+  id?: number;
+};
+
+const ALLOWED_USER_FILTER_FIELDS = new Set(['email', 'username', 'id']);
+
+function parseUserFilter(rawFilter: unknown): UserFilter | null {
+  if (rawFilter === undefined) {
+    return {};
+  }
+
+  let parsed: unknown = rawFilter;
+  if (typeof rawFilter === 'string') {
+    try {
+      parsed = JSON.parse(rawFilter);
+    } catch {
+      return null;
+    }
+  }
+
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return null;
+  }
+
+  const where: UserFilter = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!ALLOWED_USER_FILTER_FIELDS.has(key)) {
+      return null;
+    }
+    if (key === 'email' || key === 'username') {
+      if (typeof value !== 'string') {
+        return null;
+      }
+      where[key] = value;
+    } else if (key === 'id') {
+      if (typeof value === 'number') {
+        if (!Number.isInteger(value)) {
+          return null;
+        }
+        where.id = value;
+      } else if (typeof value === 'string' && /^\d+$/.test(value)) {
+        const num = Number(value);
+        if (!Number.isSafeInteger(num)) {
+          return null;
+        }
+        where.id = num;
+      } else {
+        return null;
+      }
+    }
+  }
+
+  return where;
+}
 
 const coreModule: Module = {
   info: {
@@ -21,60 +79,45 @@ const coreModule: Module = {
   },
 
   router: () => {
-    let validKeys: string[] = [];
-
-    async function loadApiKeys() {
-      try {
-        const keys = await prisma.apiKey.findMany();
-        validKeys = keys.map((key: any) => key.key);
-      } catch (error) {
-        logger.error('Error loading API keys:', error);
-      }
-    }
-
-    async function validator(req: Request, res: Response, next: NextFunction) {
-      await loadApiKeys();
-
-      const authHeader = req.headers['authorization'];
-      if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        res.status(401).json({
-          error: 'Unauthorized: Missing or malformed Authorization header',
-        });
-        return;
-      }
-
-      const apiKey = authHeader.split(' ')[1];
-
-      if (validKeys.includes(apiKey)) {
-        next();
-      } else {
-        logger.error('Invalid API key:', apiKey);
-        res.status(401).json({ error: 'Unauthorized: Invalid API Key' });
-      }
-    }
-
     const router = Router();
 
     router.get(
       '/api/application/users',
-      validator,
+      apiValidator('airlink.api.users.read'),
       async (req: Request, res: Response) => {
         try {
-          const filter =
-            typeof req.query.filter === 'string'
-              ? JSON.parse(req.query.filter)
-              : req.query.filter;
+          const where = parseUserFilter(req.query.filter);
+          if (!where) {
+            res.status(400).json({ error: 'Invalid filter parameter' });
+            return;
+          }
 
           const include = req.query.include;
           const users = await prisma.users.findMany({
-            where: filter || {},
+            where,
           });
 
           let serverData = null;
           if (include && include === 'servers') {
             serverData = await prisma.server.findMany({
               where: { ownerId: { in: users.map((user: any) => user.id) } },
-              include: { node: true, owner: true },
+              include: {
+                node: {
+                  select: {
+                    id: true,
+                    name: true,
+                    ram: true,
+                    cpu: true,
+                    disk: true,
+                    address: true,
+                    port: true,
+                    createdAt: true,
+                    allocatedPorts: true,
+                    sftpPort: true,
+                  },
+                },
+                owner: true,
+              },
             });
           }
 
@@ -131,14 +174,15 @@ const coreModule: Module = {
 
     router.get(
       '/api/application/users/:user',
-      validator,
+      apiValidator('airlink.api.users.read'),
       async (req: Request, res: Response) => {
         try {
           const userId = req.params.user;
-          const filter =
-            typeof req.query.filter === 'string'
-              ? JSON.parse(req.query.filter)
-              : req.query.filter;
+          const filter = parseUserFilter(req.query.filter);
+          if (!filter) {
+            res.status(400).json({ error: 'Invalid filter parameter' });
+            return;
+          }
           const include = req.query.include;
 
           let user;
@@ -147,7 +191,7 @@ const coreModule: Module = {
             user = await prisma.users.findUnique({
               where: { id: getParamAsNumber(userId) },
             });
-          } else if (filter?.email) {
+          } else if (filter.email) {
             user = await prisma.users.findUnique({
               where: { email: filter.email },
             });
@@ -178,7 +222,23 @@ const coreModule: Module = {
           if (include === 'servers') {
             const servers = await prisma.server.findMany({
               where: { ownerId: user.id },
-              include: { node: true, owner: true },
+              include: {
+                node: {
+                  select: {
+                    id: true,
+                    name: true,
+                    ram: true,
+                    cpu: true,
+                    disk: true,
+                    address: true,
+                    port: true,
+                    createdAt: true,
+                    allocatedPorts: true,
+                    sftpPort: true,
+                  },
+                },
+                owner: true,
+              },
             });
 
             const formattedServers = servers.map((server: any) => ({
@@ -210,7 +270,6 @@ const coreModule: Module = {
                     disk: server.node.disk,
                     address: server.node.address,
                     port: server.node.port,
-                    key: server.node.key,
                     createdAt: server.node.createdAt,
                   },
                 },
@@ -243,7 +302,7 @@ const coreModule: Module = {
 
     router.post(
       '/api/application/users',
-      validator,
+      apiValidator('airlink.api.users.create'),
       async (req: Request, res: Response) => {
         try {
           let { username, email, first_name, last_name, password } = req.body;
@@ -300,7 +359,7 @@ const coreModule: Module = {
 
     router.patch(
       '/api/application/users/:id',
-      validator,
+      apiValidator('airlink.api.users.update'),
       async (req: Request, res: Response) => {
         try {
           const userId = getParamAsNumber(req.params.id);
@@ -350,7 +409,7 @@ const coreModule: Module = {
 
     router.get(
       '/api/application/nodes',
-      validator,
+      apiValidator('airlink.api.nodes.read'),
       async (req: Request, res: Response) => {
         try {
           const nodes = await prisma.node.findMany({
@@ -404,7 +463,7 @@ const coreModule: Module = {
 
     router.get(
       '/api/application/nodes/:id',
-      validator,
+      apiValidator('airlink.api.nodes.read'),
       async (req: Request, res: Response) => {
         try {
           const nodeId = getParamAsNumber(req.params.id);
@@ -461,7 +520,7 @@ const coreModule: Module = {
 
     router.post(
       '/api/application/servers',
-      validator,
+      apiValidator('airlink.api.servers.create'),
       async (req: Request, res: Response) => {
         const name = req.body.name;
         const description = req.body.description || 'Server Generated by API';

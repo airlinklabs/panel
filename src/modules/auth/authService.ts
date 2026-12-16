@@ -146,30 +146,45 @@ const authServiceModule: Module = {
       }
 
       try {
-        const userCount   = await prisma.users.count();
-        const isFirstUser = userCount === 0;
+        const hashedPassword = await bcrypt.hash(password, 12);
 
-        if (!isFirstUser) {
-          const settings = await prisma.settings.findUnique({ where: { id: 1 } });
-          if (!settings?.allowRegistration) {
-            return res.redirect('/login?err=registration_disabled');
+        const result = await prisma.$transaction(async (tx) => {
+          const userCount   = await tx.users.count();
+          const isFirstUser = userCount === 0;
+
+          if (!isFirstUser) {
+            const settings = await tx.settings.findUnique({ where: { id: 1 } });
+            if (!settings?.allowRegistration) {
+              return 'registration_disabled' as const;
+            }
           }
+
+          const existing = await tx.users.findFirst({
+            where: { OR: [{ email }, { username }] },
+          });
+          if (existing) {
+            return 'user_already_exists' as const;
+          }
+
+          await tx.users.create({
+            data: {
+              email,
+              username,
+              password:    hashedPassword,
+              description: 'No About Me',
+              isAdmin:     isFirstUser,
+            },
+          });
+
+          return 'created' as const;
+        });
+
+        if (result === 'registration_disabled') {
+          return res.redirect('/login?err=registration_disabled');
         }
-
-        const existing = await prisma.users.findFirst({
-          where: { OR: [{ email }, { username }] },
-        });
-        if (existing) return res.redirect('/register?err=user_already_exists');
-
-        await prisma.users.create({
-          data: {
-            email,
-            username,
-            password:    await bcrypt.hash(password, 12),
-            description: 'No About Me',
-            isAdmin:     isFirstUser,
-          },
-        });
+        if (result === 'user_already_exists') {
+          return res.redirect('/register?err=user_already_exists');
+        }
 
         res.redirect('/login');
       } catch (error) {

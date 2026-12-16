@@ -25,16 +25,32 @@ const ADDONS_REPO_NAME  = 'addons';
 const ADDONS_RAW_BASE   = `https://raw.githubusercontent.com/${ADDONS_REPO_OWNER}/${ADDONS_REPO_NAME}/main`;
 const GITHUB_API_BASE   = `https://api.github.com/repos/${ADDONS_REPO_OWNER}/${ADDONS_REPO_NAME}`;
 
-const ALLOWED_CMD_PREFIXES = [
-  'npm install', 'npm ci', 'npm run ', 'npx ',
-  'yarn', 'yarn install', 'yarn run ',
-  'npx prisma ', 'prisma ',
-  'mv ', 'cp ', 'mkdir ',
-];
+const ALLOWED_COMMANDS = new Set([
+  'npm install --ignore-scripts',
+  'npm ci --ignore-scripts',
+  'prisma generate',
+]);
 
-function isSafeCommand(cmd: string): boolean {
-  const c = cmd.trim();
-  return ALLOWED_CMD_PREFIXES.some(p => c === p.trimEnd() || c.startsWith(p));
+function isPathWithinWorkDir(arg: string, workDir: string): boolean {
+  const value = arg.startsWith('--') && arg.includes('=')
+    ? arg.slice(arg.indexOf('=') + 1)
+    : arg;
+  if (value.startsWith('-')) return true;
+  const resolvedBase = path.resolve(workDir);
+  const resolvedTarget = path.resolve(resolvedBase, value);
+  return resolvedTarget.startsWith(resolvedBase + path.sep);
+}
+
+function isSafeCommand(cmd: string, workDir?: string): boolean {
+  const normalized = cmd.trim().replace(/\s+/g, ' ');
+  if (!ALLOWED_COMMANDS.has(normalized)) {
+    return false;
+  }
+  if (workDir) {
+    const { args } = parseCommand(normalized);
+    return args.every(arg => isPathWithinWorkDir(arg, workDir));
+  }
+  return true;
 }
 
 function parseCommand(cmd: string): { bin: string; args: string[] } {
@@ -66,7 +82,7 @@ async function* runInstall(
   for (const key of keys) {
     const cmd = commands[key].trim();
 
-    if (!isSafeCommand(cmd)) {
+    if (!isSafeCommand(cmd, workDir)) {
       yield { type: 'error', message: `Command not permitted: "${cmd}"` };
       return;
     }

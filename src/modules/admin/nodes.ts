@@ -8,6 +8,8 @@ import axios from 'axios';
 import { Buffer } from 'buffer';
 import { getParamAsString, getParamAsNumber } from "../../utils/typeHelpers";
 import { daemonSchemeSync } from '../../handlers/utils/core/daemonRequest';
+import crypto from 'crypto';
+import net from 'net';
 
 
 function generateApiKey(length: number): string {
@@ -15,10 +17,30 @@ function generateApiKey(length: number): string {
     'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let result = '';
   for (let i = 0; i < length; i++) {
-    const randomIndex = Math.floor(Math.random() * characters.length);
+    const randomIndex = crypto.randomInt(0, characters.length);
     result += characters[randomIndex];
   }
   return result;
+}
+
+const ADDRESS_REGEX =
+  /^(localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,})$/;
+
+function validateNodeAddress(address: unknown): string | null {
+  if (!address || typeof address !== 'string' || !ADDRESS_REGEX.test(address)) {
+    return 'Address must be a valid IPv4, domain, or localhost.';
+  }
+
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(address)) {
+    if (!net.isIPv4(address)) {
+      return 'Address must be a valid IPv4, domain, or localhost.';
+    }
+    if (address === '0.0.0.0' || address.startsWith('169.254.')) {
+      return 'Address cannot be a link-local or unspecified IP address.';
+    }
+  }
+
+  return null;
 }
 
 type NodeWithInstances = {
@@ -171,16 +193,9 @@ const adminModule: Module = {
           return;
         }
 
-        const addressRegex =
-          /^(localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,})$/;
-        if (
-          !address ||
-          typeof address !== 'string' ||
-          !addressRegex.test(address)
-        ) {
-          res.status(400).json({
-            message: 'Address must be a valid IPv4, domain, or localhost.',
-          });
+        const addressError = validateNodeAddress(address);
+        if (addressError) {
+          res.status(400).json({ message: addressError });
           return;
         }
 
@@ -365,20 +380,34 @@ const adminModule: Module = {
           const cpu = parseInt(req.body.cpu);
           const disk = parseInt(req.body.disk);
           const address = req.body.address;
-          const port = parseInt(req.body.port);
+          const port = Number(req.body.port);
           const allocatedPorts = req.body.allocatedPorts || '[]';
 
           if (
             !name ||
+            typeof name !== 'string' ||
             isNaN(ram) ||
             isNaN(cpu) ||
             isNaN(disk) ||
             !address ||
-            !port
+            !req.body.port
           ) {
             res.status(400).json({
               message:
                 'All fields are required and numeric values must be valid numbers.',
+            });
+            return;
+          }
+
+          const addressError = validateNodeAddress(address);
+          if (addressError) {
+            res.status(400).json({ message: addressError });
+            return;
+          }
+
+          if (!Number.isInteger(port) || port < 1 || port > 65535) {
+            res.status(400).json({
+              message: 'Port must be a number between 1 and 65535.',
             });
             return;
           }

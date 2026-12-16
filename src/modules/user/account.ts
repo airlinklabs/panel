@@ -10,38 +10,68 @@ import path from 'path';
 import fs from 'fs';
 import validator from 'validator';
 
-const avatarStorage = multer.diskStorage({
-  destination: (req, _file, cb) => {
-    const username = (req as any).session?.user?.username;
-    if (!username) return cb(new Error('Not authenticated'), '');
+const ALLOWED_AVATAR_MIMETYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+]);
 
-    const userDir = path.join(process.cwd(), 'public', 'uploads', 'avatars', username);
+const ALLOWED_AVATAR_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+]);
 
-    if (!fs.existsSync(userDir)) {
-      fs.mkdirSync(userDir, { recursive: true });
-    } else {
-      const existing = fs.readdirSync(userDir);
-      existing.forEach(f => {
-        try { fs.unlinkSync(path.join(userDir, f)); } catch (_) {}
-      });
-    }
-
-    cb(null, userDir);
-  },
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase() || '.png';
-    cb(null, `avatar${ext}`);
-  },
-});
+function detectAvatarExtension(buffer: Buffer): string | null {
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return '.png';
+  }
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
+    return '.jpg';
+  }
+  if (
+    buffer.length >= 6 &&
+    (buffer.subarray(0, 6).toString('ascii') === 'GIF87a' ||
+      buffer.subarray(0, 6).toString('ascii') === 'GIF89a')
+  ) {
+    return '.gif';
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return '.webp';
+  }
+  return null;
+}
 
 const avatarUpload = multer({
-  storage: avatarStorage,
+  storage: multer.memoryStorage(),
   fileFilter: (_req, file, cb) => {
-    const allowed = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-    if (allowed.includes(file.mimetype)) {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ALLOWED_AVATAR_MIMETYPES.has(file.mimetype) && ALLOWED_AVATAR_EXTENSIONS.has(ext)) {
       cb(null, true);
     } else {
-      cb(new Error('Only image files are allowed.'));
+      cb(new Error('Only PNG, JPEG, GIF, and WebP image files are allowed.'));
     }
   },
   limits: { fileSize: 2 * 1024 * 1024 },
@@ -137,8 +167,12 @@ const accountModule: Module = {
 
           await prisma.users.update({
             where: { id: userId },
-            data: { description },
+            data: { description: cleanDesc },
           });
+
+          if (req.session?.user) {
+            req.session.user.description = cleanDesc;
+          }
 
           res.status(200).json({ message: 'Description updated successfully.' });
           return;
@@ -179,7 +213,7 @@ const accountModule: Module = {
           }
 
           const newUsernameExist = await prisma.users.findFirst({
-            where: { username: newUsername },
+            where: { username: cleanUsername },
           });
 
           if (newUsernameExist) {
@@ -188,9 +222,13 @@ const accountModule: Module = {
           }
 
           await prisma.users.updateMany({
-            data: { username: newUsername },
+            data: { username: cleanUsername },
             where: { username: userExist.username },
           });
+
+          if (req.session?.user) {
+            req.session.user.username = cleanUsername;
+          }
 
           res.status(200).json({ message: 'Username updated successfully.' });
         } catch (error) {
@@ -340,7 +378,7 @@ const accountModule: Module = {
 
         try {
           const user = await prisma.users.findFirst({
-            where: { email: email },
+            where: { email: cleanEmail },
           });
 
           if (user) {
@@ -350,8 +388,12 @@ const accountModule: Module = {
 
           await prisma.users.update({
             where: { id: userId },
-            data: { email },
+            data: { email: cleanEmail },
           });
+
+          if (req.session?.user) {
+            req.session.user.email = cleanEmail;
+          }
 
           res.status(200).json({ message: 'Email updated successfully.' });
         } catch (error) {
@@ -405,10 +447,34 @@ const accountModule: Module = {
           return;
         }
 
+        const detectedExt = detectAvatarExtension(req.file.buffer);
+        if (!detectedExt) {
+          res.status(400).json({ message: 'Invalid image file.' });
+          return;
+        }
+
         try {
           const userId = req.session?.user?.id;
           const username = (req as any).session?.user?.username;
-          const avatarPath = `/uploads/avatars/${username}/${req.file.filename}`;
+          if (!userId || !username) {
+            res.status(401).json({ message: 'Not authenticated.' });
+            return;
+          }
+
+          const userDir = path.join(process.cwd(), 'public', 'uploads', 'avatars', username);
+          if (!fs.existsSync(userDir)) {
+            fs.mkdirSync(userDir, { recursive: true });
+          } else {
+            const existing = fs.readdirSync(userDir);
+            existing.forEach(f => {
+              try { fs.unlinkSync(path.join(userDir, f)); } catch (_) {}
+            });
+          }
+
+          const filename = `avatar${detectedExt}`;
+          fs.writeFileSync(path.join(userDir, filename), req.file.buffer);
+
+          const avatarPath = `/uploads/avatars/${username}/${filename}`;
 
           await prisma.users.update({
             where: { id: userId },

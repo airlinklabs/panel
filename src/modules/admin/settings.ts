@@ -9,38 +9,108 @@ import fs from 'fs';
 import { randomUUID } from 'crypto';
 import AdmZip from 'adm-zip';
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const dirs: Record<string, string> = {
-      logo:                  'logos',
-      favicon:               'favicons',
-      themeFile:             'theme-zips',
-      loginWallpaperFile:    'wallpapers',
-      registerWallpaperFile: 'wallpapers',
-    };
-    const subdir = dirs[file.fieldname] || 'misc';
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', subdir);
-    fs.mkdirSync(uploadDir, { recursive: true });
-    cb(null, uploadDir);
-  },
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    if (file.fieldname === 'favicon')  return cb(null, 'favicon' + ext);
-    if (file.fieldname === 'themeFile') return cb(null, 'theme-' + Date.now() + '.zip');
-    cb(null, file.fieldname + '-' + Date.now() + '-' + Math.round(Math.random() * 1e9) + ext);
-  },
-});
+const ALLOWED_IMAGE_MIMETYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
+]);
 
-const fileFilter = (_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
-  if (file.fieldname === 'themeFile') {
-    const ext = path.extname(file.originalname).toLowerCase();
-    return cb(null, ext === '.zip' || file.mimetype.includes('zip'));
-  }
-  const ok = ['image/jpeg','image/png','image/gif','image/svg+xml','image/x-icon','image/vnd.microsoft.icon'];
-  cb(null, ok.includes(file.mimetype));
+const ALLOWED_IMAGE_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.ico',
+]);
+
+const UPLOAD_SUBDIRS: Record<string, string> = {
+  logo:                  'logos',
+  favicon:               'favicons',
+  themeFile:             'theme-zips',
+  loginWallpaperFile:    'wallpapers',
+  registerWallpaperFile: 'wallpapers',
 };
 
-const upload = multer({ storage, fileFilter, limits: { fileSize: 10 * 1024 * 1024 } });
+function detectImageExtension(buffer: Buffer): string | null {
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return '.png';
+  }
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
+    return '.jpg';
+  }
+  if (
+    buffer.length >= 6 &&
+    (buffer.subarray(0, 6).toString('ascii') === 'GIF87a' ||
+      buffer.subarray(0, 6).toString('ascii') === 'GIF89a')
+  ) {
+    return '.gif';
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return '.webp';
+  }
+  if (
+    buffer.length >= 6 &&
+    buffer[0] === 0x00 &&
+    buffer[1] === 0x00 &&
+    buffer[2] === 0x01 &&
+    buffer[3] === 0x00 &&
+    (buffer[4] !== 0 || buffer[5] !== 0)
+  ) {
+    return '.ico';
+  }
+  return null;
+}
+
+function saveValidatedImage(file: Express.Multer.File, ext: string): { filename: string; filePath: string } {
+  const subdir = UPLOAD_SUBDIRS[file.fieldname] || 'misc';
+  const uploadDir = path.join(process.cwd(), 'public', 'uploads', subdir);
+  fs.mkdirSync(uploadDir, { recursive: true });
+  const filename =
+    file.fieldname === 'favicon'
+      ? `favicon${ext}`
+      : `${file.fieldname}-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+  const filePath = path.join(uploadDir, filename);
+  fs.writeFileSync(filePath, file.buffer);
+  return { filename, filePath };
+}
+
+const fileFilter = (_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+  const ext = path.extname(file.originalname).toLowerCase();
+  if (file.fieldname === 'themeFile') {
+    return cb(null, ext === '.zip' || file.mimetype.includes('zip'));
+  }
+  const ok = ALLOWED_IMAGE_EXTENSIONS.has(ext) && ALLOWED_IMAGE_MIMETYPES.has(file.mimetype);
+  cb(null, ok);
+};
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  fileFilter,
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
 
 function installThemeZip(zipPath: string): { success: boolean; error?: string } {
   const themesDir = path.join(process.cwd(), 'public', 'themes', 'user');
@@ -214,10 +284,26 @@ const adminModule: Module = {
       async (req, res) => {
         try {
           const raw   = req.body;
-          const files = req.files as Record<string, Express.Multer.File[]>;
+          const files = (req.files as Record<string, Express.Multer.File[]> | undefined) || {};
+
+          const imageFields = ['logo', 'favicon', 'loginWallpaperFile', 'registerWallpaperFile'] as const;
+          const detectedImageExts: Partial<Record<(typeof imageFields)[number], string>> = {};
+          for (const field of imageFields) {
+            const file = files[field]?.[0];
+            if (!file) continue;
+            const detectedExt = detectImageExtension(file.buffer);
+            if (!detectedExt) {
+              return res.status(400).json({ success: false, error: `Invalid image file for ${field}.` });
+            }
+            detectedImageExts[field] = detectedExt;
+          }
 
           if (files.themeFile?.[0]) {
-            const result = installThemeZip(files.themeFile[0].path);
+            const themeDir = path.join(process.cwd(), 'public', 'uploads', 'theme-zips');
+            fs.mkdirSync(themeDir, { recursive: true });
+            const themeZipPath = path.join(themeDir, `theme-${Date.now()}.zip`);
+            fs.writeFileSync(themeZipPath, files.themeFile[0].buffer);
+            const result = installThemeZip(themeZipPath);
             if (!result.success) return res.status(400).json({ success: false, error: result.error });
           }
 
@@ -234,23 +320,29 @@ const adminModule: Module = {
             data.virusTotalApiKey = raw.virusTotalApiKey.trim() || null;
           }
 
-          if (files.logo?.[0])    data.logo    = `/uploads/logos/${files.logo[0].filename}`;
-          if (files.favicon?.[0]) {
-            data.favicon = `/uploads/favicons/${files.favicon[0].filename}`;
-            fs.copyFileSync(files.favicon[0].path, path.join(process.cwd(), 'public', 'favicon.ico'));
+          if (files.logo?.[0] && detectedImageExts.logo) {
+            const saved = saveValidatedImage(files.logo[0], detectedImageExts.logo);
+            data.logo = `/uploads/logos/${saved.filename}`;
+          }
+          if (files.favicon?.[0] && detectedImageExts.favicon) {
+            const saved = saveValidatedImage(files.favicon[0], detectedImageExts.favicon);
+            data.favicon = `/uploads/favicons/${saved.filename}`;
+            fs.copyFileSync(saved.filePath, path.join(process.cwd(), 'public', 'favicon.ico'));
           }
 
           // Wallpapers: uploaded file > URL input > no change
-          if (files.loginWallpaperFile?.[0]) {
-            data.loginWallpaper = `/uploads/wallpapers/${files.loginWallpaperFile[0].filename}`;
+          if (files.loginWallpaperFile?.[0] && detectedImageExts.loginWallpaperFile) {
+            const saved = saveValidatedImage(files.loginWallpaperFile[0], detectedImageExts.loginWallpaperFile);
+            data.loginWallpaper = `/uploads/wallpapers/${saved.filename}`;
           } else if (typeof raw.loginWallpaperUrl === 'string') {
             const u = raw.loginWallpaperUrl.trim();
             if (u === '') data.loginWallpaper = null;
             else if (u.startsWith('http')) data.loginWallpaper = u;
           }
 
-          if (files.registerWallpaperFile?.[0]) {
-            data.registerWallpaper = `/uploads/wallpapers/${files.registerWallpaperFile[0].filename}`;
+          if (files.registerWallpaperFile?.[0] && detectedImageExts.registerWallpaperFile) {
+            const saved = saveValidatedImage(files.registerWallpaperFile[0], detectedImageExts.registerWallpaperFile);
+            data.registerWallpaper = `/uploads/wallpapers/${saved.filename}`;
           } else if (typeof raw.registerWallpaperUrl === 'string') {
             const u = raw.registerWallpaperUrl.trim();
             if (u === '') data.registerWallpaper = null;
