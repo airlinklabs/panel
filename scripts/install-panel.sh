@@ -34,9 +34,15 @@ command -v bun >/dev/null 2>&1 || fail "Bun is still not on PATH. Open a new ter
 say "Using Bun $(bun --version)"
 
 # ── 2. Source ────────────────────────────────────────────────────────────────
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CHECKOUT="$(cd "$SCRIPT_DIR/.." && pwd)"
-if [ -f "$CHECKOUT/api/package.json" ] && [ -f "$CHECKOUT/frontend/package.json" ]; then
+SCRIPT_DIR=""
+if [ -n "${BASH_SOURCE[0]:-}" ]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+CHECKOUT=""
+if [ -n "$SCRIPT_DIR" ]; then
+  CHECKOUT="$(cd "$SCRIPT_DIR/.." && pwd)"
+fi
+if [ -n "$CHECKOUT" ] && [ -f "$CHECKOUT/api/package.json" ] && [ -f "$CHECKOUT/frontend/package.json" ]; then
   ROOT="$CHECKOUT"
   say "Installing from this checkout: $ROOT"
 else

@@ -37,8 +37,8 @@ if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {
 Say "Using Bun $(& bun --version)"
 
 # ── 2. Source ────────────────────────────────────────────────────────────────
-$checkout = Split-Path -Parent $PSScriptRoot
-if ((Test-Path (Join-Path $checkout 'api\package.json')) -and (Test-Path (Join-Path $checkout 'frontend\package.json'))) {
+$checkout = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { '' }
+if ($checkout -and (Test-Path (Join-Path $checkout 'api\package.json')) -and (Test-Path (Join-Path $checkout 'frontend\package.json'))) {
   $root = $checkout
   Say "Installing from this checkout: $root"
 } else {

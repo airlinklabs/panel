@@ -3,6 +3,11 @@ node_modules/
 .env.local
 *.db
 *.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+api/prisma/dev.db
 *.log
 dist/
 .DS_Store
