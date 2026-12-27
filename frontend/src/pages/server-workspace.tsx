@@ -201,7 +201,6 @@ const CONSOLE_SCRIPT = `(function () {
       if (frame.event === 'state' && statusEl) {
         var running = !!(frame.data && frame.data.running);
         statusEl.textContent = running ? 'Running' : 'Stopped';
-        // Don't override stopping state from the state event
         if (!running) updatePowerButtons(false, false);
         else updatePowerButtons(true, false);
       }
@@ -303,9 +302,8 @@ const CONSOLE_SCRIPT = `(function () {
       }
     }
   }
-  // Initial state
   var initialRunning = statusEl && statusEl.textContent === 'Running';
-  updatePowerButtons(initialRunning, false);
+  updatePowerButtons(!!initialRunning, false);
 
   document.querySelectorAll('[data-power]').forEach(function (button) {
     button.addEventListener('click', function () {
@@ -385,9 +383,8 @@ const FILES_SCRIPT = `(function () {
     if (!body) return;
     body.textContent = '';
     if (!entries.length) {
-      var empty = document.createElement('div');
-      empty.className = 'file-explorer-empty';
-      empty.textContent = 'This directory is empty.';
+      var empty = document.createElement('tr');
+      empty.innerHTML = '<td colspan="4" class="muted">This directory is empty.</td>';
       body.appendChild(empty);
       return;
     }
@@ -395,29 +392,29 @@ const FILES_SCRIPT = `(function () {
       if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
       return a.name.localeCompare(b.name);
     }).forEach(function (entry) {
-      var target = path.replace(/\/$/, '') + '/' + entry.name;
-      var item = document.createElement('div');
-      item.className = 'file-explorer-item' + (entry.type === 'directory' ? ' is-folder' : '');
-      var icon = entry.type === 'directory' ? '📁' : '📄';
-      var size = entry.type === 'directory' ? '' : formatBytes(entry.size);
-      var ext = entry.type === 'directory' ? 'Folder' : (entry.extension || 'FILE').toUpperCase().slice(0, 4);
-      item.innerHTML =
-        '<div class="file-explorer-icon">' + icon + '</div>' +
-        '<div class="file-explorer-name">' + escapeHtml(entry.name) + '</div>' +
-        '<div class="file-explorer-meta">' + escapeHtml(ext) + (size ? ' · ' + size : '') + '</div>' +
-        '<div class="file-explorer-actions">' +
-        (entry.type === 'directory'
-          ? '<button type="button" class="file-explorer-action" data-open="' + escapeHtml(target) + '">Open</button>'
-          : '<a class="file-explorer-action" href="' + API + '/api/servers/' + encodeURIComponent(UUID) +
-            '/files/download?path=' + encodeURIComponent(target) + '" target="_blank">Download</a>' +
-            '<a class="file-explorer-action" href="/server/' + encodeURIComponent(UUID) + '/files/edit/' +
-            encodePath(target) + '">Edit</a>' +
-            '<button type="button" class="file-explorer-action" data-rename="' + escapeHtml(target) + '">Rename</button>' +
-            '<button type="button" class="file-explorer-action file-explorer-action-danger" data-delete="' + escapeHtml(target) + '">Delete</button>') +
-        '</div>';
-      body.appendChild(item);
+      var target = path.replace(/\\/$/, '') + '/' + entry.name;
+      var tr = document.createElement('tr');
+      var icon = entry.type === 'directory' ? 'dir' : 'file';
+      var size = entry.type === 'directory' ? '-' : formatBytes(entry.size);
+      var actions = '';
+      if (entry.type === 'directory') {
+        actions = '<button type="button" class="link-button" data-open="' + escapeHtml(target) + '">Open</button>';
+      } else {
+        actions =
+          '<a class="link-button" href="' + API + '/api/servers/' + encodeURIComponent(UUID) +
+          '/files/download?path=' + encodeURIComponent(target) + '" target="_blank">Download</a>' +
+          '<a class="link-button" href="/server/' + encodeURIComponent(UUID) + '/files/edit/' +
+          encodePath(target) + '">Edit</a>' +
+          '<button type="button" class="link-button" data-rename="' + escapeHtml(target) + '">Rename</button>' +
+          '<button type="button" class="link-button danger" data-delete="' + escapeHtml(target) + '">Delete</button>';
+      }
+      tr.innerHTML = '<td><span class="file-type ' + icon + '">' +
+        (entry.type === 'directory' ? 'DIR' : (entry.extension || 'FILE').toUpperCase().slice(0, 4)) +
+        '</span> ' + escapeHtml(entry.name) + '</td><td class="muted">' +
+        escapeHtml(entry.category || entry.type) + '</td><td class="muted">' + size + '</td><td class="row-actions">' +
+        actions + '</td>';
+      body.appendChild(tr);
     });
-
     body.querySelectorAll('[data-open]').forEach(function (button) {
       button.addEventListener('click', function () { path = button.getAttribute('data-open'); load(); });
     });
@@ -474,7 +471,6 @@ const FILES_SCRIPT = `(function () {
   if (newFile) newFile.addEventListener('click', async function () { await createNode('file'); });
   if (newFolder) newFolder.addEventListener('click', async function () { await createNode('folder'); });
   if (refresh) refresh.addEventListener('click', load);
-  load();
   if (upload) upload.addEventListener('change', function () {
     var file = upload.files && upload.files[0];
     if (!file) return;
@@ -587,7 +583,7 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
             </div>
           </div>
 
-          {/* IP Address Card - moved below status */}
+          {/* IP Address Card - below status */}
           <div class="stats-card overflow-hidden card relative" style="--i:1">
             <div class="relative z-10">
               <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">IP address</h2>
@@ -633,30 +629,30 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
 
 function FilesTab({ files }: { files?: ServerFiles | null }) {
   return (
-    <section class="file-explorer" id="file-manager">
-      <div class="file-explorer-toolbar">
-        <div class="file-explorer-breadcrumb" id="file-breadcrumb">/</div>
-        <div class="file-explorer-actions">
-          <button type="button" id="new-folder" class="file-explorer-btn" title="New Folder">
-            <span class="file-explorer-btn-icon">+</span> Folder
-          </button>
-          <button type="button" id="new-file" class="file-explorer-btn" title="New File">
-            <span class="file-explorer-btn-icon">+</span> File
-          </button>
-          <label class="file-explorer-btn file-explorer-upload" title="Upload">
-            <span class="file-explorer-btn-icon">↑</span> Upload
+    <section class="card section-spacing" id="file-manager">
+      <div class="card-heading">
+        <div>
+          <h2>File manager</h2>
+          <div id="file-breadcrumb" class="file-breadcrumb mono">/</div>
+        </div>
+        <div class="file-toolbar">
+          <button type="button" id="new-file" class="button button-small">New file</button>
+          <button type="button" id="new-folder" class="button button-small">New folder</button>
+          <label class="button button-small file-upload-label">
+            Upload
             <input id="file-upload" type="file" hidden />
           </label>
-          <button type="button" id="file-refresh" class="file-explorer-btn" title="Refresh">
-            <span class="file-explorer-btn-icon">↻</span>
-          </button>
+          <button type="button" id="file-refresh" class="button button-small">Refresh</button>
         </div>
       </div>
       <p id="file-message" class="file-message">
         {files?.reachable === false ? files.error : 'Browse the server volume. Files up to 10 MB can be uploaded.'}
       </p>
-      <div class="file-explorer-body">
-        <div class="file-explorer-grid" id="file-rows" />
+      <div class="table-wrap">
+        <table class="data-table file-table">
+          <thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Actions</th></tr></thead>
+          <tbody id="file-rows" />
+        </table>
       </div>
       <script dangerouslySetInnerHTML={{ __html: FILES_SCRIPT }} />
     </section>
