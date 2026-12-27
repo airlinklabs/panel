@@ -84,7 +84,7 @@ const CONSOLE_SCRIPT = `(function () {
   function write(text) {
     if (!out) return;
     // Split by newlines and process each line separately
-    var lines = text.split(/\r?\n/);
+    var lines = text.split(/\\r?\\n/);
     lines.forEach(function (lineText) {
       if (!lineText.trim()) return;
       var line = document.createElement('span');
