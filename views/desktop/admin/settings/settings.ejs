@@ -376,6 +376,20 @@
               </div>
             </div>
           </div>
+
+          <!-- Factory reset (danger zone) -->
+          <div class="bg-white dark:bg-white/5 rounded-xl border border-red-200 dark:border-red-500/30 shadow-sm dark:shadow-none">
+            <h2 class="text-[13px] font-medium text-red-600 dark:text-red-400 px-5 py-3.5 bg-red-50 dark:bg-red-500/10 rounded-t-xl border-b border-red-200 dark:border-red-500/20">Danger zone — Factory reset</h2>
+            <div class="px-5 py-5 space-y-4">
+              <p class="text-sm text-neutral-700 dark:text-neutral-300">Deletes all panel data: users, servers, nodes, images, API keys, backups and settings. The panel starts again like a new install. This cannot be undone.</p>
+              <p class="text-xs text-neutral-500">Only an admin can do this. Type the <strong>factory reset code</strong> that is printed in the panel terminal (CLI). The code changes on every restart and after each reset. Without the code, the reset fails.</p>
+              <div class="flex flex-wrap gap-3">
+                <input type="text" id="factoryResetCode" placeholder="XXXX-XXXX" autocomplete="off" spellcheck="false"
+                  class="rounded-xl border border-neutral-200 dark:border-neutral-600/30 focus:border-red-400 dark:focus:border-red-400 focus:ring-1 focus:outline-none text-sm bg-neutral-100 dark:bg-neutral-700/20 px-4 py-2 text-neutral-800 dark:text-white placeholder-neutral-400 font-mono uppercase tracking-widest max-w-[220px] transition-colors">
+                <button type="button" id="factoryResetBtn" class="rounded-xl bg-red-600 hover:bg-red-500 text-white px-4 py-2 text-sm font-medium transition">Factory reset</button>
+              </div>
+            </div>
+          </div>
         </div>
 
       </div>
@@ -506,6 +520,31 @@
         setTimeout(() => location.reload(), 800);
       })
       .catch(err => showToast(err.message || 'Failed', 'error'));
+  });
+
+  // Factory reset (admin only, needs the CLI code)
+  document.getElementById('factoryResetBtn').addEventListener('click', function () {
+    const code = document.getElementById('factoryResetCode').value.trim();
+    if (!code) return showToast('Enter the factory reset code from the terminal.', 'error');
+    window.modal.confirm({
+      title: 'Factory reset panel',
+      body:  'This deletes ALL panel data: users, servers, nodes, images, backups and settings. This cannot be undone.',
+      danger: true,
+      confirmLabel: 'Reset everything',
+      onConfirm: () => {
+        fetch('/api/admin/factory-reset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code }),
+        })
+          .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok || !d.success) throw new Error(d.error || 'Factory reset failed'); return d; })
+          .then(() => {
+            showToast('Factory reset complete. Create the new admin account.', 'success');
+            setTimeout(() => { location.href = '/'; }, 1500);
+          })
+          .catch(err => showToast(err.message || 'Factory reset failed', 'error'));
+      },
+    });
   });
 
   // Reset defaults

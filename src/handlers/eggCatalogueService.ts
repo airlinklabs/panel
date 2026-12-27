@@ -47,8 +47,11 @@ function isGitAvailable(): boolean {
 }
 
 async function cloneOrPullRepo(repoUrl: string, targetDir: string): Promise<void> {
-  if (!fs.existsSync(targetDir)) {
+  // An empty folder is not a git repo: git would fall back to the panel's own
+  // repository and try to pull that. Only a folder with .git can be pulled.
+  if (!fs.existsSync(path.join(targetDir, '.git'))) {
     logger.info(`Store: cloning ${repoUrl} → ${targetDir}`);
+    if (fs.existsSync(targetDir)) fs.rmSync(targetDir, { recursive: true, force: true });
     await execAsync(`git clone --depth=1 "${repoUrl}" "${targetDir}"`);
   } else {
     logger.info(`Store: pulling ${targetDir}`);
