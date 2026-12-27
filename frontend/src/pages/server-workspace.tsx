@@ -449,17 +449,20 @@ const FILES_SCRIPT = `(function () {
         e.preventDefault();
         var menu = document.createElement('div');
         menu.className = 'file-explorer-context-menu';
-        menu.style.cssText = "position: fixed; left: " + e.clientX + "px; top: " + e.clientY + "px; background: var(--theme-surface, #1a1a2e); border: 1px solid var(--theme-border, rgba(255,255,255,0.1)); border-radius: 6px; padding: 8px; z-index: 1000; min-width: 140px;"
         menu.innerHTML =
-          '<div style="font-size: 0.75rem; color: var(--theme-text-muted, #888); margin-bottom: 8px; text-align: center;">' + item.querySelector('.file-explorer-name').textContent + '</div>' +
+          '<div class="file-explorer-context-title">' + item.querySelector('.file-explorer-name').textContent + '</div>' +
           '<button type="button" class="file-explorer-context-action" data-action="edit">Edit</button>' +
           '<button type="button" class="file-explorer-context-action" data-action="download">Download</button>' +
           '<button type="button" class="file-explorer-context-action" data-action="rename">Rename</button>' +
           '<button type="button" class="file-explorer-context-action" data-action="delete">Delete</button>';
         document.body.appendChild(menu);
         setTimeout(function () {
-          menu.style.left = (e.clientX + 8) + 'px';
-          menu.style.top = (e.clientY + 8) + 'px';
+          var menuWidth = menu.offsetWidth;
+          var menuHeight = menu.offsetHeight;
+          var left = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
+          var top = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
+          menu.style.left = Math.max(8, left) + 'px';
+          menu.style.top = Math.max(8, top) + 'px';
           menu.querySelectorAll('[data-action]').forEach(function (btn) {
             btn.addEventListener('click', function () {
               document.body.removeChild(menu);

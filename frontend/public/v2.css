@@ -1261,37 +1261,51 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
 
 /* File explorer context menu */
 .file-explorer-context-menu {
-  background: var(--theme-surface, #1a1a2e);
-  border: 1px solid var(--theme-border, rgba(255, 255, 255, 0.1));
-  border-radius: 6px;
-  padding: 8px;
+  position: fixed;
   z-index: 1000;
-  min-width: 140px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  min-width: 176px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--theme-border, var(--panel-border));
+  background: var(--panel-dialog-bg);
+  background: var(--theme-bg-card, var(--panel-dialog-bg));
+  color: var(--theme-text, var(--panel-text));
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.38);
 }
-
+.file-explorer-context-title {
+  padding: 6px 10px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--theme-border, var(--panel-border));
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--theme-text-muted, var(--panel-text-muted));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
 .file-explorer-context-action {
-  display: block;
+  display: flex;
+  align-items: center;
   width: 100%;
-  padding: 6px 12px;
-  border: none;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
-  color: var(--theme-text, #e8e8e8);
+  color: var(--theme-text, var(--panel-text));
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
-  border-radius: 4px;
-  font-size: 0.875rem;
   transition: background 0.15s;
 }
-
 .file-explorer-context-action:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--theme-bg-hover, var(--panel-bg-muted));
 }
-
 .file-explorer-context-action[data-action="delete"] {
-  color: #f87171;
+  color: var(--theme-danger, var(--panel-danger));
 }
-
 .file-explorer-context-action[data-action="delete"]:hover {
-  background: rgba(239, 68, 68, 0.1);
+  background: rgba(239, 68, 68, 0.12);
 }
