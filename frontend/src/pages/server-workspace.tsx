@@ -399,13 +399,17 @@ const FILES_SCRIPT = `(function () {
       var icon = entry.type === 'directory' ? '📁' : '📄';
       var size = entry.type === 'directory' ? '' : formatBytes(entry.size);
       var ext = entry.type === 'directory' ? 'Folder' : (entry.extension || 'FILE').toUpperCase().slice(0, 4);
+      if (entry.type === 'directory') {
+        item.setAttribute('data-open', target);
+        item.style.cursor = 'pointer';
+      }
       item.innerHTML =
         '<div class="file-explorer-icon">' + icon + '</div>' +
         '<div class="file-explorer-name">' + escapeHtml(entry.name) + '</div>' +
         '<div class="file-explorer-meta">' + escapeHtml(ext) + (size ? ' \u00B7 ' + size : '') + '</div>' +
         '<div class="file-explorer-actions">' +
         (entry.type === 'directory'
-          ? '<button type="button" class="file-explorer-action" data-open="' + escapeHtml(target) + '">Open</button>'
+          ? ''
           : '<a class="file-explorer-action" href="' + API + '/api/servers/' + encodeURIComponent(UUID) +
             '/files/download?path=' + encodeURIComponent(target) + '" target="_blank">Download</a>' +
             '<a class="file-explorer-action" href="/server/' + encodeURIComponent(UUID) + '/files/edit/' +
@@ -414,6 +418,9 @@ const FILES_SCRIPT = `(function () {
             '<button type="button" class="file-explorer-action file-explorer-action-danger" data-delete="' + escapeHtml(target) + '">Delete</button>') +
         '</div>';
       body.appendChild(item);
+    });
+    body.querySelectorAll('[data-open]').forEach(function (item) {
+      item.addEventListener('click', function () { path = item.getAttribute('data-open'); load(); });
     });
     body.querySelectorAll('[data-rename]').forEach(function (button) {
       button.addEventListener('click', async function () {

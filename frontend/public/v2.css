@@ -702,7 +702,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--theme-accen
 }
 .advanced-fields > summary {
   display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
-  padding: 12px 16px; font-size: 0.875rem; font-weight: 500;
   color: var(--theme-text, var(--panel-text));
 }
 .advanced-fields > summary::-webkit-details-marker { display: none; }
@@ -1123,15 +1122,15 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 24px rgba(0, 0, 0, 0.3);
 }
 .file-explorer-toolbar {
+  padding: 6px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
   border-bottom: 1px solid var(--theme-border, rgba(255, 255, 255, 0.06));
   background: rgba(255, 255, 255, 0.02);
 }
 .file-explorer-breadcrumb {
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   font-weight: 500;
   color: var(--theme-text, #e8e8e8);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -1157,7 +1156,7 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 10px;
+  padding: 2px 8px;
   border-radius: 6px;
   font-size: 0.75rem;
   font-weight: 500;
@@ -1199,7 +1198,7 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
   position: relative;
 }
 .file-explorer-item:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.08);
 }
 .file-explorer-item.is-folder .file-explorer-icon {
   filter: none;
