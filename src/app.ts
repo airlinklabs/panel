@@ -29,6 +29,7 @@ import {
 import { installDaemonRequestInterceptor } from './handlers/utils/core/daemonRequest';
 import { startPlayerStatsCollection } from './handlers/playerStatsCollector';
 import { initEggCatalogue } from './handlers/eggCatalogueService';
+import { issueFactoryResetCode } from './handlers/factoryReset';
 import prisma from './db';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -389,6 +390,8 @@ app.use((err: Error, _req: Request, res: Response, next: NextFunction) => {
 
     const server = app.listen(port, () => {
       startPlayerStatsCollection();
+      // Write the admin-only factory reset code to the CLI (in memory only)
+      issueFactoryResetCode();
       // Clone/pull egg repos on startup; auto-refreshes every 2 days
       initEggCatalogue().catch(err => logger.warn(`Store catalogue init failed: ${err?.message || err}`));
     });
