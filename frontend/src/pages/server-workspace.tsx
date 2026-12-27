@@ -406,10 +406,9 @@ const FILES_SCRIPT = `(function () {
       var icon = entry.type === 'directory' ? '📁' : '📄';
       var size = entry.type === 'directory' ? '' : formatBytes(entry.size);
       var ext = entry.type === 'directory' ? 'Folder' : (entry.extension || 'FILE').toUpperCase().slice(0, 4);
-      if (entry.type === 'directory') {
-        item.setAttribute('data-open', target);
-        item.style.cursor = 'pointer';
-      }
+      item.setAttribute('data-open', target);
+      item.style.cursor = 'pointer';
+      if (entry.type !== 'directory') item.title = 'Click to open in editor';
       item.innerHTML =
         '<div class="file-explorer-icon">' + icon + '</div>' +
         '<div class="file-explorer-name">' + escapeHtml(entry.name) + '</div>' +
@@ -1144,7 +1143,7 @@ export function ServerFileEditorPage({
       </section>
       <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js" />
       <script dangerouslySetInnerHTML={{ __html: globals(server.UUID) }} />
-      <script dangerouslySetInnerHTML={{ __html: `window.__FILE_CONTENT__ = ${JSON.stringify(content)}; window.__FILE_PATH__ = ${JSON.stringify(filePath)};` }} />
+      <script dangerouslySetInnerHTML={{ __html: `window.__FILE_CONTENT__ = ${JSON.stringify(content).replace(/</g, '\\u003c')}; window.__FILE_PATH__ = ${JSON.stringify(filePath).replace(/</g, '\\u003c')};` }} />
       <script dangerouslySetInnerHTML={{ __html: EDITOR_SCRIPT }} />
     </Layout>
   );
