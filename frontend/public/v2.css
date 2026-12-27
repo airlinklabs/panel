@@ -578,7 +578,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--theme-accen
 .console-output .line-success { color: #34d399; }
 .console-form {
   display: flex; align-items: center; gap: 0;
-  margin-top: 0; padding: 0;
+  margin-top: 6px; padding: 0;
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
 .console-form input {
@@ -605,7 +605,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--theme-accen
 .console-send-btn:hover { opacity: 0.88; }
 .console-output {
   height: 420px; margin-top: 14px; padding: 14px 16px; overflow: auto;
-  border: 1px solid rgba(255, 255, 255, 0.04); border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.04); border-radius: 14px 14px 14px 14px;
   background: rgba(8, 8, 8, 0.4); color: #e8e8e8;
   font-size: 0.8125rem; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
