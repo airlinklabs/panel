@@ -414,20 +414,25 @@ const FILES_SCRIPT = `(function () {
         '<div class="file-explorer-icon">' + icon + '</div>' +
         '<div class="file-explorer-name">' + escapeHtml(entry.name) + '</div>' +
         '<div class="file-explorer-meta">' + escapeHtml(ext) + (size ? ' \u00B7 ' + size : '') + '</div>' +
-        '<div class="file-explorer-actions">' +
         (entry.type === 'directory'
           ? ''
-          : '<a class="file-explorer-action" href="' + API + '/api/servers/' + encodeURIComponent(UUID) +
-            '/files/download?path=' + encodeURIComponent(target) + '" target="_blank">Download</a>' +
-            '<a class="file-explorer-action" href="/server/' + encodeURIComponent(UUID) + '/files/edit/' +
-            encodePath(target) + '">Edit</a>' +
-            '<button type="button" class="file-explorer-action" data-rename="' + escapeHtml(target) + '">Rename</button>' +
-            '<button type="button" class="file-explorer-action file-explorer-action-danger" data-delete="' + escapeHtml(target) + '">Delete</button>') +
+          : '') +
         '</div>';
       body.appendChild(item);
     });
     body.querySelectorAll('[data-open]').forEach(function (item) {
-      item.addEventListener('click', function () { path = item.getAttribute('data-open'); load(); });
+      item.addEventListener('click', function (e) {
+        // Don't trigger navigation if clicking inside context menu
+        if (e.target && e.target.closest && e.target.closest('.file-explorer-context-menu')) return;
+        var target = item.getAttribute('data-open');
+        if (item.classList.contains('is-folder')) {
+          path = target;
+          load();
+        } else {
+          // Open file in editor
+          window.location.href = '/server/' + encodeURIComponent(UUID) + '/files/edit/' + encodePath(target);
+        }
+      });
     });
     body.querySelectorAll('[data-rename]').forEach(function (button) {
       button.addEventListener('click', async function () {
@@ -437,6 +442,57 @@ const FILES_SCRIPT = `(function () {
           body: JSON.stringify({ path: target, newName: name }) })
           .then(function () { notify('Renamed ' + target, true); load(); })
           .catch(function (error) { notify(error.message, false); });
+      });
+    });
+    // Context menu for file actions (right-click)
+    body.querySelectorAll('.file-explorer-item:not(.is-folder)').forEach(function (item) {
+      item.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        var menu = document.createElement('div');
+        menu.className = 'file-explorer-context-menu';
+        menu.style.cssText = "position: fixed; left: " + e.clientX + "px; top: " + e.clientY + "px; background: var(--theme-surface, #1a1a2e); border: 1px solid var(--theme-border, rgba(255,255,255,0.1)); border-radius: 6px; padding: 8px; z-index: 1000; min-width: 140px;"
+        menu.innerHTML =
+          '<div style="font-size: 0.75rem; color: var(--theme-text-muted, #888); margin-bottom: 8px; text-align: center;">' + item.querySelector('.file-explorer-name').textContent + '</div>' +
+          '<button type="button" class="file-explorer-context-action" data-action="edit">Edit</button>' +
+          '<button type="button" class="file-explorer-context-action" data-action="download">Download</button>' +
+          '<button type="button" class="file-explorer-context-action" data-action="rename">Rename</button>' +
+          '<button type="button" class="file-explorer-context-action" data-action="delete">Delete</button>';
+        document.body.appendChild(menu);
+        setTimeout(function () {
+          menu.style.left = (e.clientX + 8) + 'px';
+          menu.style.top = (e.clientY + 8) + 'px';
+          menu.querySelectorAll('[data-action]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              document.body.removeChild(menu);
+              var action = btn.getAttribute('data-action');
+              var target = item.getAttribute('data-open');
+              if (action === 'edit') {
+                window.location.href = '/server/' + encodeURIComponent(UUID) + '/files/edit/' + encodePath(target);
+              } else if (action === 'download') {
+                window.location.href = API + '/api/servers/' + encodeURIComponent(UUID) + '/files/download?path=' + encodeURIComponent(target);
+              } else if (action === 'rename') {
+                var newName = prompt('New name', item.querySelector('.file-explorer-name').textContent);
+                if (newName && newName !== item.querySelector('.file-explorer-name').textContent) {
+                  request(apiPath('/rename'), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path: target, newName: newName }) })
+                    .then(function () { notify('Renamed', true); load(); })
+                    .catch(function (error) { notify(error.message, false); });
+                }
+              } else if (action === 'delete') {
+                if (confirm('Delete ' + item.querySelector('.file-explorer-name').textContent + '?')) {
+                  request(apiPath(''), { method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path: target }) })
+                    .then(function () { notify('Deleted', true); load(); })
+                    .catch(function (error) { notify(error.message, false); });
+                }
+              }
+            });
+          });
+          document.addEventListener('click', function closeMenu() {
+            document.body.removeChild(menu);
+            document.removeEventListener('click', closeMenu);
+          });
+        }, 10);
       });
     });
   }
@@ -493,25 +549,83 @@ const EDITOR_SCRIPT = `(function () {
   var API = window.__AIRLINK_API_BASE__;
   var UUID = window.__AIRLINK_SERVER_UUID__;
   var path = document.getElementById('file-path').value;
-  var content = document.getElementById('file-content');
   var status = document.getElementById('editor-status');
   var save = document.getElementById('file-save');
-  if (!save) return;
-  save.addEventListener('click', function () {
-    save.disabled = true;
-    if (status) status.textContent = 'Saving...';
-    fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/files/save', {
-      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: path, content: content ? content.value : '' })
-    }).then(function (response) {
-      if (!response.ok) throw new Error('Save failed');
-      if (status) status.textContent = 'Saved.';
-      window.location.href = '/server/' + encodeURIComponent(UUID) + '/files?notice=File saved.';
-    }).catch(function () {
-      if (status) status.textContent = 'Save failed.';
-      save.disabled = false;
+  var editorContainer = document.getElementById('monaco-editor');
+  if (!save || !editorContainer) return;
+  
+  var initialContent = window.__FILE_CONTENT__ || '';
+  var filePath = window.__FILE_PATH__ || '';
+  
+  // Determine language from file extension
+  var ext = (filePath.split('.').pop() || '').toLowerCase();
+  var language = 'plaintext';
+  var langMap = {
+    'js': 'javascript', 'ts': 'typescript', 'jsx': 'javascript', 'tsx': 'typescript',
+    'json': 'json', 'xml': 'xml', 'html': 'html', 'css': 'css', 'scss': 'scss',
+    'md': 'markdown', 'py': 'python', 'java': 'java', 'c': 'c', 'cpp': 'cpp',
+    'cs': 'csharp', 'go': 'go', 'rs': 'rust', 'php': 'php', 'rb': 'ruby',
+    'sh': 'shell', 'bash': 'shell', 'yaml': 'yaml', 'yml': 'yaml',
+    'sql': 'sql', 'ini': 'ini', 'properties': 'ini', 'toml': 'ini',
+    'dockerfile': 'dockerfile', 'conf': 'ini', 'cfg': 'ini',
+    'lua': 'lua', 'r': 'r', 'kt': 'kotlin', 'swift': 'swift',
+  };
+  if (langMap[ext]) language = langMap[ext];
+  
+  // Load Monaco editor
+  if (window.require) {
+    window.require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs' } });
+    window.require(['vs/editor/editor.main'], function () {
+      var editor = monaco.editor.create(editorContainer, {
+        value: initialContent,
+        language: language,
+        theme: 'vs-dark',
+        automaticLayout: true,
+        minimap: { enabled: true },
+        fontSize: 14,
+        lineNumbers: 'on',
+        wordWrap: 'on',
+        scrollBeyondLastLine: false,
+        tabSize: 2,
+        insertSpaces: true,
+      });
+      
+      save.addEventListener('click', function () {
+        save.disabled = true;
+        if (status) status.textContent = 'Saving...';
+        fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/files/save', {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: path, content: editor.getValue() })
+        }).then(function (response) {
+          if (!response.ok) throw new Error('Save failed');
+          if (status) status.textContent = 'Saved.';
+          window.location.href = '/server/' + encodeURIComponent(UUID) + '/files?notice=File saved.';
+        }).catch(function () {
+          if (status) status.textContent = 'Save failed.';
+          save.disabled = false;
+        });
+      });
     });
-  });
+  } else {
+    // Fallback to textarea if Monaco fails to load
+    editorContainer.innerHTML = '<textarea id="file-content" class="file-editor mono" spellcheck="false" style="width: 100%; height: 100%; border: none; background: transparent; color: inherit; font-family: monospace; font-size: 14px; padding: 8px;">' + initialContent.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</textarea>';
+    save.addEventListener('click', function () {
+      save.disabled = true;
+      if (status) status.textContent = 'Saving...';
+      var textarea = document.getElementById('file-content');
+      fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/files/save', {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: path, content: textarea ? textarea.value : '' })
+      }).then(function (response) {
+        if (!response.ok) throw new Error('Save failed');
+        if (status) status.textContent = 'Saved.';
+        window.location.href = '/server/' + encodeURIComponent(UUID) + '/files?notice=File saved.';
+      }).catch(function () {
+        if (status) status.textContent = 'Save failed.';
+        save.disabled = false;
+      });
+    });
+  }
 })();`;
 
 function ServerTabs({ uuid, active }: { uuid: string; active: ServerTab }) {
@@ -1022,13 +1136,15 @@ export function ServerFileEditorPage({
       {error && <p class="flash flash-error">{error}</p>}
       <section class="card section-spacing editor-card">
         <input id="file-path" type="hidden" value={filePath} />
-        <textarea id="file-content" class="file-editor mono" spellcheck={false}>{content}</textarea>
+        <div id="monaco-editor" class="file-editor" style="height: 600px; border: 1px solid var(--theme-border, rgba(255,255,255,0.1)); border-radius: 8px;"></div>
         <div class="editor-actions">
           <button type="button" id="file-save" class="button button-primary">Save</button>
           <span id="editor-status" class="muted small" />
         </div>
       </section>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js" />
       <script dangerouslySetInnerHTML={{ __html: globals(server.UUID) }} />
+      <script dangerouslySetInnerHTML={{ __html: `window.__FILE_CONTENT__ = ${JSON.stringify(content)}; window.__FILE_PATH__ = ${JSON.stringify(filePath)};` }} />
       <script dangerouslySetInnerHTML={{ __html: EDITOR_SCRIPT }} />
     </Layout>
   );
