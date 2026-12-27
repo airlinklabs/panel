@@ -125,7 +125,7 @@ const CONSOLE_SCRIPT = `(function () {
       var socket = new WebSocket(socketUrl(kind));
       socket.onopen = function () {
         attempts = 0;
-        if (kind === 'console') write('Console connected.');
+        // Console connected silently.
       };
       socket.onmessage = function (event) {
         var value = event.data;
@@ -138,7 +138,7 @@ const CONSOLE_SCRIPT = `(function () {
         onMessage(value);
       };
       socket.onclose = function () {
-        if (kind === 'console') write('Console disconnected. Reconnecting...');
+        // Reconnecting silently.
         attempts += 1;
         if (attempts <= 10) {
           var delay = Math.min(30000, 2000 * Math.pow(1.5, attempts - 1));
@@ -263,8 +263,7 @@ const CONSOLE_SCRIPT = `(function () {
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ command: command })
     }).then(function (response) {
-      if (!response.ok) write('Command could not be sent.');
-    }).catch(function () { write('Command could not be sent.'); });
+      }).catch(function () {});
   });
   if (input) input.addEventListener('keydown', function (event) {
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -281,8 +280,7 @@ const CONSOLE_SCRIPT = `(function () {
       fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/power/' + encodeURIComponent(action), {
         method: 'POST', credentials: 'include'
       }).then(function (response) { return response.json().then(function (body) {
-        write(body && body.data && body.data.message ? body.data.message : 'Power request sent.');
-      }); }).catch(function () { write('Power request failed.'); }).then(function () {
+        }).catch(function () {}).then(function () {
         button.disabled = false;
       });
     });
@@ -538,11 +536,7 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
               Installation is in progress. This page will show lifecycle messages when the daemon is online.
             </p>
           </section>
-          <section class="card section-spacing console-card flex-1">
-            <div class="card-heading">
-              <h2>Console</h2>
-              <span class="muted small">UTF-8 · reconnect automatically</span>
-            </div>
+          <section class="console-card flex-1">
             <div id="console-output" class="console-output mono" aria-live="polite" />
             <form id="console-command-form" class="console-form">
               <input id="console-command" type="text" autocomplete="off" placeholder="Type a command and press Enter" />

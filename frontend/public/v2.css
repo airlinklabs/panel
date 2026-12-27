@@ -570,7 +570,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--theme-accen
   color: var(--theme-warning, #a16207); background: rgba(234, 179, 8, 0.12);
 }
 .power-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.console-card { padding-bottom: 16px; border: 1px solid rgba(255, 255, 255, 0.06); background: rgba(255, 255, 255, 0.02); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.console-card { padding-bottom: 16px; }
 .console-output {
   height: 420px; margin-top: 14px; padding: 14px 16px; overflow: auto;
   border: 1px solid rgba(255, 255, 255, 0.04); border-radius: 14px;
