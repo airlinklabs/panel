@@ -277,10 +277,9 @@ const CONSOLE_SCRIPT = `(function () {
     button.addEventListener('click', function () {
       var action = button.getAttribute('data-power');
       button.disabled = true;
-      fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/power/' + encodeURIComponent(action), {
+            fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/power/' + encodeURIComponent(action), {
         method: 'POST', credentials: 'include'
-      }).then(function (response) { return response.json().then(function (body) {
-        }).catch(function () {}).then(function () {
+      }).then(function (response) { return response.json(); }).catch(function () {}).then(function () {
         button.disabled = false;
       });
     });
