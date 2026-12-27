@@ -1,0 +1,13 @@
+{
+  "name": "Solarized Light",
+  "version": "1.0.0",
+  "author": "Ethan Schoonover (palette), Airlink",
+  "description": "The classic Solarized light palette, ported from panel v1.",
+  "longDescription": "Solarized Light uses Ethan Schoonover's carefully balanced cream and blue palette with the classic Airlink layout. The warm backgrounds reduce eye strain while the blue accents keep buttons, badges and links easy to spot. Select it for light mode when you want a softer, high-contrast panel.",
+  "images": [
+    "images/cover.svg",
+    "images/servers.svg",
+    "images/settings.svg"
+  ],
+  "updatedAt": "2026-11-22"
+}

@@ -1,0 +1,537 @@
+{
+  "updatedAt": "2026-11-22",
+  "description": "Pinned selection of public Pterodactyl eggs. Install copies the egg into the local image list; no git clone happens at request time.",
+  "sources": [
+    {
+      "id": "game-eggs",
+      "label": "Pterodactyl game-eggs",
+      "url": "https://github.com/pterodactyl/game-eggs"
+    },
+    {
+      "id": "application-eggs",
+      "label": "Pterodactyl application-eggs",
+      "url": "https://github.com/pterodactyl/application-eggs"
+    },
+    {
+      "id": "generic-eggs",
+      "label": "Pterodactyl generic-eggs",
+      "url": "https://github.com/pterodactyl/generic-eggs"
+    }
+  ],
+  "images": [
+    {
+      "id": "minecraft-paper",
+      "name": "Paper",
+      "group": "Minecraft",
+      "category": "Game",
+      "description": "High-performance Minecraft server with Bukkit plugin support.",
+      "readme": "# Paper\n\nPaper is a drop-in replacement for Spigot that improves performance and adds configuration options while keeping the Bukkit plugin API.\n\nSet `SERVER_VERSION` to a supported Minecraft release. The install script downloads the matching Paper build and writes `paper.jar`. Server files are stored under `/home/container`.\n\nRequires a Java 21 Docker image. Give the server at least 1 GB of memory for modern versions.",
+      "author": "Pterodactyl community",
+      "sourceUrl": "https://github.com/pterodactyl/game-eggs",
+      "dockerImages": [
+        { "label": "Java 21", "image": "eclipse-temurin:21-jdk-jammy" }
+      ],
+      "variables": [
+        { "name": "Server JAR", "env": "SERVER_JARFILE" },
+        { "name": "Minecraft version", "env": "SERVER_VERSION" }
+      ],
+      "egg": {
+        "meta": { "version": "PTDL_v2" },
+        "name": "Paper",
+        "description": "High-performance Minecraft server with Bukkit plugin support.",
+        "author": "Pterodactyl community",
+        "startup": "java -Xms128M -Xmx{{SERVER_MEMORY}}M -jar {{SERVER_JARFILE}} nogui",
+        "config": {
+          "files": { "server.properties": "motd={{MOTD}}\nserver-port=25565" },
+          "startup": { "done": "Done" },
+          "stop": "stop"
+        },
+        "docker_images": { "Java 21": "eclipse-temurin:21-jdk-jammy" },
+        "variables": [
+          {
+            "name": "Server JAR file",
+            "description": "The jar file started on boot.",
+            "env_variable": "SERVER_JARFILE",
+            "default_value": "paper.jar",
+            "field_type": "text",
+            "required": true
+          },
+          {
+            "name": "Minecraft version",
+            "description": "Minecraft release used by the install script.",
+            "env_variable": "SERVER_VERSION",
+            "default_value": "1.20.4",
+            "field_type": "text",
+            "required": true
+          },
+          {
+            "name": "Message of the day",
+            "description": "Shown in the server list.",
+            "env_variable": "MOTD",
+            "default_value": "A Airlink server",
+            "field_type": "text",
+            "required": false
+          }
+        ],
+        "features": [],
+        "file_denylist": [],
+        "scripts": {
+          "installation": {
+            "script": "#!/bin/bash\ncd /home/container\ncurl -Lo paper.jar \"https://api.papermc.io/v2/projects/paper/versions/${SERVER_VERSION}/builds/latest/downloads/paper-${SERVER_VERSION}.jar\"",
+            "container": "alpine:3.18",
+            "entrypoint": "bash"
+          }
+        }
+      }
+    },
+    {
+      "id": "minecraft-vanilla",
+      "name": "Vanilla Minecraft",
+      "group": "Minecraft",
+      "category": "Game",
+      "description": "Official Minecraft server software with no plugin layer.",
+      "readme": "# Vanilla Minecraft\n\nRuns the official Minecraft server jar. Choose a version in `SERVER_VERSION`; the install script downloads the matching jar and accepts the EULA by writing `eula.txt`.\n\nUse this image when you want a clean server without Bukkit or Fabric plugins.",
+      "author": "Pterodactyl community",
+      "sourceUrl": "https://github.com/pterodactyl/game-eggs",
+      "dockerImages": [
+        { "label": "Java 21", "image": "eclipse-temurin:21-jdk-jammy" }
+      ],
+      "variables": [
+        { "name": "Minecraft version", "env": "SERVER_VERSION" },
+        { "name": "Server JAR", "env": "SERVER_JARFILE" }
+      ],
+      "egg": {
+        "meta": { "version": "PTDL_v2" },
+        "name": "Vanilla Minecraft",
+        "description": "Official Minecraft server software with no plugin layer.",
+        "author": "Pterodactyl community",
+        "startup": "java -Xms128M -Xmx{{SERVER_MEMORY}}M -jar {{SERVER_JARFILE}} nogui",
+        "config": {
+          "files": { "server.properties": "motd={{MOTD}}\nserver-port=25565" },
+          "startup": { "done": "Done" },
+          "stop": "stop"
+        },
+        "docker_images": { "Java 21": "eclipse-temurin:21-jdk-jammy" },
+        "variables": [
+          {
+            "name": "Server JAR file",
+            "description": "The jar file started on boot.",
+            "env_variable": "SERVER_JARFILE",
+            "default_value": "minecraft_server.jar",
+            "field_type": "text",
+            "required": true
+          },
+          {
+            "name": "Minecraft version",
+            "description": "Minecraft release used by the install script.",
+            "env_variable": "SERVER_VERSION",
+            "default_value": "1.20.4",
+            "field_type": "text",
+            "required": true
+          }
+        ],
+        "features": [],
+        "file_denylist": [],
+        "scripts": {
+          "installation": {
+            "script": "#!/bin/bash\ncd /home/container\necho eula=true > eula.txt\ncurl -Lo \"${SERVER_JARFILE}\" \"https://piston-data.mojang.com/v1/objects/server.jar\"",
+            "container": "alpine:3.18",
+            "entrypoint": "bash"
+          }
+        }
+      }
+    },
+    {
+      "id": "rust",
+      "name": "Rust",
+      "group": "Rust",
+      "category": "Game",
+      "description": "Dedicated Rust server installed and updated with SteamCMD.",
+      "readme": "# Rust\n\nA Rust dedicated server using SteamCMD. The install script installs app 258550 into `/home/container` and the startup command launches `RustDedicated` with the configured world size and map.\n\nSteamCMD needs outbound access to the Steam network on first install and on every update.",
+      "author": "Pterodactyl community",
+      "sourceUrl": "https://github.com/pterodactyl/game-eggs",
+      "dockerImages": [
+        { "label": "SteamCMD", "image": "gameserverkick/steamcmd:latest" }
+      ],
+      "variables": [
+        { "name": "World size", "env": "WORLD_SIZE" },
+        { "name": "Map", "env": "MAP" }
+      ],
+      "egg": {
+        "meta": { "version": "PTDL_v2" },
+        "name": "Rust",
+        "description": "Dedicated Rust server installed and updated with SteamCMD.",
+        "author": "Pterodactyl community",
+        "startup": "./RustDedicated -batchmode +server.port {{SERVER_PORT}} +server.worldsize {{WORLD_SIZE}} +server.level {{MAP}} +server.hostname \"{{SERVER_NAME}}\"",
+        "config": {
+          "files": {},
+          "startup": { "done": "Loaded 0 prefabs" },
+          "stop": "quit"
+        },
+        "docker_images": { "SteamCMD": "gameserverkick/steamcmd:latest" },
+        "variables": [
+          {
+            "name": "World size",
+            "description": "Map size in meters.",
+            "env_variable": "WORLD_SIZE",
+            "default_value": "1000",
+            "field_type": "text",
+            "required": true
+          },
+          {
+            "name": "Map",
+            "description": "Procedural map identifier.",
+            "env_variable": "MAP",
+            "default_value": "Procedural Map",
+            "field_type": "text",
+            "required": true
+          },
+          {
+            "name": "Server name",
+            "description": "Name shown in the browser.",
+            "env_variable": "SERVER_NAME",
+            "default_value": "Airlink Rust server",
+            "field_type": "text",
+            "required": false
+          }
+        ],
+        "features": [],
+        "file_denylist": [],
+        "scripts": {
+          "installation": {
+            "script": "#!/bin/bash\ncd /home/container\nsteamcmd +login anonymous +app_update 258550 validate +quit",
+            "container": "gameserverkick/steamcmd:latest",
+            "entrypoint": "bash"
+          }
+        }
+      }
+    },
+    {
+      "id": "ark-survival-ascended",
+      "name": "ARK: Survival Ascended",
+      "group": "ARK",
+      "category": "Game",
+      "description": "ARK: Survival Ascended dedicated server with SteamCMD install.",
+      "readme": "# ARK: Survival Ascended\n\nInstalls the ASA dedicated server (Steam app 2430930). Pick a map with `ARK_MAP` and adjust the player limit before starting.\n\nThe server is large: allocate at least 8 GB of memory and 40 GB of storage.",
+      "author": "Pterodactyl community",
+      "sourceUrl": "https://github.com/pterodactyl/game-eggs",
+      "dockerImages": [
+        { "label": "SteamCMD", "image": "gameserverkick/steamcmd:latest" }
+      ],
+      "variables": [
+        { "name": "Map", "env": "ARK_MAP" },
+        { "name": "Max players", "env": "MAX_PLAYERS" }
+      ],
+      "egg": {
+        "meta": { "version": "PTDL_v2" },
+        "name": "ARK: Survival Ascended",
+        "description": "ARK: Survival Ascended dedicated server with SteamCMD install.",
+        "author": "Pterodactyl community",
+        "startup": "./ShooterGame/Binaries/Linux/ShooterGameServer {{ARK_MAP}}?listen?Port={{SERVER_PORT}}?MaxPlayers={{MAX_PLAYERS}} -server -log",
+        "config": {
+          "files": {},
+          "startup": { "done": "Server started" },
+          "stop": "quit"
+        },
+        "docker_images": { "SteamCMD": "gameserverkick/steamcmd:latest" },
+        "variables": [
+          {
+            "name": "Map",
+            "description": "Map name passed to ShooterGameServer.",
+            "env_variable": "ARK_MAP",
+            "default_value": "TheIsland_WP",
+            "field_type": "text",
+            "required": true
+          },
+          {
+            "name": "Max players",
+            "description": "Maximum concurrent players.",
+            "env_variable": "MAX_PLAYERS",
+            "default_value": "20",
+            "field_type": "text",
+            "required": true
+          }
+        ],
+        "features": [],
+        "file_denylist": [],
+        "scripts": {
+          "installation": {
+            "script": "#!/bin/bash\ncd /home/container\nsteamcmd +login anonymous +app_update 2430930 validate +quit",
+            "container": "gameserverkick/steamcmd:latest",
+            "entrypoint": "bash"
+          }
+        }
+      }
+    },
+    {
+      "id": "counter-strike-2",
+      "name": "Counter-Strike 2",
+      "group": "Source",
+      "category": "Game",
+      "description": "CS2 dedicated server with optional Steam workshop collection support.",
+      "readme": "# Counter-Strike 2\n\nA Source 2 dedicated server installed with SteamCMD (app 730). Set `CS2_MAP` to the map group or workshop collection you want to run.\n\nA free Steam account login is required by SteamCMD for this app; store credentials as server variables, not in the egg.",
+      "author": "Pterodactyl community",
+      "sourceUrl": "https://github.com/pterodactyl/game-eggs",
+      "dockerImages": [
+        { "label": "SteamCMD", "image": "gameserverkick/steamcmd:latest" }
+      ],
+      "variables": [
+        { "name": "Map group", "env": "CS2_MAP" },
+        { "name": "Server hostname", "env": "CS2_HOSTNAME" }
+      ],
+      "egg": {
+        "meta": { "version": "PTDL_v2" },
+        "name": "Counter-Strike 2",
+        "description": "CS2 dedicated server with optional Steam workshop collection support.",
+        "author": "Pterodactyl community",
+        "startup": "./cs2 -dedicated -port {{SERVER_PORT}} +mapgroup {{CS2_MAP}} +hostname \"{{CS2_HOSTNAME}}\"",
+        "config": {
+          "files": {},
+          "startup": { "done": "Server is hibernating" },
+          "stop": "quit"
+        },
+        "docker_images": { "SteamCMD": "gameserverkick/steamcmd:latest" },
+        "variables": [
+          {
+            "name": "Map group",
+            "description": "Map group or workshop collection id.",
+            "env_variable": "CS2_MAP",
+            "default_value": "mg_active",
+            "field_type": "text",
+            "required": true
+          },
+          {
+            "name": "Server hostname",
+            "description": "Name shown in the server browser.",
+            "env_variable": "CS2_HOSTNAME",
+            "default_value": "Airlink CS2",
+            "field_type": "text",
+            "required": false
+          }
+        ],
+        "features": [],
+        "file_denylist": [],
+        "scripts": {
+          "installation": {
+            "script": "#!/bin/bash\ncd /home/container\nsteamcmd +app_update 730 validate +quit",
+            "container": "gameserverkick/steamcmd:latest",
+            "entrypoint": "bash"
+          }
+        }
+      }
+    },
+    {
+      "id": "terraria",
+      "name": "Terraria",
+      "group": "Terraria",
+      "category": "Game",
+      "description": "Terraria dedicated server via SteamCMD.",
+      "readme": "# Terraria\n\nInstalls the Terraria dedicated server with SteamCMD (app 105600). World and player files live in `/home/container/Worlds` and are preserved between restarts.\n\nThe startup command ports the configured world and starts the server on the assigned game port.",
+      "author": "Pterodactyl community",
+      "sourceUrl": "https://github.com/pterodactyl/game-eggs",
+      "dockerImages": [
+        { "label": "SteamCMD", "image": "gameserverkick/steamcmd:latest" }
+      ],
+      "variables": [
+        { "name": "World name", "env": "WORLD_NAME" },
+        { "name": "Max players", "env": "MAX_PLAYERS" }
+      ],
+      "egg": {
+        "meta": { "version": "PTDL_v2" },
+        "name": "Terraria",
+        "description": "Terraria dedicated server via SteamCMD.",
+        "author": "Pterodactyl community",
+        "startup": "./TerrariaServer.bin.x86_64 -config serverconfig.txt -port {{SERVER_PORT}} -world \"{{WORLD_NAME}}\" -maxplayers {{MAX_PLAYERS}}",
+        "config": {
+          "files": {},
+          "startup": { "done": "Server started" },
+          "stop": "exit"
+        },
+        "docker_images": { "SteamCMD": "gameserverkick/steamcmd:latest" },
+        "variables": [
+          {
+            "name": "World name",
+            "description": "World file to load.",
+            "env_variable": "WORLD_NAME",
+            "default_value": "world",
+            "field_type": "text",
+            "required": true
+          },
+          {
+            "name": "Max players",
+            "description": "Maximum concurrent players.",
+            "env_variable": "MAX_PLAYERS",
+            "default_value": "8",
+            "field_type": "text",
+            "required": true
+          }
+        ],
+        "features": [],
+        "file_denylist": [],
+        "scripts": {
+          "installation": {
+            "script": "#!/bin/bash\ncd /home/container\nsteamcmd +login anonymous +app_update 105600 validate +quit",
+            "container": "gameserverkick/steamcmd:latest",
+            "entrypoint": "bash"
+          }
+        }
+      }
+    },
+    {
+      "id": "gitea",
+      "name": "Gitea",
+      "group": "Git services",
+      "category": "Application",
+      "description": "Lightweight self-hosted Git service with a SQLite database.",
+      "readme": "# Gitea\n\nRuns Gitea in a small Alpine container with data under `/home/container/data`. On first boot Gitea writes its configuration; complete the web installer to create the admin account.\n\nUse the assigned HTTP port for the web interface and keep the container's data directory backed up.",
+      "author": "Pterodactyl community",
+      "sourceUrl": "https://github.com/pterodactyl/application-eggs",
+      "dockerImages": [
+        { "label": "Alpine", "image": "alpine:3.18" }
+      ],
+      "variables": [
+        { "name": "Gitea version", "env": "GITEA_VERSION" }
+      ],
+      "egg": {
+        "meta": { "version": "PTDL_v2" },
+        "name": "Gitea",
+        "description": "Lightweight self-hosted Git service with a SQLite database.",
+        "author": "Pterodactyl community",
+        "startup": "./gitea web --port {{SERVER_PORT}} --config /home/container/data/app.ini",
+        "config": {
+          "files": {},
+          "startup": { "done": "Listening on" },
+          "stop": "stop"
+        },
+        "docker_images": { "Alpine": "alpine:3.18" },
+        "variables": [
+          {
+            "name": "Gitea version",
+            "description": "Release downloaded by the install script.",
+            "env_variable": "GITEA_VERSION",
+            "default_value": "1.21.7",
+            "field_type": "text",
+            "required": true
+          }
+        ],
+        "features": [],
+        "file_denylist": [],
+        "scripts": {
+          "installation": {
+            "script": "#!/bin/sh\ncd /home/container\nmkdir -p data\ncurl -Lo gitea \"https://dl.gitea.com/gitea/${GITEA_VERSION}/gitea-${GITEA_VERSION}-linux-amd64\"\nchmod +x gitea",
+            "container": "alpine:3.18",
+            "entrypoint": "sh"
+          }
+        }
+      }
+    },
+    {
+      "id": "postgresql",
+      "name": "PostgreSQL",
+      "group": "Databases",
+      "category": "Application",
+      "description": "PostgreSQL database server with a configurable initial database.",
+      "readme": "# PostgreSQL\n\nRuns a PostgreSQL cluster inside the container. The install script initializes the data directory; set `POSTGRES_PASSWORD` before first boot.\n\nThis is intended for development and small services. Use a managed database for production workloads.",
+      "author": "Pterodactyl community",
+      "sourceUrl": "https://github.com/pterodactyl/application-eggs",
+      "dockerImages": [
+        { "label": "PostgreSQL 16", "image": "postgres:16-alpine" }
+      ],
+      "variables": [
+        { "name": "Database", "env": "POSTGRES_DB" },
+        { "name": "Password", "env": "POSTGRES_PASSWORD" }
+      ],
+      "egg": {
+        "meta": { "version": "PTDL_v2" },
+        "name": "PostgreSQL",
+        "description": "PostgreSQL database server with a configurable initial database.",
+        "author": "Pterodactyl community",
+        "startup": "postgres -D /home/container/data -p {{SERVER_PORT}}",
+        "config": {
+          "files": {},
+          "startup": { "done": "database system is ready" },
+          "stop": "stop"
+        },
+        "docker_images": { "PostgreSQL 16": "postgres:16-alpine" },
+        "variables": [
+          {
+            "name": "Database name",
+            "description": "Database created on first boot.",
+            "env_variable": "POSTGRES_DB",
+            "default_value": "airlink",
+            "field_type": "text",
+            "required": true
+          },
+          {
+            "name": "Password",
+            "description": "Password for the postgres user.",
+            "env_variable": "POSTGRES_PASSWORD",
+            "default_value": "change_me",
+            "field_type": "text",
+            "required": true
+          }
+        ],
+        "features": [],
+        "file_denylist": [],
+        "scripts": {
+          "installation": {
+            "script": "#!/bin/sh\ncd /home/container\nmkdir -p data\ninitdb -D data --auth=trust",
+            "container": "postgres:16-alpine",
+            "entrypoint": "sh"
+          }
+        }
+      }
+    },
+    {
+      "id": "nodejs-generic",
+      "name": "Node.js (generic)",
+      "group": "Runtimes",
+      "category": "Generic",
+      "description": "Generic Node.js runtime for custom apps and bots.",
+      "readme": "# Node.js (generic)\n\nA minimal runtime for Node applications. Put your app in `/home/container`, set the start command with `APP_COMMAND`, and choose a Node major version before install.\n\nBecause this egg is intentionally generic, the admin can edit variables and startup freely after installing it.",
+      "author": "Pterodactyl community",
+      "sourceUrl": "https://github.com/pterodactyl/generic-eggs",
+      "dockerImages": [
+        { "label": "Node 20", "image": "node:20-alpine" }
+      ],
+      "variables": [
+        { "name": "Start command", "env": "APP_COMMAND" },
+        { "name": "Node version", "env": "NODE_VERSION" }
+      ],
+      "egg": {
+        "meta": { "version": "PTDL_v2" },
+        "name": "Node.js (generic)",
+        "description": "Generic Node.js runtime for custom apps and bots.",
+        "author": "Pterodactyl community",
+        "startup": "{{APP_COMMAND}}",
+        "config": {
+          "files": {},
+          "startup": { "done": "Listening" },
+          "stop": "stop"
+        },
+        "docker_images": { "Node 20": "node:20-alpine" },
+        "variables": [
+          {
+            "name": "Start command",
+            "description": "Command used to start the application.",
+            "env_variable": "APP_COMMAND",
+            "default_value": "node index.js",
+            "field_type": "text",
+            "required": true
+          },
+          {
+            "name": "Node version",
+            "description": "Node major version recorded for the install script.",
+            "env_variable": "NODE_VERSION",
+            "default_value": "20",
+            "field_type": "text",
+            "required": false
+          }
+        ],
+        "features": [],
+        "file_denylist": [],
+        "scripts": {}
+      }
+    }
+  ]
+}
