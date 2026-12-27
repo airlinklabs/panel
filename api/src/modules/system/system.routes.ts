@@ -6,9 +6,21 @@ import { badRequest } from '../../lib/errors';
 import { requireAdmin, requireAuth } from '../../middleware/auth';
 import { parseId } from '../../lib/validation';
 import type { AppEnv } from '../../types/app';
+import { getUpdateInfo, startUpdate } from './update.service';
 
 /** Host info, node status and the node connection test used by the admin UI. */
 export const systemRoutes = new Hono<AppEnv>();
+
+/** Checks GitHub for new commits on the panel repository. */
+systemRoutes.get('/api/system/update', requireAdmin, async (c) => {
+  const force = c.req.query('force') === '1';
+  return c.json(await getUpdateInfo(force));
+});
+
+/** Starts a one-click update of the panel (API + frontend). */
+systemRoutes.post('/api/system/update', requireAdmin, async (c) => {
+  return c.json(await startUpdate());
+});
 
 systemRoutes.get('/api/system/status', requireAuth, async (c) => {
   const [nodes, serverCount, userCount, imageCount] = await Promise.all([

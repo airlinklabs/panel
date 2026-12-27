@@ -51,7 +51,12 @@ export function createApp() {
   app.use('*', bodyLimit({ maxSize: 10 * 1024 * 1024 })); // 10 MB
 
   // Request timeout - prevents hanging connections from exhausting resources.
-  app.use('*', timeout(30_000)); // 30 seconds
+  // The GitHub update check does a git fetch, so it gets its own longer window.
+  const requestTimeout = timeout(30_000);
+  app.use('*', async (c, next) => {
+    if (c.req.path === '/api/system/update' && c.req.method === 'GET') return next();
+    return requestTimeout(c, next);
+  });
 
   // ETag for GET responses - enables client-side caching.
   app.use('*', etag());

@@ -3,13 +3,14 @@ import { Flash } from '../components/Flash';
 import { Layout } from '../components/Layout';
 import { PageHeader } from '../components/PageHeader';
 import { ServerCard } from '../components/ServerCard';
-import type { PanelSettings, ServerFolder, ServerSummary, SessionUser, Website } from '../lib/types';
+import type { PanelSettings, PanelUpdateInfo, ServerFolder, ServerSummary, SessionUser, Website } from '../lib/types';
 
 type DashboardProps = {
   user: SessionUser;
   servers: ServerSummary[];
   websites?: Website[];
   folders?: ServerFolder[];
+  update?: PanelUpdateInfo | null;
   loadError?: boolean;
   welcome?: boolean;
   notice?: string;
@@ -24,6 +25,7 @@ export function DashboardPage({
   servers,
   websites = [],
   folders = [],
+  update,
   loadError,
   welcome,
   notice,
@@ -181,6 +183,25 @@ export function DashboardPage({
         kind="success"
       />
       <Flash message={error} />
+      {update?.updateAvailable && !update.updating && (
+        <section class="card section-spacing update-card update-card-available">
+          <div class="card-heading">
+            <div>
+              <h2>Panel update available</h2>
+              <p class="muted small">
+                {update.behind} new change{update.behind === 1 ? '' : 's'} on GitHub
+                {update.parts.api || update.parts.frontend
+                  ? ` (${[update.parts.api ? 'API' : '', update.parts.frontend ? 'Frontend' : ''].filter(Boolean).join(' + ')})`
+                  : ''}
+                .
+              </p>
+            </div>
+            <form method="post" action="/admin/update" class="inline-form">
+              <button type="submit" class="button button-primary">Update panel</button>
+            </form>
+          </div>
+        </section>
+      )}
       {loadError ? (
         <EmptyState
           title="Could not load servers"

@@ -1309,3 +1309,17 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
 .file-explorer-context-action[data-action="delete"]:hover {
   background: rgba(239, 68, 68, 0.12);
 }
+
+/* Panel update card on the admin overview */
+.update-card-available {
+  border-color: var(--theme-border, var(--panel-border));
+  box-shadow: 0 0 0 1px var(--theme-accent, var(--panel-accent)) inset;
+}
+.update-commits {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+  display: grid;
+  gap: 2px;
+  color: var(--theme-text-muted, var(--panel-text-muted));
+}

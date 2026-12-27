@@ -237,6 +237,20 @@ export type SystemStatus = {
   stats: { servers: number; users: number; nodes: number; images: number };
 };
 
+export type PanelUpdateInfo = {
+  checkout: boolean;
+  branch: string | null;
+  current: string | null;
+  latest: string | null;
+  behind: number;
+  commits: string[];
+  parts: { api: boolean; frontend: boolean; other: boolean };
+  updateAvailable: boolean;
+  updating: boolean;
+  lastUpdate: { state: 'running' | 'done' | 'error'; message: string; at: string } | null;
+  error: string | null;
+};
+
 /** Daemon backup record, from GET /api/servers/:uuid/backups. */
 export type ServerBackup = {
   id: number;

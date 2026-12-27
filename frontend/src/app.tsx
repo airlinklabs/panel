@@ -11,6 +11,7 @@ import type {
   AnalyticsSummary,
   CreatedNode,
   PanelSettings,
+  PanelUpdateInfo,
   SearchResult,
   SecuritySettings,
   ServerBackup,
@@ -421,15 +422,17 @@ export function createApp() {
   app.get('/dashboard', async (c) => {
     const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
     if (!user) return c.redirect('/login');
-    const [serversResult, catalog, foldersResult, websitesResult] = await Promise.all([
+    const [serversResult, catalog, foldersResult, websitesResult, updateResult] = await Promise.all([
       apiJson<{ data: ServerSummary[] }>(c, '/api/servers').catch(() => null),
       creationCatalog(c),
       apiJson<{ data: ServerFolder[] }>(c, '/api/folders').catch(() => null),
       apiJson<{ data: Website[] }>(c, '/api/websites').catch(() => null),
+      user.isAdmin ? apiJson<PanelUpdateInfo>(c, '/api/system/update').catch(() => null) : Promise.resolve(null),
     ]);
     const servers = serversResult?.ok ? (serversResult.data?.data ?? []) : [];
     const folders = foldersResult?.ok ? (foldersResult.data?.data ?? []) : [];
     const websites = websitesResult?.ok ? (websitesResult.data?.data ?? []) : [];
+    const update = updateResult?.ok ? (updateResult.data ?? null) : null;
     const loadError = !serversResult?.ok;
     return c.html(
       <DashboardPage
@@ -437,6 +440,7 @@ export function createApp() {
         servers={servers}
         websites={websites}
         folders={folders}
+        update={update}
         loadError={loadError}
         welcome={c.req.query('welcome') === '1'}
         notice={c.req.query('notice')}
@@ -903,10 +907,13 @@ export function createApp() {
     if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
     const statusResult = await apiJson<SystemStatus>(c, '/api/system/status').catch(() => null);
     const status = statusResult?.ok ? (statusResult.data ?? null) : null;
+    const updateResult = await apiJson<PanelUpdateInfo>(c, '/api/system/update').catch(() => null);
+    const update = updateResult?.ok ? (updateResult.data ?? null) : null;
     return c.html(
       <AdminOverviewPage
         user={user}
         status={status}
+        update={update}
         loadError={!statusResult?.ok}
         notice={c.req.query('notice')}
         error={c.req.query('error')}
@@ -914,6 +921,19 @@ export function createApp() {
         path={c.req.path}
       />,
     );
+  });
+
+  app.post('/admin/update', async (c) => {
+    const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
+    if (!user) return c.redirect('/login');
+    if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
+    const result = await apiJson<{ started?: boolean; message?: string }>(c, '/api/system/update', {
+      method: 'POST',
+    }).catch(() => null);
+    if (!result?.ok) {
+      return c.redirect(`/admin?error=${encodeURIComponent(apiErrorMessage(result?.data, 'Could not start the update.'))}`);
+    }
+    return c.redirect('/admin?updating=1');
   });
 
   // ── Admin settings (one page, tabs per settings group) ───────────────────

@@ -14,3 +14,5 @@ dist/
 # Runtime theme state: admin-chosen index source + installed community packages
 frontend/data/
 frontend/public/themes/installed/
+
+logs/
