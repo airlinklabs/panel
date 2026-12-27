@@ -83,36 +83,43 @@ const CONSOLE_SCRIPT = `(function () {
 
   function write(text) {
     if (!out) return;
-    var line = document.createElement('span');
-    // Strip ANSI escape sequences and display the plain text.
-    var clean = '';
-    var i = 0;
-    while (i < text.length) {
-      if (text.charCodeAt(i) === 27 && i + 1 < text.length && text.charAt(i + 1) === '[') {
-        // Skip the ANSI escape sequence (ESC[...letter)
-        var j = i + 2;
-        while (j < text.length && !((text.charAt(j) >= 'A' && text.charAt(j) <= 'Z') || (text.charAt(j) >= 'a' && text.charAt(j) <= 'z'))) {
-          j++;
+    // Split by newlines and process each line separately
+    var lines = text.split(/\r?\n/);
+    lines.forEach(function (lineText) {
+      if (!lineText.trim()) return;
+      var line = document.createElement('span');
+      // Strip ANSI escape sequences and display the plain text.
+      var clean = '';
+      var i = 0;
+      while (i < lineText.length) {
+        if (lineText.charCodeAt(i) === 27 && i + 1 < lineText.length && lineText.charAt(i + 1) === '[') {
+          // Skip the ANSI escape sequence (ESC[...letter)
+          var j = i + 2;
+          while (j < lineText.length && !((lineText.charAt(j) >= 'A' && lineText.charAt(j) <= 'Z') || (lineText.charAt(j) >= 'a' && lineText.charAt(j) <= 'z'))) {
+            j++;
+          }
+          if (j < lineText.length) j++; // skip the terminating letter
+          i = j;
+        } else {
+          clean += lineText.charAt(i);
+          i++;
         }
-        if (j < text.length) j++; // skip the terminating letter
-        i = j;
-      } else {
-        clean += text.charAt(i);
-        i++;
       }
-    }
-    line.textContent = clean;
-    var lower = clean.toLowerCase();
-    if (lower.indexOf('error') !== -1 || lower.indexOf('exception') !== -1 || lower.indexOf('failed') !== -1) {
-      line.classList.add('line-error');
-    } else if (lower.indexOf('warn') !== -1) {
-      line.classList.add('line-warn');
-    } else if (lower.indexOf('info') !== -1 || lower.indexOf('started') !== -1 || lower.indexOf('connected') !== -1) {
-      line.classList.add('line-info');
-    } else if (lower.indexOf('success') !== -1 || lower.indexOf('done') !== -1 || lower.indexOf('pulled') !== -1) {
-      line.classList.add('line-success');
-    }
-    out.appendChild(line);
+      line.textContent = clean;
+      var lower = clean.toLowerCase();
+      // Remove any previously added color classes to avoid conflicts
+      line.className = '';
+      if (lower.indexOf('error') !== -1 || lower.indexOf('exception') !== -1 || lower.indexOf('failed') !== -1) {
+        line.classList.add('line-error');
+      } else if (lower.indexOf('warn') !== -1) {
+        line.classList.add('line-warn');
+      } else if (lower.indexOf('info') !== -1 || lower.indexOf('started') !== -1 || lower.indexOf('connected') !== -1) {
+        line.classList.add('line-info');
+      } else if (lower.indexOf('success') !== -1 || lower.indexOf('done') !== -1 || lower.indexOf('pulled') !== -1) {
+        line.classList.add('line-success');
+      }
+      out.appendChild(line);
+    });
     out.scrollTop = out.scrollHeight;
   }
   function socketUrl(kind) {
