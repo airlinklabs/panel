@@ -1323,3 +1323,24 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
   gap: 2px;
   color: var(--theme-text-muted, var(--panel-text-muted));
 }
+
+/* Global footer credit */
+.panel-footer {
+  padding: 16px 24px 24px;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--theme-text-muted, var(--panel-text-muted));
+}
+.panel-footer a {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+.panel-footer a:hover {
+  color: var(--theme-text, var(--panel-text));
+  text-decoration: underline;
+}
+.auth-panel .panel-footer {
+  padding: 24px 0 0;
+  text-align: left;
+}
