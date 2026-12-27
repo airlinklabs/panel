@@ -1031,4 +1031,58 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
 /* Dashboard drag-and-drop */
 .server-card[draggable="true"] { cursor: grab; }
 .server-card[draggable="true"]:active { cursor: grabbing; }
+
+/* Compact glassy server cards */
+.server-card-glass {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 12px 14px; border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  min-height: 0;
+}
+.server-card-glass:hover {
+  transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+.server-card-glass[draggable="true"] { cursor: grab; }
+.server-card-glass[draggable="true"]:active { cursor: grabbing; }
+.server-card-top {
+  display: flex; align-items: center; gap: 8px;
+}
+.server-card-name {
+  flex: 1; min-width: 0; font-weight: 600; font-size: 0.875rem;
+  text-decoration: none; color: inherit;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.server-card-meta {
+  font-size: 0.75rem; color: var(--theme-text-muted, var(--panel-text-muted));
+}
+.server-card-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 2px;
+}
+.state-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
+}
+.state-dot.state-green { background: #22c55e; box-shadow: 0 0 6px rgba(34, 197, 94, 0.5); }
+.state-dot.state-yellow { background: #eab308; box-shadow: 0 0 6px rgba(234, 179, 8, 0.5); }
+.state-dot.state-red { background: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.5); }
+.state-label {
+  font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+}
+.state-label.state-green { color: #22c55e; }
+.state-label.state-yellow { color: #eab308; }
+.state-label.state-red { color: #ef4444; }
+.server-card-glass .folder-move-form { margin-top: 0; flex: 0 0 auto; }
+.server-card-glass .folder-move-form select { width: 100px; padding: 3px 6px; font-size: 0.75rem; }
+
+/* Make card grid uniform */
+.card-grid {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.card-grid .server-card-glass { width: 100%; }
 .drop-target { transition: box-shadow 0.15s ease, background-color 0.15s ease; }
