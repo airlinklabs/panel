@@ -182,6 +182,8 @@ const CONSOLE_SCRIPT = `(function () {
     if (memEl) memEl.textContent = formatBytes2(ramUsage) + ' / ' + formatBytes2(ramLimit);
     if (diskEl) diskEl.textContent = stats.storage.usage;
     if (statusEl && stats.running) statusEl.textContent = 'Running';
+    if (statusEl && !stats.running && !stats.stopping) statusEl.textContent = 'Stopped';
+    updatePowerButtons(!!stats.running, !!stats.stopping);
     // Update charts
     pushChart(ramChart, chartData.ram, ramLimit > 0 ? (ramUsage / ramLimit * 100) : 0);
     pushChart(cpuChart, chartData.cpu, cpuPct);
@@ -197,7 +199,11 @@ const CONSOLE_SCRIPT = `(function () {
   connect('status', function (value) {
     parseFrame(value, function (frame) {
       if (frame.event === 'state' && statusEl) {
-        statusEl.textContent = frame.data && frame.data.running ? 'Running' : 'Stopped';
+        var running = !!(frame.data && frame.data.running);
+        statusEl.textContent = running ? 'Running' : 'Stopped';
+        // Don't override stopping state from the state event
+        if (!running) updatePowerButtons(false, false);
+        else updatePowerButtons(true, false);
       }
       if (frame.event === 'stats') applyStats(frame.data);
     });
@@ -273,9 +279,40 @@ const CONSOLE_SCRIPT = `(function () {
     input.value = history[historyIndex] || '';
   });
 
+  var startBtn = document.getElementById('power-start');
+  var restartBtn = document.getElementById('power-restart');
+  var stopBtn = document.getElementById('power-stop');
+  var killBtn = document.getElementById('power-kill');
+
+  function updatePowerButtons(running, stopping) {
+    if (startBtn) startBtn.disabled = running || stopping;
+    if (restartBtn) restartBtn.disabled = !running || stopping;
+    if (stopBtn) {
+      if (stopping) {
+        stopBtn.style.display = 'none';
+      } else {
+        stopBtn.style.display = '';
+        stopBtn.disabled = !running;
+      }
+    }
+    if (killBtn) {
+      if (stopping) {
+        killBtn.style.display = '';
+      } else {
+        killBtn.style.display = 'none';
+      }
+    }
+  }
+  // Initial state
+  var initialRunning = statusEl && statusEl.textContent === 'Running';
+  updatePowerButtons(initialRunning, false);
+
   document.querySelectorAll('[data-power]').forEach(function (button) {
     button.addEventListener('click', function () {
       var action = button.getAttribute('data-power');
+      if (action === 'stop') {
+        updatePowerButtons(false, true);
+      }
       button.disabled = true;
       fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/power/' + encodeURIComponent(action), {
         method: 'POST', credentials: 'include'
@@ -531,23 +568,21 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
           </section>
         </div>
 
-        {/* Right side: Stats + Power */}
+        {/* Right side: Stats */}
         <div class="w-full lg:w-1/3 mt-4 lg:mt-0 flex flex-col space-y-3">
-          {/* Power buttons row */}
-          <div class="space-y-2">
-            <button type="button" class="button button-primary button-small w-full" data-power="start">Start</button>
-            <button type="button" class="button button-small w-full" data-power="restart">Restart</button>
-            <button type="button" class="button button-small w-full" data-power="stop">Stop</button>
-            <button type="button" class="button button-danger button-small w-full" data-power="kill">Kill</button>
-          </div>
-
-          {/* Status Card - moved above IP card */}
+          {/* Status Card with Power buttons */}
           <div class="stats-card overflow-hidden card relative" style="--i:0">
             <canvas id="statusChart" class="absolute inset-0 w-full h-full opacity-40" />
             <div class="relative z-10">
               <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">Status</h2>
               <p id="server-state" class="mt-1 text-lg font-medium tracking-tight text-neutral-800 dark:text-white leading-snug">{state}</p>
               <p id="status-msg" class="text-xs font-medium mt-0.5 leading-snug transition-all duration-300 opacity-0 translate-y-1 pointer-events-none" />
+              <div class="power-buttons mt-3 flex gap-2">
+                <button type="button" id="power-start" class="button button-primary button-small flex-1" data-power="start">Start</button>
+                <button type="button" id="power-restart" class="button button-small flex-1" data-power="restart">Restart</button>
+                <button type="button" id="power-stop" class="button button-small flex-1" data-power="stop">Stop</button>
+                <button type="button" id="power-kill" class="button button-danger button-small flex-1" data-power="kill" style="display:none">Kill</button>
+              </div>
             </div>
           </div>
 
