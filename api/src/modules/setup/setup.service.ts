@@ -51,7 +51,7 @@ export async function completeSetup(input: SetupInput): Promise<SessionUser> {
     algorithm: 'bcrypt',
     cost: 12,
   });
-  const title = input.panelName?.trim() || 'NEOCHRON';
+  const title = input.panelName?.trim() || 'Airlink';
   const language = input.language?.trim() || 'en';
 
   const user = await prisma.$transaction(async (tx) => {

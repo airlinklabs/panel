@@ -20,7 +20,7 @@ export function SetupPage({ error, user, settings, path }: SetupProps) {
     <Layout title="First-run setup" user={user} settings={settings} path={path}>
       <div class="setup-shell">
         <div class="setup-card">
-          <h1>Welcome to {config.codename}</h1>
+          <h1>Welcome to {config.appName}</h1>
           <p class="muted">
             Create the first admin account to finish setup. You are signed in right after this.
             You can rename the panel and change the language later in the admin settings.
@@ -49,7 +49,7 @@ export function SetupPage({ error, user, settings, path }: SetupProps) {
               <div class="advanced-fields-body">
                 <label>
                   Panel name
-                  <input name="panelName" type="text" value={config.codename} maxlength={60} />
+                  <input name="panelName" type="text" value={config.appName} maxlength={60} />
                 </label>
                 <label>
                   Language
