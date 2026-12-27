@@ -1,32 +1,11 @@
-# Node.js modules
 node_modules/
-
-# Build outputs
-dist/
-
-# Prisma files
-prisma/*
-!prisma/schema.prisma
-!prisma/migrations/
-
-# Lock file
-/package-lock.json
-/pnpm-lock.yaml
-/bun.lockb
-bun.lock
-.DS_Store
-
-# Logs
-/logs
-*.log
-
-# Coverage reports
-coverage/
-
-# .env
 .env
-*.env.*
-
-# Installer
-installer.sh
-
+.env.local
+*.db
+*.db-journal
+*.log
+dist/
+.DS_Store
+# Runtime theme state: admin-chosen index source + installed community packages
+frontend/data/
+frontend/public/themes/installed/

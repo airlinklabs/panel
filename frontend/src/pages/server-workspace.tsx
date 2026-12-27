@@ -1,0 +1,1034 @@
+import { config } from '../config';
+import { Flash } from '../components/Flash';
+import { Layout } from '../components/Layout';
+import { PageHeader } from '../components/PageHeader';
+import type {
+  PanelSettings,
+  ServerBackup,
+  ServerFiles,
+  ServerStartup,
+  ServerStatus,
+  ServerSummary,
+  ServerWorld,
+  SessionUser,
+  SftpCredential,
+} from '../lib/types';
+
+export type ServerTab = 'console' | 'files' | 'worlds' | 'startup' | 'backups' | 'sftp' | 'settings';
+
+type Props = {
+  user: SessionUser;
+  server: ServerSummary | null;
+  tab: ServerTab;
+  error?: string | null;
+  notice?: string | null;
+  status?: ServerStatus | null;
+  files?: ServerFiles | null;
+  startup?: ServerStartup | null;
+  backups?: ServerBackup[];
+  sftp?: SftpCredential | null;
+  worlds?: ServerWorld[] | null;
+  canDelete?: boolean;
+  settings?: PanelSettings;
+  path?: string;
+};
+
+const TABS: Array<{ id: ServerTab; label: string }> = [
+  { id: 'console', label: 'Console' },
+  { id: 'files', label: 'Files' },
+  { id: 'worlds', label: 'Worlds' },
+  { id: 'startup', label: 'Startup' },
+  { id: 'backups', label: 'Backups' },
+  { id: 'sftp', label: 'SFTP' },
+  { id: 'settings', label: 'Settings' },
+];
+
+function globals(uuid: string): string {
+  return `window.__AIRLINK_API_BASE__=${JSON.stringify(config.apiBaseUrl)};window.__AIRLINK_SERVER_UUID__=${JSON.stringify(uuid)};`;
+}
+
+function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let amount = value;
+  let index = 0;
+  while (amount >= 1024 && index < units.length - 1) {
+    amount /= 1024;
+    index += 1;
+  }
+  return `${amount.toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+}
+
+/**
+ * Browser console client. It uses the authenticated API WebSocket proxy, so
+ * neither the daemon address nor the node key is ever exposed to the browser.
+ */
+const CONSOLE_SCRIPT = `(function () {
+  var API = window.__AIRLINK_API_BASE__;
+  var UUID = window.__AIRLINK_SERVER_UUID__;
+  if (!API || !UUID) return;
+  var out = document.getElementById('console-output');
+  var form = document.getElementById('console-command-form');
+  var input = document.getElementById('console-command');
+  var statusEl = document.getElementById('server-state');
+  var cpuEl = document.getElementById('server-cpu');
+  var memEl = document.getElementById('server-memory');
+  var diskEl = document.getElementById('server-disk');
+  var banner = document.getElementById('server-banner');
+  var ramChart, cpuChart, diskChart, statusChart;
+  var chartData = { ram: [], cpu: [], disk: [], status: [] };
+  var MAX_POINTS = 20;
+  var history = [];
+  var historyIndex = 0;
+
+  function write(text) {
+    if (!out) return;
+    var line = document.createElement('span');
+    // Strip ANSI escape sequences and display the plain text.
+    var clean = '';
+    var i = 0;
+    while (i < text.length) {
+      if (text.charCodeAt(i) === 27 && i + 1 < text.length && text.charAt(i + 1) === '[') {
+        // Skip the ANSI escape sequence (ESC[...letter)
+        var j = i + 2;
+        while (j < text.length && !((text.charAt(j) >= 'A' && text.charAt(j) <= 'Z') || (text.charAt(j) >= 'a' && text.charAt(j) <= 'z'))) {
+          j++;
+        }
+        if (j < text.length) j++; // skip the terminating letter
+        i = j;
+      } else {
+        clean += text.charAt(i);
+        i++;
+      }
+    }
+    line.textContent = clean;
+    var lower = clean.toLowerCase();
+    if (lower.indexOf('error') !== -1 || lower.indexOf('exception') !== -1 || lower.indexOf('failed') !== -1) {
+      line.classList.add('line-error');
+    } else if (lower.indexOf('warn') !== -1) {
+      line.classList.add('line-warn');
+    } else if (lower.indexOf('info') !== -1 || lower.indexOf('started') !== -1 || lower.indexOf('connected') !== -1) {
+      line.classList.add('line-info');
+    } else if (lower.indexOf('success') !== -1 || lower.indexOf('done') !== -1 || lower.indexOf('pulled') !== -1) {
+      line.classList.add('line-success');
+    }
+    out.appendChild(line);
+    out.scrollTop = out.scrollHeight;
+  }
+  function socketUrl(kind) {
+    return API.replace(/^http/, 'ws') + '/api/servers/' + encodeURIComponent(UUID) + '/' + kind;
+  }
+  function connect(kind, onMessage) {
+    var attempts = 0;
+    function open() {
+      var socket = new WebSocket(socketUrl(kind));
+      socket.onopen = function () {
+        attempts = 0;
+        // Console connected silently.
+      };
+      socket.onmessage = function (event) {
+        var value = event.data;
+        if (typeof value !== 'string') {
+          var reader = new FileReader();
+          reader.onload = function () { onMessage(String(reader.result || '')); };
+          reader.readAsText(value);
+          return;
+        }
+        onMessage(value);
+      };
+      socket.onclose = function () {
+        // Reconnecting silently.
+        attempts += 1;
+        if (attempts <= 10) {
+          var delay = Math.min(30000, 2000 * Math.pow(1.5, attempts - 1));
+          setTimeout(open, delay);
+        }
+      };
+    }
+    open();
+  }
+  function parseFrame(text, handler) {
+    try { handler(JSON.parse(text)); } catch (error) { /* plain output */ }
+  }
+  function formatBytes(value) {
+    if (!value || value <= 0) return '0 B';
+    var units = ['B', 'KB', 'MB', 'GB'];
+    var amount = value;
+    var index = 0;
+    while (amount >= 1024 && index < units.length - 1) { amount /= 1024; index += 1; }
+    return amount.toFixed(index === 0 ? 0 : 1) + ' ' + units[index];
+  }
+  function formatBytes2(value) {
+    if (!value || value <= 0) return '0 B';
+    var units = ['B', 'KB', 'MB', 'GB'];
+    var amount = value; var index = 0;
+    while (amount >= 1024 && index < units.length - 1) { amount /= 1024; index += 1; }
+    return amount.toFixed(index === 0 ? 0 : 1) + ' ' + units[index];
+  }
+  function pushChart(chart, arr, value) {
+    if (!chart) return;
+    arr.push(value);
+    if (arr.length > MAX_POINTS) arr.shift();
+    chart.data.datasets[0].data = arr.slice();
+    chart.data.labels = arr.map(function(_, i) { return ''; });
+    chart.update('none');
+  }
+  function applyStats(stats) {
+    if (!stats) return;
+    var cpuPct = Number(stats.cpu.percentage || 0);
+    if (cpuEl) cpuEl.textContent = cpuPct.toFixed(1) + '%';
+    var ramUsage = stats.memory.usage || 0;
+    var ramLimit = stats.memory.limit || 0;
+    if (memEl) memEl.textContent = formatBytes2(ramUsage) + ' / ' + formatBytes2(ramLimit);
+    if (diskEl) diskEl.textContent = stats.storage.usage;
+    if (statusEl && stats.running) statusEl.textContent = 'Running';
+    if (statusEl && !stats.running && !stats.stopping) statusEl.textContent = 'Stopped';
+    updatePowerButtons(!!stats.running, !!stats.stopping);
+    // Update charts
+    pushChart(ramChart, chartData.ram, ramLimit > 0 ? (ramUsage / ramLimit * 100) : 0);
+    pushChart(cpuChart, chartData.cpu, cpuPct);
+    pushChart(diskChart, chartData.disk, Number(stats.storage.usage || 0));
+  }
+
+  connect('console', function (value) {
+    parseFrame(value, function (frame) {
+      if (frame && frame.error) { write('Error: ' + frame.error); return; }
+    });
+    write(value);
+  });
+  connect('status', function (value) {
+    parseFrame(value, function (frame) {
+      if (frame.event === 'state' && statusEl) {
+        var running = !!(frame.data && frame.data.running);
+        statusEl.textContent = running ? 'Running' : 'Stopped';
+        if (!running) updatePowerButtons(false, false);
+        else updatePowerButtons(true, false);
+      }
+      if (frame.event === 'stats') applyStats(frame.data);
+    });
+  });
+  connect('events', function (value) {
+    parseFrame(value, function (frame) {
+      if (frame.event !== 'lifecycle') return;
+      var message = frame.data && frame.data.message ? frame.data.message : '';
+      if (banner) { banner.textContent = message; banner.hidden = false; }
+      write('[' + (frame.data && frame.data.type ? frame.data.type : 'event') + '] ' + message);
+    });
+  });
+
+  function initCharts() {
+    if (typeof Chart === 'undefined') return;
+    var colors = function() {
+      var dark = document.documentElement.classList.contains('dark');
+      return dark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.2)';
+    };
+    function makeChart(id, color) {
+      var canvas = document.getElementById(id);
+      if (!canvas) return null;
+      return new Chart(canvas.getContext('2d'), {
+        type: 'line',
+        data: { labels: [], datasets: [{ data: [], borderColor: color, backgroundColor: color.replace('0.6', '0.1'), borderWidth: 1.5, pointRadius: 0, fill: true, tension: 0.3 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: false } }, scales: { x: { display: false }, y: { display: false, beginAtZero: true } }, animation: { duration: 300 } }
+      });
+    }
+    ramChart = makeChart('ramChart', 'rgba(59,130,246,0.6)');
+    cpuChart = makeChart('cpuChart', 'rgba(239,68,68,0.6)');
+    diskChart = makeChart('diskChart', 'rgba(234,179,8,0.6)');
+    statusChart = makeChart('statusChart', 'rgba(16,185,129,0.6)');
+  }
+  // Wait for Chart.js to load
+  function tryInitCharts() {
+    if (typeof Chart !== 'undefined') { initCharts(); }
+    else { setTimeout(tryInitCharts, 200); }
+  }
+  tryInitCharts();
+
+  function pollStats() {
+    fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/stats', { credentials: 'include' })
+      .then(function (response) { return response.json(); })
+      .then(function (body) {
+        if (body && body.data && body.data.stats) applyStats(body.data.stats);
+        if (statusEl && body && body.data && !body.data.reachable) statusEl.textContent = 'Daemon offline';
+      })
+      .catch(function () {});
+  }
+  pollStats();
+  setInterval(pollStats, 10000);
+
+  if (form) form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var command = input ? input.value.trim() : '';
+    if (!command) return;
+    history.push(command);
+    historyIndex = history.length;
+    write('> ' + command);
+    if (input) input.value = '';
+    fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/console/command', {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ command: command })
+    }).then(function (response) {
+      if (!response.ok) write('Command could not be sent.');
+    }).catch(function () { write('Command could not be sent.'); });
+  });
+  if (input) input.addEventListener('keydown', function (event) {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    if (!history.length) return;
+    event.preventDefault();
+    historyIndex = Math.max(0, Math.min(history.length, historyIndex + (event.key === 'ArrowUp' ? -1 : 1)));
+    input.value = history[historyIndex] || '';
+  });
+
+  var startBtn = document.getElementById('power-start');
+  var restartBtn = document.getElementById('power-restart');
+  var stopBtn = document.getElementById('power-stop');
+  var killBtn = document.getElementById('power-kill');
+
+  function updatePowerButtons(running, stopping) {
+    if (startBtn) startBtn.disabled = running || stopping;
+    if (restartBtn) restartBtn.disabled = !running || stopping;
+    if (stopBtn) {
+      if (stopping) {
+        stopBtn.style.display = 'none';
+      } else {
+        stopBtn.style.display = '';
+        stopBtn.disabled = !running;
+      }
+    }
+    if (killBtn) {
+      if (stopping) {
+        killBtn.style.display = '';
+      } else {
+        killBtn.style.display = 'none';
+      }
+    }
+  }
+  var initialRunning = statusEl && statusEl.textContent === 'Running';
+  updatePowerButtons(!!initialRunning, false);
+
+  document.querySelectorAll('[data-power]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var action = button.getAttribute('data-power');
+      if (action === 'stop') {
+        updatePowerButtons(false, true);
+      }
+      button.disabled = true;
+      fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/power/' + encodeURIComponent(action), {
+        method: 'POST', credentials: 'include'
+      }).then(function (response) { return response.json(); }).catch(function () {}).then(function () {
+        button.disabled = false;
+      });
+    });
+  });
+})();`;
+
+const FILES_SCRIPT = `(function () {
+  var API = window.__AIRLINK_API_BASE__;
+  var UUID = window.__AIRLINK_SERVER_UUID__;
+  if (!API || !UUID) return;
+  var root = document.getElementById('file-manager');
+  if (!root) return;
+  var path = '/';
+  var crumbs = document.getElementById('file-breadcrumb');
+  var body = document.getElementById('file-rows');
+  var message = document.getElementById('file-message');
+  var upload = document.getElementById('file-upload');
+  function apiPath(extra) {
+    return API + '/api/servers/' + encodeURIComponent(UUID) + '/files' + extra;
+  }
+  function encodePath(value) {
+    return value.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+  }
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (character) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
+    });
+  }
+  function notify(text, ok) {
+    if (!message) return;
+    message.textContent = text;
+    message.className = ok === false ? 'file-message error' : 'file-message';
+  }
+  function request(url, options) {
+    return fetch(url, Object.assign({ credentials: 'include' }, options || {}))
+      .then(function (response) {
+        return response.json().then(function (data) {
+          if (!response.ok) throw new Error(data.error || 'Request failed');
+          return data;
+        });
+      });
+  }
+  function renderCrumbs() {
+    if (!crumbs) return;
+    crumbs.textContent = '';
+    var parts = path.split('/').filter(Boolean);
+    var current = '/';
+    var home = document.createElement('button');
+    home.type = 'button'; home.className = 'link-button'; home.textContent = '/';
+    home.addEventListener('click', function () { path = '/'; load(); });
+    crumbs.appendChild(home);
+    parts.forEach(function (part) {
+      var separator = document.createElement('span');
+      separator.textContent = ' / ';
+      crumbs.appendChild(separator);
+      current = current.replace(/\\/$/, '') + '/' + part;
+      var button = document.createElement('button');
+      button.type = 'button'; button.className = 'link-button'; button.textContent = part;
+      (function (target) {
+        button.addEventListener('click', function () { path = target; load(); });
+      })(current);
+      crumbs.appendChild(button);
+    });
+  }
+  function renderRows(entries) {
+    if (!body) return;
+    body.textContent = '';
+    if (!entries.length) {
+      var empty = document.createElement('tr');
+      empty.innerHTML = '<td colspan="4" class="muted">This directory is empty.</td>';
+      body.appendChild(empty);
+      return;
+    }
+    entries.slice().sort(function (a, b) {
+      if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    }).forEach(function (entry) {
+      var target = path.replace(/\\/$/, '') + '/' + entry.name;
+      var tr = document.createElement('tr');
+      var icon = entry.type === 'directory' ? 'dir' : 'file';
+      var size = entry.type === 'directory' ? '-' : formatBytes(entry.size);
+      var actions = '';
+      if (entry.type === 'directory') {
+        actions = '<button type="button" class="link-button" data-open="' + escapeHtml(target) + '">Open</button>';
+      } else {
+        actions =
+          '<a class="link-button" href="' + API + '/api/servers/' + encodeURIComponent(UUID) +
+          '/files/download?path=' + encodeURIComponent(target) + '" target="_blank">Download</a>' +
+          '<a class="link-button" href="/server/' + encodeURIComponent(UUID) + '/files/edit/' +
+          encodePath(target) + '">Edit</a>' +
+          '<button type="button" class="link-button" data-rename="' + escapeHtml(target) + '">Rename</button>' +
+          '<button type="button" class="link-button danger" data-delete="' + escapeHtml(target) + '">Delete</button>';
+      }
+      tr.innerHTML = '<td><span class="file-type ' + icon + '">' +
+        (entry.type === 'directory' ? 'DIR' : (entry.extension || 'FILE').toUpperCase().slice(0, 4)) +
+        '</span> ' + escapeHtml(entry.name) + '</td><td class="muted">' +
+        escapeHtml(entry.category || entry.type) + '</td><td class="muted">' + size + '</td><td class="row-actions">' +
+        actions + '</td>';
+      body.appendChild(tr);
+    });
+    body.querySelectorAll('[data-open]').forEach(function (button) {
+      button.addEventListener('click', function () { path = button.getAttribute('data-open'); load(); });
+    });
+    body.querySelectorAll('[data-delete]').forEach(function (button) {
+      button.addEventListener('click', async function () {
+        var target = button.getAttribute('data-delete');
+        var ok = await window.modal.confirm('Delete ' + target + '?'); if (!ok) return;
+        request(apiPath(''), { method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: target }) })
+          .then(function () { notify('Deleted ' + target, true); load(); })
+          .catch(function (error) { notify(error.message, false); });
+      });
+    });
+    body.querySelectorAll('[data-rename]').forEach(function (button) {
+      button.addEventListener('click', async function () {
+        var target = button.getAttribute('data-rename');
+        var name = await window.modal.prompt('New name', target.split('/').pop()); if (!name) return;
+        request(apiPath('/rename'), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: target, newName: name }) })
+          .then(function () { notify('Renamed ' + target, true); load(); })
+          .catch(function (error) { notify(error.message, false); });
+      });
+    });
+  }
+  function formatBytes(value) {
+    if (!value || value <= 0) return '0 B';
+    var units = ['B', 'KB', 'MB', 'GB'];
+    var amount = value; var index = 0;
+    while (amount >= 1024 && index < units.length - 1) { amount /= 1024; index += 1; }
+    return amount.toFixed(index === 0 ? 0 : 1) + ' ' + units[index];
+  }
+  function load() {
+    renderCrumbs();
+    request(apiPath('?path=' + encodeURIComponent(path)))
+      .then(function (data) {
+        renderRows(data.data && data.data.entries ? data.data.entries : []);
+        if (data.data && data.data.reachable === false) notify(data.data.error || 'Daemon offline', false);
+      })
+      .catch(function (error) { notify(error.message, false); renderRows([]); });
+  }
+  async function createNode(kind) {
+    var name = await window.modal.prompt(kind === 'folder' ? 'Folder name' : 'File name'); if (!name) return;
+    if (!name) return;
+    var target = path.replace(/\\/$/, '') + '/' + name;
+    var url = kind === 'folder' ? apiPath('/mkdir') : apiPath('/save');
+    var payload = kind === 'folder' ? { path: target } : { path: target, content: '' };
+    request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      .then(function () { notify('Created ' + name, true); load(); })
+      .catch(function (error) { notify(error.message, false); });
+  }
+  var newFile = document.getElementById('new-file');
+  var newFolder = document.getElementById('new-folder');
+  var refresh = document.getElementById('file-refresh');
+  if (newFile) newFile.addEventListener('click', async function () { await createNode('file'); });
+  if (newFolder) newFolder.addEventListener('click', async function () { await createNode('folder'); });
+  if (refresh) refresh.addEventListener('click', load);
+  if (upload) upload.addEventListener('change', function () {
+    var file = upload.files && upload.files[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) { notify('Files over 10 MB are not supported yet.', false); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      request(apiPath('/upload'), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: path, fileName: file.name, fileContent: String(reader.result || '') }) })
+        .then(function () { notify('Uploaded ' + file.name, true); load(); })
+        .catch(function (error) { notify(error.message, false); });
+    };
+    reader.readAsDataURL(file);
+    upload.value = '';
+  });
+  load();
+})();`;
+
+const EDITOR_SCRIPT = `(function () {
+  var API = window.__AIRLINK_API_BASE__;
+  var UUID = window.__AIRLINK_SERVER_UUID__;
+  var path = document.getElementById('file-path').value;
+  var content = document.getElementById('file-content');
+  var status = document.getElementById('editor-status');
+  var save = document.getElementById('file-save');
+  if (!save) return;
+  save.addEventListener('click', function () {
+    save.disabled = true;
+    if (status) status.textContent = 'Saving...';
+    fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/files/save', {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: path, content: content ? content.value : '' })
+    }).then(function (response) {
+      if (!response.ok) throw new Error('Save failed');
+      if (status) status.textContent = 'Saved.';
+      window.location.href = '/server/' + encodeURIComponent(UUID) + '/files?notice=File saved.';
+    }).catch(function () {
+      if (status) status.textContent = 'Save failed.';
+      save.disabled = false;
+    });
+  });
+})();`;
+
+function ServerTabs({ uuid, active }: { uuid: string; active: ServerTab }) {
+  return (
+    <nav class="server-tabs" aria-label="Server sections">
+      {TABS.map((tab) => (
+        <a
+          href={tab.id === 'console' ? `/server/${encodeURIComponent(uuid)}/` : `/server/${encodeURIComponent(uuid)}/${tab.id}`}
+          class={`server-tab${tab.id === active ? ' active' : ''}`}
+        >
+          {tab.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function ConsoleTab({ server, status }: { server: ServerSummary; status?: ServerStatus | null }) {
+  const state = status?.reachable === false
+    ? 'Daemon offline'
+    : status?.state === 'installing'
+      ? 'Installing'
+      : status?.running
+        ? 'Running'
+        : 'Stopped';
+  const ports = (() => {
+    try {
+      const entries: unknown = JSON.parse(server.Ports || '[]');
+      if (!Array.isArray(entries)) return '';
+      const first = (entries[0] as { Port?: unknown } | undefined)?.Port;
+      return first ? String(first) : '';
+    } catch {
+      return '';
+    }
+  })();
+  const ipText = `${server.node.address}${ports ? ':' + ports : ''}`;
+
+  return (
+    <>
+      {/* Left side: Console only (no power bar) */}
+      <div class="flex flex-col lg:flex-row gap-5 mt-6">
+        <div class="w-full lg:w-2/3 flex flex-col min-w-0 gap-4">
+          <p id="server-banner" class="server-banner" hidden={!(server.Installing || status?.state === 'installing')}>
+            Installation is in progress. This page will show lifecycle messages when the daemon is online.
+          </p>
+          <section class="console-card flex-1">
+            <div id="console-output" class="console-output mono" aria-live="polite" />
+            <form id="console-command-form" class="console-form">
+              <input id="console-command" type="text" autocomplete="off" placeholder="Type a command and press Enter" />
+              <button type="submit" class="console-send-btn">Send</button>
+            </form>
+          </section>
+        </div>
+
+        {/* Right side: Stats */}
+        <div class="w-full lg:w-1/3 mt-4 lg:mt-0 flex flex-col space-y-3">
+          {/* Status Card with Power buttons */}
+          <div class="stats-card overflow-hidden card relative" style="--i:0">
+            <canvas id="statusChart" class="absolute inset-0 w-full h-full opacity-40" />
+            <div class="relative z-10">
+              <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">Status</h2>
+              <p id="server-state" class="mt-1 text-lg font-medium tracking-tight text-neutral-800 dark:text-white leading-snug">{state}</p>
+              <p id="status-msg" class="text-xs font-medium mt-0.5 leading-snug transition-all duration-300 opacity-0 translate-y-1 pointer-events-none" />
+              <div class="power-buttons mt-3 flex gap-2">
+                <button type="button" id="power-start" class="button button-primary button-small flex-1" data-power="start">Start</button>
+                <button type="button" id="power-restart" class="button button-small flex-1" data-power="restart">Restart</button>
+                <button type="button" id="power-stop" class="button button-small flex-1" data-power="stop">Stop</button>
+                <button type="button" id="power-kill" class="button button-danger button-small flex-1" data-power="kill" style="display:none">Kill</button>
+              </div>
+            </div>
+          </div>
+
+          {/* IP Address Card - below status */}
+          <div class="stats-card overflow-hidden card relative" style="--i:1">
+            <div class="relative z-10">
+              <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">IP address</h2>
+              <p id="server-ip-text" class="mt-1 text-sm font-medium font-mono tracking-tight text-neutral-800 dark:text-white break-all">{ipText}</p>
+            </div>
+          </div>
+
+          {/* RAM Usage Card */}
+          <div class="stats-card overflow-hidden card relative" style="--i:2">
+            <canvas id="ramChart" class="absolute inset-0 w-full h-full opacity-40" />
+            <div class="relative z-10">
+              <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">RAM usage</h2>
+              <p id="server-memory" class="mt-1 text-lg font-medium tracking-tight text-neutral-800 dark:text-white">0% (0 MB / 0 MB)</p>
+            </div>
+          </div>
+
+          {/* CPU Usage Card */}
+          <div class="stats-card overflow-hidden card relative" style="--i:3">
+            <canvas id="cpuChart" class="absolute inset-0 w-full h-full opacity-40" />
+            <div class="relative z-10">
+              <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">CPU usage</h2>
+              <p id="server-cpu" class="mt-1 text-lg font-medium tracking-tight text-neutral-800 dark:text-white">0%</p>
+            </div>
+          </div>
+
+          {/* Disk Usage Card */}
+          <div class="stats-card overflow-hidden card relative" style="--i:4">
+            <canvas id="diskChart" class="absolute inset-0 w-full h-full opacity-40" />
+            <div class="relative z-10">
+              <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">Disk usage</h2>
+              <p id="server-disk" class="mt-1 text-lg font-medium tracking-tight text-neutral-800 dark:text-white">-</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.0/chart.min.js" />
+      <script dangerouslySetInnerHTML={{ __html: CONSOLE_SCRIPT }} />
+    </>
+  );
+}
+
+
+function FilesTab({ files }: { files?: ServerFiles | null }) {
+  return (
+    <section class="card section-spacing" id="file-manager">
+      <div class="card-heading">
+        <div>
+          <h2>File manager</h2>
+          <div id="file-breadcrumb" class="file-breadcrumb mono">/</div>
+        </div>
+        <div class="file-toolbar">
+          <button type="button" id="new-file" class="button button-small">New file</button>
+          <button type="button" id="new-folder" class="button button-small">New folder</button>
+          <label class="button button-small file-upload-label">
+            Upload
+            <input id="file-upload" type="file" hidden />
+          </label>
+          <button type="button" id="file-refresh" class="button button-small">Refresh</button>
+        </div>
+      </div>
+      <p id="file-message" class="file-message">
+        {files?.reachable === false ? files.error : 'Browse the server volume. Files up to 10 MB can be uploaded.'}
+      </p>
+      <div class="table-wrap">
+        <table class="data-table file-table">
+          <thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Actions</th></tr></thead>
+          <tbody id="file-rows" />
+        </table>
+      </div>
+      <script dangerouslySetInnerHTML={{ __html: FILES_SCRIPT }} />
+    </section>
+  );
+}
+
+function StartupTab({ server, startup, canEdit }: { server: ServerSummary; startup?: ServerStartup | null; canEdit: boolean }) {
+  if (!startup) return <p class="muted">Startup data is unavailable.</p>;
+  const editable = canEdit || startup.allowStartupEdit;
+  const action = `/server/${encodeURIComponent(server.UUID)}/startup`;
+  return (
+    <section class="card section-spacing">
+      <div class="card-heading">
+        <div>
+          <h2>Startup</h2>
+          <p class="muted small">
+            {editable
+              ? 'Change the start command, Docker image and variable values.'
+              : 'The effective command, image and variables for this server. Only admins can edit them.'}
+          </p>
+          <p class="muted small">
+            Server setting <span class="mono">allowStartupEdit</span>: {startup.allowStartupEdit ? 'on (owners can edit startup)' : 'off (admins only)'}
+          </p>
+        </div>
+      </div>
+      {editable ? (
+        <form method="post" action={action} class="stack">
+          <div class="form-grid">
+            <label>
+              Start command
+              <input name="startCommand" type="text" value={startup.startCommand} maxlength={2000} class="mono" />
+            </label>
+            <label>
+              Docker image
+              {startup.dockerVariants.length > 0 ? (
+                <select name="dockerImage">
+                  {startup.dockerVariants.map((variant) => (
+                    <option value={variant.image} selected={variant.image === startup.dockerImage}>
+                      {variant.label} - {variant.image}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input name="dockerImage" type="text" value={startup.dockerImage} class="mono" readonly />
+              )}
+            </label>
+          </div>
+          {startup.variables.length > 0 && (
+            <div class="form-grid">
+              {startup.variables.map((variable) => (
+                <label key={variable.env}>
+                  <span><span class="mono">{variable.env}</span> - {variable.name}</span>
+                  <input
+                    name={`value_${variable.env}`}
+                    type="text"
+                    value={variable.value}
+                    placeholder={variable.defaultValue || ''}
+                    class="mono"
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+          <div class="form-actions">
+            <button type="submit" class="button button-primary">Save startup</button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <dl class="stats-grid">
+            <div><dt>Image</dt><dd>{startup.image || 'Unknown image'}</dd></div>
+            <div><dt>Docker image</dt><dd class="mono">{startup.dockerImage || '-'}</dd></div>
+            <div class="wide"><dt>Start command</dt><dd class="mono">{startup.startCommand || '-'}</dd></div>
+          </dl>
+          <h3 class="section-spacing">Variables</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Variable</th><th>Name</th><th>Value</th><th>Default</th></tr></thead>
+              <tbody>
+                {startup.variables.length === 0
+                  ? <tr><td colspan={4} class="muted">This image has no configured variables.</td></tr>
+                  : startup.variables.map((variable) => (
+                    <tr key={variable.env}>
+                      <td class="mono">{variable.env}</td>
+                      <td>{variable.name}</td>
+                      <td class="mono">{variable.value || '-'}</td>
+                      <td class="mono muted">{variable.defaultValue || '-'}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function WorldsTab({ server, worlds }: { server: ServerSummary; worlds?: ServerWorld[] | null }) {
+  if (worlds === null || worlds === undefined) {
+    return (
+      <section class="card section-spacing">
+        <div class="card-heading"><div><h2>Worlds</h2><p class="muted small">Minecraft worlds in the server volume.</p></div></div>
+        <p class="flash flash-error">Worlds could not be loaded. The node daemon may be offline.</p>
+      </section>
+    );
+  }
+  return (
+    <section class="card section-spacing">
+      <div class="card-heading">
+        <div>
+          <h2>Worlds</h2>
+          <p class="muted small">Folders in the server root that contain a level.dat file.</p>
+        </div>
+      </div>
+      {worlds.length === 0 ? (
+        <p class="muted">No worlds found yet. Start the server once so it creates a world.</p>
+      ) : (
+        <div class="table-wrap">
+          <table class="table admin-table">
+            <thead><tr><th>World</th><th>Actions</th></tr></thead>
+            <tbody>
+              {worlds.map((world) => (
+                <tr key={world.name}>
+                  <td><strong>{world.name}</strong></td>
+                  <td><a class="button button-small" href={`/server/${encodeURIComponent(server.UUID)}/files`}>Open files</a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function BackupsTab({ server, backups }: { server: ServerSummary; backups: ServerBackup[] }) {
+  const base = `/server/${encodeURIComponent(server.UUID)}`;
+  return (
+    <section class="card section-spacing">
+      <div class="card-heading">
+        <div>
+          <h2>Backups</h2>
+          <p class="muted small">Backups are stored on the node by the daemon. Restoring replaces the server files.</p>
+        </div>
+      </div>
+      <form method="post" action={`${base}/backups/create`} class="inline-form section-spacing">
+        <input name="name" type="text" placeholder="Backup name" maxlength={100} required />
+        <button type="submit" class="button button-primary">Create backup</button>
+      </form>
+      <div class="table-wrap">
+        <table class="table admin-table">
+          <thead><tr><th>Name</th><th>Size</th><th>Created</th><th>Actions</th></tr></thead>
+          <tbody>
+            {backups.length === 0 ? (
+              <tr><td colspan={4} class="muted">No backups yet.</td></tr>
+            ) : backups.map((backup) => (
+              <tr key={backup.UUID}>
+                <td><strong>{backup.name}</strong><span class="cell-sub mono">{backup.filePath}</span></td>
+                <td class="mono">{backup.size === null ? '-' : formatBytes(backup.size)}</td>
+                <td class="mono">{new Date(backup.createdAt).toISOString().slice(0, 16).replace('T', ' ')}</td>
+                <td>
+                  <div class="row-actions">
+                    <a class="button button-small" href={`/api/servers/${encodeURIComponent(server.UUID)}/backups/${encodeURIComponent(backup.UUID)}/download`}>Download</a>
+                    <form
+                      method="post"
+                      action={`${base}/backups/${encodeURIComponent(backup.UUID)}/restore`}
+                      class="inline-form"
+                      data-confirm="Restore this backup? The current server files are replaced."
+                    >
+                      <button type="submit" class="button button-small">Restore</button>
+                    </form>
+                    <form
+                      method="post"
+                      action={`${base}/backups/${encodeURIComponent(backup.UUID)}/delete`}
+                      class="inline-form"
+                      data-confirm="Delete this backup?"
+                    >
+                      <button type="submit" class="button button-small button-danger">Delete</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function SftpTab({ server, sftp }: { server: ServerSummary; sftp: SftpCredential | null }) {
+  const base = `/server/${encodeURIComponent(server.UUID)}`;
+  return (
+    <section class="card section-spacing">
+      <div class="card-heading">
+        <div>
+          <h2>SFTP access</h2>
+          <p class="muted small">Credentials are generated by the node daemon and shown here until you replace them.</p>
+        </div>
+      </div>
+      {sftp ? (
+        <>
+          <dl class="stats-grid">
+            <div><dt>Host</dt><dd class="mono">{sftp.host}</dd></div>
+            <div><dt>Port</dt><dd class="mono">{sftp.port}</dd></div>
+            <div><dt>Username</dt><dd class="mono">{sftp.username}</dd></div>
+            <div><dt>Password</dt><dd class="mono">{sftp.password}</dd></div>
+            {sftp.expiresAt && (
+              <div><dt>Expires</dt><dd class="mono">{new Date(sftp.expiresAt).toISOString().slice(0, 16).replace('T', ' ')}</dd></div>
+            )}
+          </dl>
+          <div class="form-actions section-spacing">
+            <form method="post" action={`${base}/sftp/create`} class="inline-form" data-confirm="Replace the current SFTP password?">
+              <button type="submit" class="button button-small">Regenerate password</button>
+            </form>
+            <form method="post" action={`${base}/sftp/delete`} class="inline-form" data-confirm="Revoke SFTP access?">
+              <button type="submit" class="button button-small button-danger">Revoke access</button>
+            </form>
+          </div>
+        </>
+      ) : (
+        <form method="post" action={`${base}/sftp/create`} class="inline-form">
+          <button type="submit" class="button button-primary">Generate credentials</button>
+          <span class="muted small">The daemon must be online.</span>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function SettingsTab({ server, canDelete }: { server: ServerSummary; canDelete: boolean }) {
+  const base = `/server/${encodeURIComponent(server.UUID)}`;
+  return (
+    <>
+      <section class="card section-spacing">
+        <div class="card-heading"><div><h2>Settings</h2><p class="muted small">Rename the server or update its description.</p></div></div>
+        <form method="post" action={`/server/${encodeURIComponent(server.UUID)}/settings`} class="form-card">
+          <div class="form-grid">
+            <label>Server name<input name="name" type="text" value={server.name} maxlength={64} required /></label>
+            <label>Description<input name="description" type="text" value={server.description ?? ''} maxlength={128} /></label>
+          </div>
+          <div class="form-actions section-spacing">
+            <button type="submit" class="button button-primary">Save settings</button>
+            <a class="button" href={`/server/${encodeURIComponent(server.UUID)}/`}>Back to console</a>
+          </div>
+        </form>
+      </section>
+      <section class="card section-spacing">
+        <div class="card-heading">
+          <div>
+            <h2>Maintenance</h2>
+            <p class="muted small">Accept the Minecraft EULA or reinstall the server from its image.</p>
+          </div>
+        </div>
+        <div class="form-actions">
+          <form method="post" action={`${base}/eula`} class="inline-form">
+            <button type="submit" class="button button-small">Accept Minecraft EULA</button>
+          </form>
+          <form
+            method="post"
+            action={`${base}/reinstall`}
+            class="inline-form"
+            data-confirm="Reinstall this server? The container is removed and the install scripts run again."
+          >
+            <button type="submit" class="button button-small">Reinstall server</button>
+          </form>
+        </div>
+      </section>
+      {canDelete && (
+        <section class="card section-spacing danger-zone">
+          <div class="card-heading">
+            <div>
+              <h2>Delete server</h2>
+              <p class="muted small">Removes the server, its backups and SFTP access. This cannot be undone.</p>
+            </div>
+            <form
+              method="post"
+              action={`/server/${encodeURIComponent(server.UUID)}/delete`}
+              class="inline-form"
+              data-confirm="Delete this server? This cannot be undone."
+            >
+              <button type="submit" class="button button-danger">Delete server</button>
+            </form>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+export function ServerWorkspacePage({
+  user,
+  server,
+  tab,
+  error,
+  notice,
+  status,
+  files,
+  startup,
+  backups = [],
+  sftp = null,
+  worlds = null,
+  canDelete = false,
+  settings,
+  path,
+}: Props) {
+  const uuid = server?.UUID ?? '';
+  return (
+    <Layout
+      title={server ? `${server.name} · ${TABS.find((entry) => entry.id === tab)?.label}` : 'Server'}
+      user={user}
+      settings={settings}
+      path={path}
+    >
+      <PageHeader
+        title={server ? server.name : 'Server not found'}
+        subtitle={server
+          ? `${server.node.name} · ${formatBytes(server.Memory * 1024 * 1024)} memory · ${server.Cpu}% CPU`
+          : 'This server does not exist or you do not have access to it.'}
+        action={{ label: 'Back to servers', href: '/servers' }}
+      />
+      <Flash message={notice} kind="success" />
+      {error && <p class="flash flash-error">{error}</p>}
+      {server && (
+        <>
+          <script dangerouslySetInnerHTML={{ __html: globals(uuid) }} />
+          <ServerTabs uuid={uuid} active={tab} />
+          {tab === 'console' && <ConsoleTab server={server} status={status} />}
+          {tab === 'files' && <FilesTab files={files} />}
+          {tab === 'worlds' && <WorldsTab server={server} worlds={worlds} />}
+          {tab === 'startup' && <StartupTab server={server} startup={startup} canEdit={user.isAdmin} />}
+          {tab === 'backups' && <BackupsTab server={server} backups={backups} />}
+          {tab === 'sftp' && <SftpTab server={server} sftp={sftp} />}
+          {tab === 'settings' && <SettingsTab server={server} canDelete={canDelete} />}
+        </>
+      )}
+    </Layout>
+  );
+}
+
+export function ServerFileEditorPage({
+  user,
+  server,
+  filePath,
+  content,
+  error,
+  settings,
+  path,
+}: {
+  user: SessionUser;
+  server: ServerSummary;
+  filePath: string;
+  content: string;
+  error?: string | null;
+  settings?: PanelSettings;
+  path?: string;
+}) {
+  return (
+    <Layout title={`Edit ${filePath.split('/').pop() || 'file'}`} user={user} settings={settings} path={path}>
+      <PageHeader
+        title={`Edit ${filePath.split('/').pop() || 'file'}`}
+        subtitle={filePath}
+        action={{ label: 'Back to files', href: `/server/${encodeURIComponent(server.UUID)}/files` }}
+      />
+      {error && <p class="flash flash-error">{error}</p>}
+      <section class="card section-spacing editor-card">
+        <input id="file-path" type="hidden" value={filePath} />
+        <textarea id="file-content" class="file-editor mono" spellcheck={false}>{content}</textarea>
+        <div class="editor-actions">
+          <button type="button" id="file-save" class="button button-primary">Save</button>
+          <span id="editor-status" class="muted small" />
+        </div>
+      </section>
+      <script dangerouslySetInnerHTML={{ __html: globals(server.UUID) }} />
+      <script dangerouslySetInnerHTML={{ __html: EDITOR_SCRIPT }} />
+    </Layout>
+  );
+}

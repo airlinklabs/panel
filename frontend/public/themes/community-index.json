@@ -1,0 +1,24 @@
+{
+  "updatedAt": "2026-11-22",
+  "source": "local",
+  "note": "Seed index. Each entry lists theme.json, theme.css, info.json and every preview image; local paths are copied from frontend/public on install.",
+  "themes": [
+    {
+      "id": "midnight",
+      "name": "Midnight",
+      "author": "Airlink Community",
+      "version": "1.0.0",
+      "description": "A deep blue community theme showing how the community store installs a package.",
+      "mode": "dark",
+      "sourceUrl": "https://github.com/airlinklabs/themes/tree/panel-v2/midnight",
+      "files": {
+        "theme.json": "/themes/community-packages/midnight/theme.json",
+        "theme.css": "/themes/community-packages/midnight/theme.css",
+        "info.json": "/themes/community-packages/midnight/info.json",
+        "images/cover.svg": "/themes/community-packages/midnight/images/cover.svg",
+        "images/servers.svg": "/themes/community-packages/midnight/images/servers.svg",
+        "images/login.svg": "/themes/community-packages/midnight/images/login.svg"
+      }
+    }
+  ]
+}

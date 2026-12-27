@@ -1,114 +1,65 @@
-# 🎮 Airlink Panel
+# Airlink Panel
 
-> **Open-source game server management panel** — deploy, monitor, and manage your game servers with ease.
+Open-source game server management panel. Deploy, monitor, and manage game servers from your browser.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Discord](https://img.shields.io/discord/1302020587316707420?color=7289da&label=Discord&logo=discord&logoColor=white)](https://discord.gg/ujXyxwwMHc)
-[![GitHub Stars](https://img.shields.io/github/stars/AirlinkLabs/panel?style=social)](https://github.com/AirlinkLabs/panel/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/AirlinkLabs/panel?style=social)](https://github.com/AirlinkLabs/panel/network/members)
+## Install in one command
 
----
-
-## ✨ What is Airlink?
-
-Airlink Panel is a modern, open-source platform for **deploying, monitoring, and managing game servers** — from Minecraft to CS:GO, from Rust to ARK. Built with TypeScript, Prisma, and a daemon-based node system, it gives you full control over your game server infrastructure.
-
-Whether you're running a single Minecraft server for friends or managing hundreds of nodes for a hosting business, Airlink scales with you.
-
-### 🌟 Highlights
-
-- 🖥️ **Full Web UI** — Clean, responsive interface for admins and users
-- 🐳 **Container-based** — Servers run in isolated Docker containers
-- 🔌 **Addon System** — Extend functionality without touching core code
-- 📊 **Real-time Monitoring** — CPU, RAM, disk, and player stats live
-- 🔐 **Multi-user** — Role-based access control out of the box
-- 🌍 **Node System** — Distribute servers across multiple machines
-- 📁 **File Manager** — Browse, edit, and upload files from the browser
-- 💾 **Backups** — Create and restore server backups instantly
-- 🔄 **Auto-updates** — Database migrations run automatically on launch
-
----
-
-## 🚀 Quick Install
-
-Pick your platform and run one command. That's it.
-
-### 🪟 Windows
-
-```powershell
-irm https://raw.githubusercontent.com/AirlinkLabs/panel/refs/heads/main/installer.ps1 | iex
+**Linux / macOS:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/airlinklabs/panel/main/scripts/install-panel.sh | bash
 ```
 
-### 🐧 Linux
+**Windows (PowerShell):**
+```powershell
+iwr -useb https://raw.githubusercontent.com/airlinklabs/panel/main/scripts/install-panel.ps1 | iex
+```
+
+The installer sets up Bun, clones the repo, installs dependencies, creates the database, and starts the panel. After it finishes, open `http://localhost:3000` and create your admin account.
+
+## Manual install
 
 ```bash
-bash <(curl -s https://raw.githubusercontent.com/AirlinkLabs/panel/refs/heads/main/installer.sh)
+git clone https://github.com/airlinklabs/panel.git
+cd panel
+bash scripts/install-panel.sh --no-start   # Linux
+# or
+powershell -ExecutionPolicy Bypass -File scripts/install-panel.ps1 -NoStart  # Windows
 ```
 
-> 💡 After installation, follow the on-screen prompts to configure your panel. Need help? Join our [Discord](https://discord.gg/ujXyxwwMHc).
+## Requirements
 
----
+- [Bun](https://bun.sh) (installed automatically by the installer)
+- Git (for cloning)
+- Node.js is not required
 
-## 📚 Documentation
+## Configuration
 
-Full documentation is available at **[airlinklabs.github.io/home/docs/quickstart](https://airlinklabs.github.io/home/docs/quickstart/)**.
+Copy `api/.env.example` to `api/.env` and adjust settings. Key options:
 
-Detailed installation guides, addon development, and API references live in the [`docs/`](docs/) folder.
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DEV_MODE` | `true` | Use SQLite for dev, Postgres/MariaDB for production |
+| `PORT` | `3001` | API port |
+| `SESSION_SECRET` | `change_me` | Must be changed in production |
 
----
+## Features
 
-## 🤝 Contributing
+- Full web UI for admins and users
+- Container-based server isolation (Docker)
+- Real-time CPU, RAM, disk, and player monitoring
+- Multi-user with role-based access control
+- Node system for distributing servers across machines
+- File manager with upload, edit, and delete
+- Backups and restore
+- Auto-updates with database migrations
 
-We love contributions! Whether it's a bug fix, feature, or documentation improvement:
+## Documentation
 
-1. Fork the repo
-2. Create a branch: `git checkout -b feature/my-feature`
-3. Commit: `git commit -m 'feat: add my feature'`
-4. Push and open a Pull Request
+- [Architecture](docs/architecture.md)
+- [Route parity](docs/route-parity.md)
+- [Theming](docs/theming.md)
+- [Migration log](MIGRATION.md)
 
-Run `npm run lint` before submitting. Follow TypeScript best practices.
+## License
 
----
-
-## 📈 Star History
-
-<a href="https://www.star-history.com/?repos=airlinklabs%2Fpanel&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/image?repos=airlinklabs/panel&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/image?repos=airlinklabs/panel&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/image?repos=airlinklabs/panel&type=date&legend=top-left" />
- </picture>
-</a>
-
----
-
-## 🔗 Links
-
-| | |
-|---|---|
-| 🌐 Website | [airlinklabs.github.io/home](https://airlinklabs.github.io/home/) |
-| 📖 Docs | [airlinklabs.github.io/home/docs/quickstart](https://airlinklabs.github.io/home/docs/quickstart/) |
-| 💬 Discord | [discord.gg/ujXyxwwMHc](https://discord.gg/ujXyxwwMHc) |
-| 🐙 GitHub | [github.com/AirlinkLabs/panel](https://github.com/AirlinkLabs/panel) |
-
----
-
-## 👥 Project Leads
-
-| Handle | Role |
-|--------|------|
-| [@thavanish](https://github.com/thavanish) | Current maintainer |
-| [@privt00](https://github.com/privt00) | Project lead |
-| [@achul123](https://github.com/achul123) | Core developer |
-
----
-
-## 📄 License
-
-MIT — see [`LICENSE`](LICENSE) for details.
-
----
-
-<p align="center">
-  Made with ❤️ by the Airlink community
-</p>
+MIT

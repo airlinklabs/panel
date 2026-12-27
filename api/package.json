@@ -1,0 +1,27 @@
+{
+  "name": "airlink-api-v2",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Airlink v2 JSON API - Hono on Bun",
+  "scripts": {
+    "dev": "bun run --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "check": "tsc --noEmit",
+    "db:generate": "bun scripts/prisma.ts generate",
+    "db:migrate": "bun scripts/prisma.ts migrate deploy",
+    "db:migrate:dev": "bun scripts/prisma.ts migrate dev",
+    "db:push": "bun scripts/prisma.ts db push",
+    "db:studio": "bun scripts/prisma.ts studio"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "hono": "4.13.20",
+    "ioredis": "5.11.1",
+    "prisma": "6.19.3"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
+}
