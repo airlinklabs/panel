@@ -84,48 +84,34 @@ const CONSOLE_SCRIPT = `(function () {
   function write(text) {
     if (!out) return;
     var line = document.createElement('span');
-    // Parse ANSI color codes instead of stripping them.
-    var ansiRegex = /\u001b\[([0-9;]*)m/g;
-    var parts = text.split(ansiRegex);
-    var colorMap = {
-      '0': '', '30': '#525252', '31': '#f87171', '32': '#34d399', '33': '#fbbf24',
-      '34': '#60a5fa', '35': '#c084fc', '36': '#22d3ee', '37': '#e8e8e8',
-      '90': '#737373', '91': '#fca5a5', '92': '#6ee7b7', '93': '#fde68a',
-      '94': '#93c5fd', '95': '#d8b4fe', '96': '#67e8f9', '97': '#f5f5f5',
-      '1': 'bold', '4': 'underline'
-    };
-    var currentColor = '';
-    var isBold = false;
-    for (var i = 0; i < parts.length; i++) {
-      if (i % 2 === 1) {
-        // This is an ANSI code
-        var code = parts[i];
-        if (code === '0' || code === '') { currentColor = ''; isBold = false; }
-        else if (code === '1') { isBold = true; }
-        else if (colorMap[code]) { currentColor = colorMap[code]; }
-        continue;
+    // Strip ANSI escape sequences and display the plain text.
+    var esc = String.fromCharCode(27);
+    var clean = '';
+    var i = 0;
+    while (i < text.length) {
+      if (text.charCodeAt(i) === 27 && i + 1 < text.length && text.charAt(i + 1) === '[') {
+        // Skip the ANSI escape sequence (ESC[...letter)
+        var j = i + 2;
+        while (j < text.length && !((text.charAt(j) >= 'A' && text.charAt(j) <= 'Z') || (text.charAt(j) >= 'a' && text.charAt(j) <= 'z'))) {
+          j++;
+        }
+        if (j < text.length) j++; // skip the terminating letter
+        i = j;
+      } else {
+        clean += text.charAt(i);
+        i++;
       }
-      var textPart = parts[i].replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '');
-      if (!textPart) continue;
-      var span = document.createElement('span');
-      span.textContent = textPart;
-      if (currentColor) span.style.color = currentColor;
-      if (isBold) span.style.fontWeight = 'bold';
-      line.appendChild(span);
     }
-    // Fallback if no ANSI codes were found
-    if (line.childNodes.length === 0) {
-      line.textContent = text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '');
-      var lower = line.textContent.toLowerCase();
-      if (lower.indexOf('error') !== -1 || lower.indexOf('exception') !== -1 || lower.indexOf('failed') !== -1) {
-        line.classList.add('line-error');
-      } else if (lower.indexOf('warn') !== -1) {
-        line.classList.add('line-warn');
-      } else if (lower.indexOf('info') !== -1 || lower.indexOf('started') !== -1 || lower.indexOf('connected') !== -1) {
-        line.classList.add('line-info');
-      } else if (lower.indexOf('success') !== -1 || lower.indexOf('done') !== -1 || lower.indexOf('pulled') !== -1) {
-        line.classList.add('line-success');
-      }
+    line.textContent = clean;
+    var lower = clean.toLowerCase();
+    if (lower.indexOf('error') !== -1 || lower.indexOf('exception') !== -1 || lower.indexOf('failed') !== -1) {
+      line.classList.add('line-error');
+    } else if (lower.indexOf('warn') !== -1) {
+      line.classList.add('line-warn');
+    } else if (lower.indexOf('info') !== -1 || lower.indexOf('started') !== -1 || lower.indexOf('connected') !== -1) {
+      line.classList.add('line-info');
+    } else if (lower.indexOf('success') !== -1 || lower.indexOf('done') !== -1 || lower.indexOf('pulled') !== -1) {
+      line.classList.add('line-success');
     }
     out.appendChild(line);
     out.scrollTop = out.scrollHeight;
