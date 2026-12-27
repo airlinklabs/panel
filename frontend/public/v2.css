@@ -577,13 +577,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--theme-accen
 .console-output .line-error { color: #f87171; }
 .console-output .line-success { color: #34d399; }
 .console-form {
-  position: relative; display: flex; align-items: center; gap: 6px;
-  margin-top: -42px; padding: 0 16px; z-index: 2;
+  display: flex; align-items: center; gap: 0;
+  margin-top: 0; padding: 0;
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
 .console-form input {
-  flex: 1; min-width: 0; padding: 6px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 8px;
+  flex: 1; min-width: 0; padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.06); border-right: none;
+  border-radius: 0 0 0 14px;
   background: rgba(0, 0, 0, 0.4); color: #e8e8e8;
   font-size: 0.8125rem; backdrop-filter: blur(8px);
   transition: border-color 0.2s ease, background 0.2s ease;
@@ -594,16 +595,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--theme-accen
 }
 .console-form input::placeholder { color: rgba(255, 255, 255, 0.35); }
 .console-send-btn {
-  padding: 6px 14px; border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 8px; background: rgba(0, 0, 0, 0.4);
-  color: rgba(255, 255, 255, 0.7); font-size: 0.75rem; font-weight: 600;
-  cursor: pointer; backdrop-filter: blur(8px);
-  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+  padding: 8px 18px; border: 1px solid var(--theme-accent, var(--panel-accent));
+  border-left: none; border-radius: 0 0 14px 0;
+  background: var(--theme-accent, var(--panel-accent));
+  color: var(--theme-accent-text, var(--panel-accent-text));
+  font-size: 0.75rem; font-weight: 600; cursor: pointer;
+  transition: opacity 0.2s ease;
 }
-.console-send-btn:hover {
-  border-color: rgba(34, 197, 94, 0.4); color: #22c55e;
-  background: rgba(0, 0, 0, 0.6);
-}
+.console-send-btn:hover { opacity: 0.88; }
 .console-output {
   height: 420px; margin-top: 14px; padding: 14px 16px; overflow: auto;
   border: 1px solid rgba(255, 255, 255, 0.04); border-radius: 14px;
@@ -611,7 +610,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--theme-accen
   font-size: 0.8125rem; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 24px rgba(0, 0, 0, 0.3);
-  padding-bottom: 52px;
 }
 .file-toolbar { display: flex; flex-wrap: wrap; gap: 6px; }
 .file-upload-label { display: inline-flex; align-items: center; cursor: pointer; }
