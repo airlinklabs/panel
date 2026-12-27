@@ -540,7 +540,7 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
             <div id="console-output" class="console-output mono" aria-live="polite" />
             <form id="console-command-form" class="console-form">
               <input id="console-command" type="text" autocomplete="off" placeholder="Type a command and press Enter" />
-              <button type="submit" class="button button-primary">Send</button>
+              <button type="submit" class="console-send-btn">Send</button>
             </form>
           </section>
         </div>
