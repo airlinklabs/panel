@@ -1,0 +1,366 @@
+/** Read models mirrored from the API. Kept here so pages stay readable. */
+export type SessionUser = {
+  id: number;
+  email: string;
+  username: string;
+  isAdmin: boolean;
+  description: string;
+};
+
+export type ServerSummary = {
+  id: number;
+  UUID: string;
+  name: string;
+  description: string | null;
+  Ports: string;
+  Memory: number;
+  Cpu: number;
+  Storage: number;
+  Installing: boolean;
+  Suspended: boolean;
+  ownerId: number;
+  nodeId: number;
+  imageId: number;
+  StartCommand?: string | null;
+  allowStartupEdit?: boolean;
+  owner: { id: number; username: string | null; email: string };
+  node: { id: number; name: string; address: string };
+};
+
+export type ServerStatus = {
+  reachable: boolean;
+  running: boolean;
+  exists: boolean;
+  state: string | null;
+  error?: string;
+};
+
+export type ServerStats = {
+  reachable: boolean;
+  stats: {
+    running: boolean;
+    starting: boolean;
+    stopping: boolean;
+    memory: { usage: number; limit: number; percentage: string };
+    cpu: { percentage: string };
+    storage: { usage: string };
+  } | null;
+  error?: string;
+};
+
+export type FsEntry = {
+  name: string;
+  type: 'file' | 'directory';
+  extension: string | null;
+  category: string | null;
+  size: number;
+};
+
+export type ServerFiles = {
+  reachable: boolean;
+  path: string;
+  entries: FsEntry[];
+  error?: string;
+};
+
+export type ServerStartup = {
+  startCommand: string;
+  allowStartupEdit: boolean;
+  image: string | null;
+  dockerImage: string;
+  dockerVariants: DockerVariant[];
+  variables: Array<ImageVariable & { value: string }>;
+};
+
+export type DockerVariant = { label: string; image: string };
+
+export type ImageVariable = {
+  env: string;
+  name: string;
+  description: string;
+  defaultValue: string;
+  required: boolean;
+  fieldType: string;
+};
+
+export type CreationLimits = {
+  serverLimit: number | null;
+  currentServers: number;
+  remaining: number | null;
+  maxMemory: number;
+  maxCpu: number;
+  maxStorage: number;
+};
+
+export type CatalogNode = {
+  id: number;
+  name: string;
+  address: string;
+  allocatedPorts: number[];
+  freePorts: number[];
+};
+
+export type CatalogImage = {
+  id: number;
+  name: string;
+  description: string;
+  startup: string;
+  dockerVariants: DockerVariant[];
+  variables: ImageVariable[];
+  /** Cover picture URL: custom `meta.icon`, else the bundled game cover. */
+  icon?: string | null;
+};
+
+export type ServerCreationCatalog = {
+  canCreate: boolean;
+  reason: 'SERVER_CREATION_DISABLED' | 'SERVER_LIMIT_REACHED' | null;
+  limits: CreationLimits;
+  nodes: CatalogNode[];
+  images: CatalogImage[];
+  users: Array<{ id: number; username: string | null; email: string }>;
+};
+
+export type ServerCreationSettings = {
+  allowUserCreateServer: boolean;
+  defaultServerLimit: number;
+  defaultMaxMemory: number;
+  defaultMaxCpu: number;
+  defaultMaxStorage: number;
+};
+
+export type AdminUser = SessionUser & {
+  avatar: string | null;
+  serverLimit: number | null;
+  maxMemory: number | null;
+  maxCpu: number | null;
+  maxStorage: number | null;
+  _count: { servers: number };
+};
+
+export type NodeSummary = {
+  id: number;
+  name: string;
+  address: string;
+  port: number;
+  ram: number;
+  cpu: number;
+  disk: number;
+  _count: { servers: number };
+};
+
+/** Admin node detail returned by GET/PUT/DELETE routes. The daemon key is never sent. */
+export type AdminNode = NodeSummary & {
+  createdAt: string;
+  allocatedPorts: number[];
+  sftpPort: number;
+};
+
+/** Only POST /api/nodes returns the key once, for the auto-setup dialog. */
+export type CreatedNode = AdminNode & { key: string };
+
+/** Admin image / egg: the template used when a server is created. */
+export type AdminImage = {
+  id: number;
+  UUID: string;
+  name: string | null;
+  description: string | null;
+  author: string | null;
+  authorName: string | null;
+  createdAt: string;
+  meta: string | null;
+  dockerImages: string | null;
+  startup: string | null;
+  stop: string | null;
+  startup_done: string | null;
+  config_files: string | null;
+  info: string | null;
+  scripts: string | null;
+  variables: string | null;
+  /** Cover picture URL from the API: custom `meta.icon`, else the bundled game cover. */
+  icon?: string | null;
+  _count: { servers: number };
+};
+
+// ── Website hosting ──────────────────────────────────────────────────────────
+
+export type WebsiteKind = 'static' | 'php' | 'node' | 'python' | 'docker' | 'proxy';
+export type WebsiteSsl = 'letsencrypt' | 'internal' | 'none';
+
+export type WebsiteKindPreset = {
+  id: WebsiteKind;
+  label: string;
+  description: string;
+  image: string;
+  containerPort: number;
+  command: string;
+  needsContainer: boolean;
+};
+
+export type WebsiteDomain = {
+  id: number;
+  websiteId: number;
+  domain: string;
+  ssl: WebsiteSsl;
+  createdAt: string;
+};
+
+export type Website = {
+  id: number;
+  userId: number;
+  name: string;
+  kind: WebsiteKind;
+  image: string;
+  containerPort: number;
+  hostPort: number;
+  command: string;
+  upstream: string;
+  env: Record<string, string>;
+  status: string;
+  lastError: string | null;
+  nodeId: number;
+  createdAt: string;
+  updatedAt: string;
+  domains: WebsiteDomain[];
+  nodeName: string | null;
+  url: string | null;
+};
+
+export type SystemNode = NodeSummary & {
+  status: 'Online' | 'Offline';
+  versionRelease: string | null;
+  latencyMs: number;
+};
+
+export type SystemStatus = {
+  system: { hostname: string; platform: string; cpus: number; uptimeMinutes: number };
+  nodes: SystemNode[];
+  stats: { servers: number; users: number; nodes: number; images: number };
+};
+
+/** Daemon backup record, from GET /api/servers/:uuid/backups. */
+export type ServerBackup = {
+  id: number;
+  UUID: string;
+  name: string;
+  filePath: string;
+  size: number | null;
+  createdAt: string;
+};
+
+/** SFTP login, from GET /api/servers/:uuid/sftp. */
+export type SftpCredential = {
+  username: string;
+  password: string;
+  host: string;
+  port: number;
+  expiresAt: string | null;
+};
+
+/** Admin security settings, from GET /api/settings/security. */
+export type SecuritySettings = {
+  allowRegistration: boolean;
+  rateLimitEnabled: boolean;
+  rateLimitRpm: number;
+  bannedIps: string[];
+  loginMaxAttempts: number;
+  loginLockoutMinutes: number;
+  enforceDaemonHttps: boolean;
+  behindReverseProxy: boolean;
+  hashApiKeys: boolean;
+  uploadLimit: number;
+};
+
+export type SearchResult = { type: string; label: string; sub: string; url: string };
+
+/** Folder with its member server UUIDs, from GET /api/folders. */
+export type ServerFolder = {
+  id: number;
+  name: string;
+  createdAt: string;
+  members: Array<{ serverUUID: string }>;
+};
+
+/** A world folder found in the server volume. */
+export type ServerWorld = { name: string };
+
+export type PlayerStatsPoint = {
+  timestamp: string;
+  totalPlayers: number;
+  maxPlayers: number;
+  onlineServers: number;
+  totalServers: number;
+};
+
+/** Payload of GET /api/admin/analytics/summary. */
+export type AnalyticsSummary = {
+  totals: { servers: number; suspended: number; users: number; admins: number; nodes: number; images: number };
+  allocated: { memory: number; cpu: number; storage: number };
+  topImages: Array<{ name: string; count: number }>;
+  topServers: Array<{
+    uuid: string;
+    name: string;
+    memory: number;
+    cpu: number;
+    storage: number;
+    owner: string;
+    image: string;
+    suspended: boolean;
+  }>;
+  nodes: Array<{
+    id: number;
+    name: string;
+    address: string;
+    port: number;
+    ram: number;
+    cpu: number;
+    disk: number;
+    servers: number;
+  }>;
+  players: {
+    latest: Omit<PlayerStatsPoint, 'timestamp'> & { timestamp: string } | null;
+    history: PlayerStatsPoint[];
+  };
+  logins: {
+    total: number;
+    recent: Array<{ timestamp: string; ipAddress: string | null; username: string | null }>;
+  };
+};
+
+export type ApiResult<T> = { ok: boolean; status: number; data: T };
+
+/** Public panel settings, mirrored from GET /api/settings/public. */
+export type PanelSettings = {
+  codename: string;
+  title: string;
+  description: string;
+  logo: string;
+  favicon: string;
+  theme: string;
+  lightTheme: string;
+  darkTheme: string;
+  language: string;
+  allowRegistration: boolean;
+  allowUserDeleteServer?: boolean;
+};
+
+export const defaultPanelSettings: PanelSettings = {
+  codename: 'NEOCHRON',
+  title: 'Airlink',
+  description: 'AirLink is a free and open source project by AirlinkLabs',
+  logo: '/assets/logo.png',
+  favicon: '/favicon.ico',
+  theme: 'default',
+  lightTheme: 'default',
+  darkTheme: 'default',
+  language: 'en',
+  allowRegistration: false,
+  allowUserDeleteServer: false,
+};
+
+export const defaultServerCreationSettings: ServerCreationSettings = {
+  allowUserCreateServer: false,
+  defaultServerLimit: 0,
+  defaultMaxMemory: 512,
+  defaultMaxCpu: 100,
+  defaultMaxStorage: 5,
+};

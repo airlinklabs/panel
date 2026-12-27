@@ -1,0 +1,9 @@
+{
+  "id": "default",
+  "name": "Default",
+  "author": "Airlink",
+  "version": "1.0.0",
+  "description": "The classic Airlink look supplied by the base stylesheet. No extra CSS is loaded.",
+  "mode": "both",
+  "source": "builtin"
+}

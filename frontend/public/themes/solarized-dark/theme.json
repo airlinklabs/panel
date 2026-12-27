@@ -1,0 +1,10 @@
+{
+  "id": "solarized-dark",
+  "name": "Solarized Dark",
+  "author": "Ethan Schoonover (palette), Airlink",
+  "version": "1.0.0",
+  "description": "The classic Solarized dark palette, ported from panel v1. Use as the dark theme.",
+  "mode": "dark",
+  "css": "theme.css",
+  "source": "builtin"
+}
