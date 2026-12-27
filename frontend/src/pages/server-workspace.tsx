@@ -85,7 +85,6 @@ const CONSOLE_SCRIPT = `(function () {
     if (!out) return;
     var line = document.createElement('span');
     // Strip ANSI escape sequences and display the plain text.
-    var esc = String.fromCharCode(27);
     var clean = '';
     var i = 0;
     while (i < text.length) {
@@ -263,7 +262,8 @@ const CONSOLE_SCRIPT = `(function () {
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ command: command })
     }).then(function (response) {
-      }).catch(function () {});
+      if (!response.ok) write('Command could not be sent.');
+    }).catch(function () { write('Command could not be sent.'); });
   });
   if (input) input.addEventListener('keydown', function (event) {
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -277,7 +277,7 @@ const CONSOLE_SCRIPT = `(function () {
     button.addEventListener('click', function () {
       var action = button.getAttribute('data-power');
       button.disabled = true;
-            fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/power/' + encodeURIComponent(action), {
+      fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/power/' + encodeURIComponent(action), {
         method: 'POST', credentials: 'include'
       }).then(function (response) { return response.json(); }).catch(function () {}).then(function () {
         button.disabled = false;
@@ -515,26 +515,12 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
 
   return (
     <>
-      {/* Left side: Console + Power */}
+      {/* Left side: Console only (no power bar) */}
       <div class="flex flex-col lg:flex-row gap-5 mt-6">
         <div class="w-full lg:w-2/3 flex flex-col min-w-0 gap-4">
-          <section class="card section-spacing power-bar">
-            <div class="card-heading">
-              <div>
-                <h2>Power</h2>
-                <p class="muted small">Lifecycle events appear in the console as they happen.</p>
-              </div>
-              <div class="power-actions">
-                <button type="button" class="button button-primary button-small" data-power="start">Start</button>
-                <button type="button" class="button button-small" data-power="restart">Restart</button>
-                <button type="button" class="button button-small" data-power="stop">Stop</button>
-                <button type="button" class="button button-danger button-small" data-power="kill">Kill</button>
-              </div>
-            </div>
-            <p id="server-banner" class="server-banner" hidden={!(server.Installing || status?.state === 'installing')}>
-              Installation is in progress. This page will show lifecycle messages when the daemon is online.
-            </p>
-          </section>
+          <p id="server-banner" class="server-banner" hidden={!(server.Installing || status?.state === 'installing')}>
+            Installation is in progress. This page will show lifecycle messages when the daemon is online.
+          </p>
           <section class="console-card flex-1">
             <div id="console-output" class="console-output mono" aria-live="polite" />
             <form id="console-command-form" class="console-form">
@@ -544,23 +530,31 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
           </section>
         </div>
 
-        {/* Right side: Stats Cards */}
-        <div class="w-full lg:w-1/3 mt-4 lg:mt-0 space-y-3 flex flex-col">
-          {/* IP Address Card */}
-          <div class="stats-card overflow-hidden card relative" style="--i:0">
-            <div class="relative z-10">
-              <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">IP address</h2>
-              <p id="server-ip-text" class="mt-1 text-sm font-medium font-mono tracking-tight text-neutral-800 dark:text-white break-all">{ipText}</p>
-            </div>
+        {/* Right side: Stats + Power */}
+        <div class="w-full lg:w-1/3 mt-4 lg:mt-0 flex flex-col space-y-3">
+          {/* Power buttons row */}
+          <div class="space-y-2">
+            <button type="button" class="button button-primary button-small w-full" data-power="start">Start</button>
+            <button type="button" class="button button-small w-full" data-power="restart">Restart</button>
+            <button type="button" class="button button-small w-full" data-power="stop">Stop</button>
+            <button type="button" class="button button-danger button-small w-full" data-power="kill">Kill</button>
           </div>
 
-          {/* Status Card */}
-          <div class="stats-card overflow-hidden card relative" style="--i:1">
+          {/* Status Card - moved above IP card */}
+          <div class="stats-card overflow-hidden card relative" style="--i:0">
             <canvas id="statusChart" class="absolute inset-0 w-full h-full opacity-40" />
             <div class="relative z-10">
               <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">Status</h2>
               <p id="server-state" class="mt-1 text-lg font-medium tracking-tight text-neutral-800 dark:text-white leading-snug">{state}</p>
               <p id="status-msg" class="text-xs font-medium mt-0.5 leading-snug transition-all duration-300 opacity-0 translate-y-1 pointer-events-none" />
+            </div>
+          </div>
+
+          {/* IP Address Card - moved below status */}
+          <div class="stats-card overflow-hidden card relative" style="--i:1">
+            <div class="relative z-10">
+              <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">IP address</h2>
+              <p id="server-ip-text" class="mt-1 text-sm font-medium font-mono tracking-tight text-neutral-800 dark:text-white break-all">{ipText}</p>
             </div>
           </div>
 
