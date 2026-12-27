@@ -1,101 +1,76 @@
-> [!NOTE]
-> Airlink 2.0.0-rc1 is a release candidate. Core features are stable. Production use is at your own risk until the final release.
+# 🎮 Airlink Panel
 
-# Airlink Panel
+> **Open-source game server management panel** — deploy, monitor, and manage your game servers with ease.
 
-**Open-source game server management — v2.0.0-rc1-beta**
-
-![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white)
-![Prisma](https://img.shields.io/badge/Prisma-3982CE?style=for-the-badge&logo=Prisma&logoColor=white)
-[![License](https://img.shields.io/github/license/AirlinkLabs/panel)](https://github.com/AirlinkLabs/panel/blob/main/LICENSE)
-[![Discord](https://img.shields.io/discord/1302020587316707420)](https://discord.gg/ujXyxwwMHc)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Discord](https://img.shields.io/discord/1302020587316707420?color=7289da&label=Discord&logo=discord&logoColor=white)](https://discord.gg/ujXyxwwMHc)
+[![GitHub Stars](https://img.shields.io/github/stars/AirlinkLabs/panel?style=social)](https://github.com/AirlinkLabs/panel/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/AirlinkLabs/panel?style=social)](https://github.com/AirlinkLabs/panel/network/members)
 
 ---
 
-## Overview
+## ✨ What is Airlink?
 
-Airlink Panel is an open-source platform for deploying, monitoring, and managing game servers. It provides a full-featured web UI for both admins and users, a daemon-based node system for running containers, and an addon API for extending functionality without modifying core code.
+Airlink Panel is a modern, open-source platform for **deploying, monitoring, and managing game servers** — from Minecraft to CS:GO, from Rust to ARK. Built with TypeScript, Prisma, and a daemon-based node system, it gives you full control over your game server infrastructure.
 
-For full documentation, visit **[airlinklabs.github.io/home/docs/quickstart](https://airlinklabs.github.io/home/docs/quickstart/)**.
+Whether you're running a single Minecraft server for friends or managing hundreds of nodes for a hosting business, Airlink scales with you.
 
----
+### 🌟 Highlights
 
-
-## Project leads
-
-| Handle | Role |
-|--------|------|
-| [thavanish](https://github.com/thavanish) | Current maintainer |
-| [privt00](https://github.com/privt00) | Project lead |
-| [achul123](https://github.com/achul123) | Core developer |
-
----
-
-## Prerequisites
-
-- Node.js v18 or later
-- npm v9 or later
-- Git
+- 🖥️ **Full Web UI** — Clean, responsive interface for admins and users
+- 🐳 **Container-based** — Servers run in isolated Docker containers
+- 🔌 **Addon System** — Extend functionality without touching core code
+- 📊 **Real-time Monitoring** — CPU, RAM, disk, and player stats live
+- 🔐 **Multi-user** — Role-based access control out of the box
+- 🌍 **Node System** — Distribute servers across multiple machines
+- 📁 **File Manager** — Browse, edit, and upload files from the browser
+- 💾 **Backups** — Create and restore server backups instantly
+- 🔄 **Auto-updates** — Database migrations run automatically on launch
 
 ---
 
-## Installation
+## 🚀 Quick Install
 
-### Option 1 — Installer script
+Pick your platform and run one command. That's it.
 
-```bash
-sudo su
-bash <(curl -s https://raw.githubusercontent.com/airlinklabs/panel/refs/heads/main/installer.sh)
+### 🪟 Windows
+
+```powershell
+irm https://raw.githubusercontent.com/AirlinkLabs/panel/refs/heads/main/installer.ps1 | iex
 ```
 
-Manage with systemd:
+### 🐧 Linux
 
 ```bash
-systemctl start airlink-panel
-systemctl stop airlink-panel
-systemctl restart airlink-panel
+bash <(curl -s https://raw.githubusercontent.com/AirlinkLabs/panel/refs/heads/main/installer.sh)
 ```
 
-### Option 2 — Manual
-
-```bash
-cd /var/www/
-git clone https://github.com/AirlinkLabs/panel.git
-cd panel
-
-sudo chown -R www-data:www-data /var/www/panel
-sudo chmod -R 755 /var/www/panel
-
-npm install --omit=dev
-cp example.env .env
-# Edit .env — set DATABASE_URL and APP_SECRET at minimum
-
-npm run build
-npm run start
-```
-
-`npm run start` applies database migrations automatically before launch.
-
-### Running with pm2
-
-```bash
-npm install -g pm2
-pm2 start dist/app.js --name airlink-panel
-pm2 save
-pm2 startup
-```
+> 💡 After installation, follow the on-screen prompts to configure your panel. Need help? Join our [Discord](https://discord.gg/ujXyxwwMHc).
 
 ---
 
-## Addon System
+## 📚 Documentation
 
-Addons extend the panel without modifying core files. They live under `storage/addons/` and are managed from `/admin/addons`.
+Full documentation is available at **[airlinklabs.github.io/home/docs/quickstart](https://airlinklabs.github.io/home/docs/quickstart/)**.
 
-See [`storage/addons/README.md`](storage/addons/README.md) for structure and API reference.
+Detailed installation guides, addon development, and API references live in the [`docs/`](docs/) folder.
 
 ---
 
-## Star History
+## 🤝 Contributing
+
+We love contributions! Whether it's a bug fix, feature, or documentation improvement:
+
+1. Fork the repo
+2. Create a branch: `git checkout -b feature/my-feature`
+3. Commit: `git commit -m 'feat: add my feature'`
+4. Push and open a Pull Request
+
+Run `npm run lint` before submitting. Follow TypeScript best practices.
+
+---
+
+## 📈 Star History
 
 <a href="https://www.star-history.com/?repos=airlinklabs%2Fpanel&type=date&legend=top-left">
  <picture>
@@ -107,25 +82,33 @@ See [`storage/addons/README.md`](storage/addons/README.md) for structure and API
 
 ---
 
-## Contributing
+## 🔗 Links
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/your-feature`
-3. Commit: `git commit -m 'feat: describe your change'`
-4. Push and open a pull request against `main`
-
-Run `npm run lint` before submitting. Follow TypeScript best practices and update documentation alongside code changes.
+| | |
+|---|---|
+| 🌐 Website | [airlinklabs.github.io/home](https://airlinklabs.github.io/home/) |
+| 📖 Docs | [airlinklabs.github.io/home/docs/quickstart](https://airlinklabs.github.io/home/docs/quickstart/) |
+| 💬 Discord | [discord.gg/ujXyxwwMHc](https://discord.gg/ujXyxwwMHc) |
+| 🐙 GitHub | [github.com/AirlinkLabs/panel](https://github.com/AirlinkLabs/panel) |
 
 ---
 
-## Links
+## 👥 Project Leads
 
-- Website: [airlinklabs.github.io/home](https://airlinklabs.github.io/home/)
-- Docs: [airlinklabs.github.io/home/docs/quickstart](https://airlinklabs.github.io/home/docs/quickstart/)
-- Discord: [discord.gg/ujXyxwwMHc](https://discord.gg/ujXyxwwMHc)
-- GitHub: [github.com/airlinklabs/panel](https://github.com/airlinklabs/panel)
+| Handle | Role |
+|--------|------|
+| [@thavanish](https://github.com/thavanish) | Current maintainer |
+| [@privt00](https://github.com/privt00) | Project lead |
+| [@achul123](https://github.com/achul123) | Core developer |
 
+---
 
-## License
+## 📄 License
 
 MIT — see [`LICENSE`](LICENSE) for details.
+
+---
+
+<p align="center">
+  Made with ❤️ by the Airlink community
+</p>
