@@ -1,7 +1,7 @@
 # One-command Airlink panel installer (Windows PowerShell).
 #
 # In a checkout:   powershell -ExecutionPolicy Bypass -File scripts\install-panel.ps1
-# From the web:    iwr -useb https://raw.githubusercontent.com/airlinklabs/panel-v2/panel-v2/scripts/install-panel.ps1 | iex
+# From the web:    iwr -useb https://raw.githubusercontent.com/airlinklabs/panel/main/scripts/install-panel.ps1 | iex
 #
 # What it does:
 #   1. Installs Bun if it is missing.
@@ -11,8 +11,8 @@
 #   4. Starts the API and the frontend in the background and prints the URL.
 param(
   [string]$InstallDir = (Join-Path $HOME 'airlink-panel'),
-  [string]$Repo = $(if ($env:AIRLINK_PANEL_REPO) { $env:AIRLINK_PANEL_REPO } else { 'https://github.com/airlinklabs/panel-v2.git' }),
-  [string]$Branch = $(if ($env:AIRLINK_PANEL_BRANCH) { $env:AIRLINK_PANEL_BRANCH } else { 'panel-v2' }),
+  [string]$Repo = $(if ($env:AIRLINK_PANEL_REPO) { $env:AIRLINK_PANEL_REPO } else { 'https://github.com/airlinklabs/panel.git' }),
+  [string]$Branch = $(if ($env:AIRLINK_PANEL_BRANCH) { $env:AIRLINK_PANEL_BRANCH } else { 'main' }),
   [switch]$NoStart
 )
 

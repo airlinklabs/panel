@@ -2,7 +2,7 @@
 # One-command Airlink panel installer (Linux / macOS).
 #
 # In a checkout:   bash scripts/install-panel.sh
-# From the web:    curl -fsSL https://raw.githubusercontent.com/airlinklabs/panel-v2/main/scripts/install-panel.sh | bash -s -- ~/airlink-panel
+# From the web:    curl -fsSL https://raw.githubusercontent.com/airlinklabs/panel/main/scripts/install-panel.sh | bash -s -- ~/airlink-panel
 #
 # What it does:
 #   1. Installs Bun if it is missing.
@@ -12,8 +12,8 @@
 #   4. Starts the API and the frontend in the background and prints the URL.
 set -euo pipefail
 
-REPO="${AIRLINK_PANEL_REPO:-https://github.com/airlinklabs/panel-v2.git}"
-BRANCH="${AIRLINK_PANEL_BRANCH:-panel-v2}"
+REPO="${AIRLINK_PANEL_REPO:-https://github.com/airlinklabs/panel.git}"
+BRANCH="${AIRLINK_PANEL_BRANCH:-main}"
 TARGET="${1:-$HOME/airlink-panel}"
 
 say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
