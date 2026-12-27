@@ -474,6 +474,7 @@ const FILES_SCRIPT = `(function () {
   if (newFile) newFile.addEventListener('click', async function () { await createNode('file'); });
   if (newFolder) newFolder.addEventListener('click', async function () { await createNode('folder'); });
   if (refresh) refresh.addEventListener('click', load);
+  load();
   if (upload) upload.addEventListener('change', function () {
     var file = upload.files && upload.files[0];
     if (!file) return;
