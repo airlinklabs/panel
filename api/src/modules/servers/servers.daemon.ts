@@ -157,12 +157,14 @@ export function installScripts(raw: string | null | undefined): InstallScript[] 
     const installation = (parsed as any).installation;
     const script = installation && typeof installation === 'object' ? installation.script : null;
     if (typeof script !== 'string') return [];
-    // Extract curl -Lo "fileName" "url" patterns.
-    const regex = /curl\s+-Lo\s+"([^"]+)"\s+"([^"]+)"/g;
+    // Extract curl -Lo "fileName" "url" patterns (quoted or unquoted).
+    const regex = /curl\s+-Lo\s+(?:"([^"]+)"|(\S+))\s+(?:"([^"]+)"|(\S+))/g;
     const matches: { fileName: string; url: string }[] = [];
     let m;
     while ((m = regex.exec(script)) !== null) {
-      matches.push({ fileName: m[1], url: m[2] });
+      const fileName = m[1] || m[2];
+      const url = m[3] || m[4];
+      if (fileName && url) matches.push({ fileName, url });
     }
     if (matches.length === 0) return [];
     return matches.map((match) => ({ url: match.url, fileName: match.fileName, ALVKT: false }));
