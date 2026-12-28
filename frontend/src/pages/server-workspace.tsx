@@ -431,6 +431,16 @@ const FILES_SCRIPT = `(function () {
   var upload = document.getElementById('file-upload');
   var filterInput = document.getElementById('file-filter');
   var upBtn = document.getElementById('file-up');
+  var uploadOpen = document.getElementById('file-upload-open');
+  var uploadModal = document.getElementById('file-upload-modal');
+  var uploadDrop = document.getElementById('file-upload-drop');
+  var uploadList = document.getElementById('file-upload-list');
+  var uploadStart = document.getElementById('file-upload-start');
+  var uploadClose = document.getElementById('file-upload-close');
+  var uploadCancel = document.getElementById('file-upload-cancel');
+  var uploadChoose = document.getElementById('file-upload-choose');
+  var uploadDest = document.getElementById('file-upload-dest');
+  var uploadQueue = [];
   var selectAll = document.getElementById('file-select-all');
   var selectBar = document.getElementById('file-select-bar');
   var selectCount = document.getElementById('file-select-count');
@@ -857,6 +867,60 @@ const FILES_SCRIPT = `(function () {
     }
     send(0);
   }
+  function renderUploadQueue() {
+    if (!uploadList) return;
+    uploadList.textContent = '';
+    uploadList.hidden = uploadQueue.length === 0;
+    uploadQueue.forEach(function (file, index) {
+      var item = document.createElement('li');
+      var label = document.createElement('span');
+      var name = String(file.name || 'file');
+      var tooBig = file.size > 10 * 1024 * 1024;
+      label.textContent = name + (tooBig ? ' (over 10 MB, skipped)' : '');
+      var meta = document.createElement('em');
+      meta.textContent = formatBytes(file.size);
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'file-row-more';
+      remove.title = 'Remove from upload list';
+      remove.setAttribute('aria-label', 'Remove ' + name);
+      remove.innerHTML = '&times;';
+      remove.addEventListener('click', function () {
+        uploadQueue.splice(index, 1);
+        renderUploadQueue();
+      });
+      item.appendChild(label);
+      item.appendChild(meta);
+      item.appendChild(remove);
+      uploadList.appendChild(item);
+    });
+    if (uploadStart) {
+      var usable = uploadQueue.filter(function (file) { return file.size <= 10 * 1024 * 1024; }).length;
+      uploadStart.disabled = usable === 0;
+      uploadStart.textContent = usable ? 'Upload ' + usable + (usable === 1 ? ' file' : ' files') : 'Upload files';
+    }
+  }
+  function addUploadFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    files.forEach(function (file) { uploadQueue.push(file); });
+    renderUploadQueue();
+  }
+  function openUploadModal() {
+    if (!uploadModal) { if (upload) upload.click(); return; }
+    uploadQueue = [];
+    renderUploadQueue();
+    if (uploadDest) uploadDest.textContent = path === '/' ? '/' : path;
+    uploadModal.hidden = false;
+    if (uploadDrop) uploadDrop.classList.remove('is-dragover');
+  }
+  function closeUploadModal() {
+    if (!uploadModal) return;
+    uploadModal.hidden = true;
+    uploadQueue = [];
+    if (upload) upload.value = '';
+    renderUploadQueue();
+  }
   var newFile = document.getElementById('new-file');
   var newFolder = document.getElementById('new-folder');
   var refresh = document.getElementById('file-refresh');
@@ -880,8 +944,33 @@ const FILES_SCRIPT = `(function () {
   if (selArchive) selArchive.addEventListener('click', archiveSelected);
   if (selMove) selMove.addEventListener('click', moveSelected);
   if (selDelete) selDelete.addEventListener('click', deleteSelected);
+  if (uploadOpen) uploadOpen.addEventListener('click', openUploadModal);
+  if (uploadChoose) uploadChoose.addEventListener('click', function () { if (upload) upload.click(); });
+  if (uploadClose) uploadClose.addEventListener('click', closeUploadModal);
+  if (uploadCancel) uploadCancel.addEventListener('click', closeUploadModal);
+  if (uploadModal) uploadModal.addEventListener('click', function (e) { if (e.target === uploadModal) closeUploadModal(); });
+  if (uploadStart) uploadStart.addEventListener('click', function () {
+    var files = uploadQueue.slice();
+    closeUploadModal();
+    uploadFiles(files);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && uploadModal && !uploadModal.hidden) closeUploadModal();
+  });
+  if (uploadDrop) {
+    var modalDragDepth = 0;
+    uploadDrop.addEventListener('dragenter', function (e) { e.preventDefault(); modalDragDepth += 1; uploadDrop.classList.add('is-dragover'); });
+    uploadDrop.addEventListener('dragover', function (e) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
+    uploadDrop.addEventListener('dragleave', function () { modalDragDepth = Math.max(0, modalDragDepth - 1); if (!modalDragDepth) uploadDrop.classList.remove('is-dragover'); });
+    uploadDrop.addEventListener('drop', function (e) {
+      e.preventDefault();
+      modalDragDepth = 0;
+      uploadDrop.classList.remove('is-dragover');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) addUploadFiles(e.dataTransfer.files);
+    });
+  }
   if (upload) upload.addEventListener('change', function () {
-    uploadFiles(upload.files);
+    addUploadFiles(upload.files);
     upload.value = '';
   });
   if (dropZone) {
@@ -892,7 +981,10 @@ const FILES_SCRIPT = `(function () {
       e.preventDefault();
       dragDepth = 0;
       dropZone.classList.remove('is-dragover');
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        openUploadModal();
+        addUploadFiles(e.dataTransfer.files);
+      }
     });
   }
   load();
@@ -1778,10 +1870,8 @@ export function FilesTab({ files, filesApi, editBase }: { files?: ServerFiles | 
           <button type="button" id="file-up" class="file-explorer-btn" title="Go to the parent folder" disabled>&larr; Up</button>
           <button type="button" id="new-folder" class="file-explorer-btn" title="New folder">+ Folder</button>
           <button type="button" id="new-file" class="file-explorer-btn" title="New file">+ File</button>
-          <label class="file-explorer-btn file-explorer-upload" title="Upload files (up to 10 MB each)">
-            Upload
-            <input id="file-upload" type="file" multiple hidden />
-          </label>
+          <button type="button" id="file-upload-open" class="file-explorer-btn" title="Upload files (up to 10 MB each)">Upload</button>
+          <input id="file-upload" type="file" multiple hidden />
           <button type="button" id="file-refresh" class="file-explorer-btn" title="Refresh">Refresh</button>
         </div>
       </div>
@@ -1797,6 +1887,25 @@ export function FilesTab({ files, filesApi, editBase }: { files?: ServerFiles | 
           <button type="button" id="sel-archive" class="button button-small">Archive</button>
           <button type="button" id="sel-move" class="button button-small">Move</button>
           <button type="button" id="sel-delete" class="button button-small button-danger">Delete</button>
+        </div>
+      </div>
+      <div id="file-upload-modal" class="file-upload-overlay" hidden>
+        <div class="file-upload-dialog" role="dialog" aria-modal="true" aria-labelledby="file-upload-title">
+          <div class="file-upload-head">
+            <h3 id="file-upload-title">Upload files</h3>
+            <button type="button" id="file-upload-close" class="file-row-more" aria-label="Close upload dialog">&times;</button>
+          </div>
+          <p class="file-upload-dest">Target folder: <strong id="file-upload-dest">/</strong> · up to 10 MB per file</p>
+          <div id="file-upload-drop" class="file-upload-drop">
+            <strong>Drag files here</strong>
+            <span>or pick them from your computer</span>
+            <button type="button" id="file-upload-choose" class="button button-small button-primary">Choose files</button>
+          </div>
+          <ul id="file-upload-list" class="file-upload-list" hidden />
+          <div class="file-upload-actions">
+            <button type="button" id="file-upload-cancel" class="button button-small">Cancel</button>
+            <button type="button" id="file-upload-start" class="button button-small button-primary" disabled>Upload files</button>
+          </div>
         </div>
       </div>
       <script dangerouslySetInnerHTML={{ __html: FILES_SCRIPT }} />
