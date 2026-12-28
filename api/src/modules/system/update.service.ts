@@ -30,7 +30,7 @@ export type PanelUpdateInfo = {
 };
 
 const CACHE_MS = 60_000;
-const updatingLock = { until: 0 };
+const updatingLock = { until: 0, startedAt: 0 };
 let cache: { at: number; value: PanelUpdateInfo } | null = null;
 
 function repoRoot(): string {
@@ -88,6 +88,12 @@ function readLastUpdate(): LastUpdate | null {
 }
 
 function isUpdating(last: LastUpdate | null): boolean {
+  // A final status (done or error) written after the update started ends the
+  // lock at once, so the UI never stays on "Updating panel".
+  if (last && last.state !== 'running') {
+    const at = Date.parse(last.at);
+    if (Number.isFinite(at) && at >= updatingLock.startedAt - 2000) return false;
+  }
   if (Date.now() < updatingLock.until) return true;
   if (!last || last.state !== 'running') return false;
   const at = Date.parse(last.at);
@@ -203,6 +209,7 @@ export async function startUpdate(): Promise<{ started: boolean; message: string
   });
   child.unref();
 
+  updatingLock.startedAt = Date.now();
   updatingLock.until = Date.now() + 120_000;
   cache = null;
   return { started: true, message: 'Update started. The panel will restart when it is done.' };

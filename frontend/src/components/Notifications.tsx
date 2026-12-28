@@ -273,6 +273,7 @@ const NOTIFICATIONS_SCRIPT = `(function () {
   if (__AIRLINK_IS_ADMIN__) {
     var updatePoll = null;
     var updateFlowRunning = false;
+    var updateFlowStartedAt = 0;
     var lastUpdate = null;
     var STORAGE_KEY = 'airlink:panel-update-dismissed';
 
@@ -293,6 +294,7 @@ const NOTIFICATIONS_SCRIPT = `(function () {
 
     function startUpdate() {
       updateFlowRunning = true;
+      updateFlowStartedAt = Date.now();
       push({
         id: 'panel-update',
         key: 'panel-update',
@@ -332,17 +334,21 @@ const NOTIFICATIONS_SCRIPT = `(function () {
     function step(update) {
       lastUpdate = update;
       if (!update) return;
-      if (update.lastUpdate && !update.updating && update.lastUpdate.state === 'error') {
-        updateFlowRunning = false;
-        push({
-          id: 'panel-update',
-          key: 'panel-update',
-          kind: 'error',
-          title: 'Panel update failed',
-          message: update.lastUpdate.message || 'Check logs/update.log.',
-          timeout: 6000
-        });
-        return;
+      if (update.lastUpdate && update.lastUpdate.state === 'error' && (!update.updating || updateFlowRunning)) {
+        var errorAt = Date.parse(update.lastUpdate.at);
+        var staleForNewRun = updateFlowRunning && Number.isFinite(errorAt) && errorAt < updateFlowStartedAt - 2000;
+        if (!staleForNewRun) {
+          updateFlowRunning = false;
+          push({
+            id: 'panel-update',
+            key: 'panel-update',
+            kind: 'error',
+            title: 'Panel update failed',
+            message: update.lastUpdate.message || 'Check logs/update.log.',
+            timeout: 6000
+          });
+          return;
+        }
       }
       if (update.updating) {
         updateFlowRunning = true;

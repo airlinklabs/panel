@@ -169,12 +169,29 @@ async function main(): Promise<void> {
   const beforeResult = await run(['git', 'rev-parse', 'HEAD'], ROOT, 10_000);
   const before = beforeResult.code === 0 ? beforeResult.output.trim() : '';
 
-  const pull = await run(['git', 'pull', '--ff-only', 'origin', branch], ROOT, 120_000);
+  let pull = await run(['git', 'pull', '--ff-only', 'origin', branch], ROOT, 120_000);
   if (pull.code !== 0) {
-    const message = 'Could not pull the latest changes. Check logs/update.log or local file changes.';
-    writeStatus('error', message);
-    log('Update failed: git pull did not succeed');
-    process.exit(1);
+    // A rewritten upstream history (force push or rebase) cannot fast-forward.
+    // When the checkout has no local edits, move it to the fetched commit.
+    const dirtyResult = await run(['git', 'status', '--porcelain', '--untracked-files=no'], ROOT, 10_000);
+    const dirty = dirtyResult.code === 0 && dirtyResult.output.trim().length > 0;
+    if (dirty) {
+      writeStatus('error', 'Could not update: this checkout has local file changes. Commit or remove them, then try again.');
+      log('Update failed: local tracked files are modified');
+      process.exit(1);
+    }
+    log('Fast-forward failed; trying a hard reset to origin/' + branch);
+    const fetch = await run(['git', 'fetch', 'origin', branch], ROOT, 120_000);
+    if (fetch.code === 0) {
+      pull = await run(['git', 'reset', '--hard', 'FETCH_HEAD'], ROOT, 60_000);
+    } else {
+      pull = fetch;
+    }
+    if (pull.code !== 0) {
+      writeStatus('error', 'Could not pull the latest changes. Check logs/update.log or your network connection.');
+      log('Update failed: git pull and reset did not succeed');
+      process.exit(1);
+    }
   }
 
   const afterResult = await run(['git', 'rev-parse', 'HEAD'], ROOT, 10_000);
