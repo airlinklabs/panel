@@ -9,6 +9,7 @@ import type {
   ServerStartup,
   ServerStatus,
   ServerSummary,
+  ServerVersionInfo,
   ServerWorld,
   SessionUser,
   SftpCredential,
@@ -1310,7 +1311,8 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
       const entries: unknown = JSON.parse(server.Ports || '[]');
       if (!Array.isArray(entries)) return '';
       const first = (entries[0] as { Port?: unknown } | undefined)?.Port;
-      return first ? String(first) : '';
+      // Stored ports look like "25575:25575"; show only the host port once.
+      return first ? String(first).split(':')[0] : '';
     } catch {
       return '';
     }
@@ -1428,6 +1430,119 @@ function FilesTab({ files }: { files?: ServerFiles | null }) {
   );
 }
 
+const VERSION_SELECTOR_SCRIPT = `
+(function () {
+  var dataEl = document.getElementById('versionSelectorData');
+  var form = document.getElementById('versionSelectorForm');
+  if (!dataEl || !form) return;
+  var data = {};
+  try { data = JSON.parse(dataEl.textContent || '{}'); } catch (e) { return; }
+  var groups = Array.isArray(data.groups) ? data.groups : [];
+  var major = document.getElementById('versionMajor');
+  var detail = document.getElementById('versionDetail');
+  var latestBtn = document.getElementById('versionUseLatest');
+  if (!major || !detail || groups.length === 0) return;
+
+  function groupFor(name) {
+    for (var i = 0; i < groups.length; i += 1) {
+      if (groups[i].major === name) return groups[i];
+    }
+    return groups[0];
+  }
+
+  function fillDetail(groupName, preferred) {
+    var group = groupFor(groupName);
+    detail.innerHTML = '';
+    if (!group) return;
+    for (var i = 0; i < group.versions.length; i += 1) {
+      var opt = document.createElement('option');
+      opt.value = group.versions[i];
+      opt.textContent = group.versions[i];
+      if (group.versions[i] === preferred) opt.selected = true;
+      detail.appendChild(opt);
+    }
+  }
+
+  function fillMajor() {
+    major.innerHTML = '';
+    for (var i = 0; i < groups.length; i += 1) {
+      var opt = document.createElement('option');
+      opt.value = groups[i].major;
+      opt.textContent = groups[i].major;
+      if (groups[i].major === data.currentMajor) opt.selected = true;
+      major.appendChild(opt);
+    }
+  }
+
+  fillMajor();
+  fillDetail(data.currentMajor, data.current);
+  major.addEventListener('change', function () { fillDetail(major.value, ''); });
+  if (latestBtn) {
+    latestBtn.addEventListener('click', function () {
+      var top = groups[0];
+      if (!top) return;
+      major.value = top.major;
+      fillDetail(top.major, top.versions[0]);
+      form.submit();
+    });
+  }
+})();`;
+
+function VersionSelector({ server, version }: { server: ServerSummary; version: ServerVersionInfo }) {
+  const action = `/server/${encodeURIComponent(server.UUID)}/version`;
+  const currentMajor = version.currentMajor || version.groups[0]?.major || '';
+  const currentGroup = version.groups.find((group) => group.major === currentMajor) ?? version.groups[0];
+  const detailVersions = currentGroup?.versions ?? [];
+  const data = JSON.stringify({
+    groups: version.groups,
+    current: version.current,
+    currentMajor,
+    latest: version.latest,
+  }).replace(/</g, '\\u003c');
+
+  return (
+    <div class="version-selector section-spacing">
+      <h3>Server version</h3>
+      <p class="muted small">
+        Live list from <a href={version.sourceUrl} target="_blank" rel="noreferrer">{version.sourceLabel}</a>.
+        Pick a major version, then a detailed version.
+      </p>
+      <p class="muted small">
+        Current: <strong class="mono">{version.current || 'unknown'}</strong>{' '}
+        {version.updateAvailable
+          ? <span class="badge badge-blue">Update available: {version.latest}</span>
+          : <span class="badge badge-neutral">Up to date</span>}
+      </p>
+      <form id="versionSelectorForm" method="post" action={action} class="inline-form">
+        <label>
+          {version.label} - major
+          <select id="versionMajor">
+            {version.groups.map((group) => (
+              <option value={group.major} selected={group.major === currentMajor}>{group.major}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {version.label} - detailed
+          <select id="versionDetail" name="version">
+            {detailVersions.map((item) => (
+              <option value={item} selected={item === version.current}>{item}</option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" class="button button-primary button-small">Apply version</button>
+        {version.updateAvailable && (
+          <button type="button" id="versionUseLatest" class="button button-small">
+            Update to latest ({version.latest})
+          </button>
+        )}
+      </form>
+      <script type="application/json" id="versionSelectorData" dangerouslySetInnerHTML={{ __html: data }} />
+      <script dangerouslySetInnerHTML={{ __html: VERSION_SELECTOR_SCRIPT }} />
+    </div>
+  );
+}
+
 function StartupTab({ server, startup, canEdit }: { server: ServerSummary; startup?: ServerStartup | null; canEdit: boolean }) {
   if (!startup) return <p class="muted">Startup data is unavailable.</p>;
   const editable = canEdit || startup.allowStartupEdit;
@@ -1447,6 +1562,7 @@ function StartupTab({ server, startup, canEdit }: { server: ServerSummary; start
           </p>
         </div>
       </div>
+      {startup.version && <VersionSelector server={server} version={startup.version} />}
       {editable ? (
         <form method="post" action={action} class="stack">
           <div class="form-grid">

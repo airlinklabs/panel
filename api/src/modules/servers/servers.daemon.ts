@@ -3,6 +3,7 @@ import { DaemonClient, daemonScheme, envRecord, type EnvValue, type InstallScrip
 import { badRequest, forbidden, notFound as notFoundError } from '../../lib/errors';
 import type { SessionUser } from '../../types/app';
 import { dockerVariantsFor } from './servers.create';
+import { resolveInstallScripts } from '../images/versions.service';
 
 /**
  * Internal-only read: includes node.key so it can sign daemon requests.
@@ -98,18 +99,13 @@ export function primaryPort(server: { Ports: string }): string | null {
   return /^\d+$/.test(host) ? host : null;
 }
 
-export function buildStartConfig(server: {
-  UUID: string;
+export function serverEnvValues(server: {
   Ports: string;
   Memory: number;
   Cpu: number;
   Variables: string | null;
-  StartCommand: string | null;
-  dockerImage: string | null;
-  image: { dockerImages: string | null };
-}) {
-  const ports = portEntries(server).map((entry) => entry.value).filter(Boolean);
-  const env: Record<string, EnvValue> = {};
+}): Record<string, string> {
+  const env: Record<string, string> = {};
   const variables = parseJson(server.Variables);
   if (Array.isArray(variables)) {
     for (const entry of variables) {
@@ -125,6 +121,21 @@ export function buildStartConfig(server: {
   if (port) env.SERVER_PORT = port;
   env.SERVER_MEMORY = String(server.Memory);
   env.SERVER_CPU = String(server.Cpu);
+  return env;
+}
+
+export function buildStartConfig(server: {
+  UUID: string;
+  Ports: string;
+  Memory: number;
+  Cpu: number;
+  Variables: string | null;
+  StartCommand: string | null;
+  dockerImage: string | null;
+  image: { dockerImages: string | null };
+}) {
+  const ports = portEntries(server).map((entry) => entry.value).filter(Boolean);
+  const env: Record<string, EnvValue> = serverEnvValues(server);
 
   return {
     id: server.UUID,
@@ -187,11 +198,12 @@ export async function provisionServer(uuid: string): Promise<{ ok: boolean; erro
   const daemon = new DaemonClient(server.node, await daemonScheme());
   const start = buildStartConfig(server);
   try {
+    const scripts = await resolveInstallScripts(server.image.scripts, serverEnvValues(server));
     await daemon.install({
       id: server.UUID,
       image: start.image,
       env: start.env,
-      scripts: installScripts(server.image.scripts),
+      scripts,
     });
     await prisma.server.update({
       where: { UUID: uuid },

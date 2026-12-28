@@ -1,7 +1,7 @@
 import { Flash } from '../components/Flash';
 import { Layout } from '../components/Layout';
 import { PageHeader } from '../components/PageHeader';
-import { eggJson, type CommunityImage, type CommunitySource } from '../images/community-images';
+import { imageJson, type CommunityImage, type CommunitySource } from '../images/community-images';
 import { coverForImageName } from '../images/game-covers';
 import type { PanelSettings, SessionUser } from '../lib/types';
 
@@ -122,7 +122,7 @@ export function AdminImagesStorePage({
     <Layout title="Image store" user={user} settings={settings} path={path}>
       <PageHeader
         title="Image store"
-        subtitle="Community egg templates from the public Pterodactyl repositories."
+        subtitle="Airlink v2 (AL_V1) images from github.com/airlinklabs/images."
         action={{ label: 'Back to images', href: '/admin/images' }}
       />
       <Flash message={notice} kind="success" />
@@ -136,12 +136,12 @@ export function AdminImagesStorePage({
 
       {images.length === 0 ? (
         <section class="card section-spacing">
-          <p class="muted">No community images are available. Check the pinned catalog file.</p>
+          <p class="muted">No community images are available. Check the pinned Airlink catalog file.</p>
         </section>
       ) : (
         <>
           <p class="muted small section-spacing">
-            {description || 'Browse the pinned catalog and install an egg into the local image list.'}
+            {description || 'Browse the Airlink v2 image catalog and install an image into the local image list.'}
             {updatedAt && ` Catalog updated ${updatedAt}.`}
           </p>
 
@@ -275,7 +275,7 @@ export function AdminImagesStorePage({
                   ) : (
                     <form method="post" action="/admin/images/store/install" class="inline-form">
                       <input type="hidden" name="name" value={image.name} />
-                      <input type="hidden" name="egg" value={eggJson(image)} />
+                      <input type="hidden" name="egg" value={imageJson(image)} />
                       <button type="submit" class="button button-primary button-small">Install image</button>
                     </form>
                   )}

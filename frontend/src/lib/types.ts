@@ -63,6 +63,21 @@ export type ServerFiles = {
   error?: string;
 };
 
+export type ServerVersionGroup = { major: string; versions: string[] };
+
+export type ServerVersionInfo = {
+  provider: 'papermc' | 'fabric' | 'mojang' | 'dockerhub';
+  label: string;
+  current: string;
+  currentMajor: string;
+  latest: string;
+  updateAvailable: boolean;
+  groups: ServerVersionGroup[];
+  target: 'variables' | 'docker';
+  sourceLabel: string;
+  sourceUrl: string;
+};
+
 export type ServerStartup = {
   startCommand: string;
   allowStartupEdit: boolean;
@@ -70,6 +85,7 @@ export type ServerStartup = {
   dockerImage: string;
   dockerVariants: DockerVariant[];
   variables: Array<ImageVariable & { value: string }>;
+  version?: ServerVersionInfo | null;
 };
 
 export type DockerVariant = { label: string; image: string };

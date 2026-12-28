@@ -57,7 +57,7 @@ import { CreateServerPage } from './pages/create-server';
 import { ServersPage } from './pages/servers';
 import { WebsiteCreatePage, WebsiteDetailPage, WebsitesPage } from './pages/websites';
 import { ServerFileEditorPage, ServerWorkspacePage, type ServerTab } from './pages/server-workspace';
-import { eggJson, loadCommunityImages } from './images/community-images';
+import { imageJson, loadCommunityImages } from './images/community-images';
 import { ErrorPage, ForbiddenPage, NotFoundPage } from './pages/misc';
 import {
   installCommunityTheme,
@@ -1490,10 +1490,10 @@ export function createApp() {
     }
     const result = await apiJson<{ data?: AdminImage; error?: string }>(c, '/api/images/import', {
       method: 'POST',
-      body: JSON.stringify({ json: eggJson(entry) }),
+      body: JSON.stringify({ json: imageJson(entry) }),
     });
     if (!result.ok) {
-      return c.redirect(`/admin/images/store?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not install the community image.'))}`);
+      return c.redirect(`/admin/images/store?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not install the Airlink image.'))}`);
     }
     return c.redirect(`/admin/images?notice=${encodeURIComponent(`${entry.name} installed.`)}`);
   });
@@ -1801,6 +1801,23 @@ export function createApp() {
       return c.redirect(`${base}/startup?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not save startup settings.'))}`);
     }
     return c.redirect(`${base}/startup?notice=Startup settings saved.`);
+  });
+
+  /** Server version selection: updates the image variables or Docker image from the live list. */
+  app.post('/server/:uuid/version', async (c) => {
+    const user = await currentUser(c);
+    if (!user) return c.redirect('/login');
+    const uuid = c.req.param('uuid');
+    const base = `/server/${encodeURIComponent(uuid)}`;
+    const body = await c.req.parseBody();
+    const result = await apiJson<{ error?: string }>(c, `/api/servers/${encodeURIComponent(uuid)}/version`, {
+      method: 'PUT',
+      body: JSON.stringify({ version: formValue(body.version) }),
+    });
+    if (!result.ok) {
+      return c.redirect(`${base}/startup?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not change the server version.'))}`);
+    }
+    return c.redirect(`${base}/startup?notice=Server version updated.`);
   });
 
   app.post('/server/:uuid/delete', async (c) => {

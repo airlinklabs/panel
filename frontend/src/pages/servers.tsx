@@ -23,7 +23,7 @@ function primaryPort(value: string): string {
     const ports = JSON.parse(value);
     if (Array.isArray(ports) && ports.length > 0) {
       const entry = ports.find((item) => item?.primary) ?? ports[0];
-      if (entry && typeof entry.Port === 'string') return entry.Port;
+      if (entry && typeof entry.Port === 'string') return entry.Port.split(':')[0] || entry.Port;
     }
   } catch {
     // A plain string is still usable as-is.

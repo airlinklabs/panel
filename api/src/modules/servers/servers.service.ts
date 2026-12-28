@@ -39,7 +39,7 @@ export const serverWorkspaceSelect = {
   StartCommand: true,
   dockerImage: true,
   allowStartupEdit: true,
-  image: { select: { id: true, name: true, dockerImages: true, variables: true } },
+  image: { select: { id: true, name: true, dockerImages: true, variables: true, info: true } },
 } as const;
 
 export async function findServerFor(user: SessionUser, uuid: string) {

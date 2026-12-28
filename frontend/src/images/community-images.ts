@@ -2,10 +2,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * The legacy image store cloned three git repositories on startup. v2 uses a
- * pinned catalog shipped with the frontend instead: it is deterministic, needs
- * no network at request time, and each entry carries a Pterodactyl egg that can
- * be handed straight to POST /api/images/import.
+ * The community store ships the Airlink v2 (AL_V1) image catalog from
+ * github.com/airlinklabs/images. Each entry carries the full AL_V1 image JSON
+ * (including `info.versions`) so it can be imported directly into the Images
+ * table with POST /api/images/import.
  */
 export type CommunitySource = {
   id: string;
@@ -26,6 +26,7 @@ export type CommunityVariable = {
 export type CommunityImage = {
   id: string;
   name: string;
+  aliases?: string[];
   group: string;
   category: string;
   description: string;
@@ -34,7 +35,8 @@ export type CommunityImage = {
   sourceUrl?: string;
   dockerImages: CommunityDockerImage[];
   variables: CommunityVariable[];
-  egg: Record<string, unknown>;
+  /** Full AL_V1 (v2) image payload. */
+  image: Record<string, unknown>;
 };
 
 export type CommunityImageCatalog = {
@@ -69,19 +71,23 @@ function asText(value: unknown, fallback = ''): string {
 }
 
 function normalizeImage(value: unknown): CommunityImage | null {
-  if (!isRecord(value) || !isRecord(value.egg)) return null;
+  if (!isRecord(value)) return null;
+  const payload = isRecord(value.image) ? value.image : isRecord(value.egg) ? value.egg : null;
   const id = asText(value.id);
   const name = asText(value.name);
-  if (!id || !name) return null;
+  if (!id || !name || !payload) return null;
 
   return {
     id,
     name,
+    aliases: Array.isArray(value.aliases)
+      ? value.aliases.filter((entry): entry is string => typeof entry === 'string')
+      : undefined,
     group: asText(value.group, 'Uncategorized'),
     category: asText(value.category, 'Generic'),
     description: asText(value.description),
     readme: asText(value.readme, asText(value.description)),
-    author: asText(value.author, 'Pterodactyl community'),
+    author: asText(value.author, 'Airlink Labs'),
     sourceUrl: asText(value.sourceUrl) || undefined,
     dockerImages: Array.isArray(value.dockerImages)
       ? value.dockerImages
@@ -95,7 +101,7 @@ function normalizeImage(value: unknown): CommunityImage | null {
           .map((entry) => ({ name: asText(entry.name, asText(entry.env)), env: asText(entry.env) }))
           .filter((entry) => !!entry.env)
       : [],
-    egg: value.egg,
+    image: payload,
   };
 }
 
@@ -134,7 +140,7 @@ export async function loadCommunityImages(): Promise<CommunityImagesResult> {
   }
 }
 
-/** Hidden form value for the existing Pterodactyl-import API. */
-export function eggJson(image: CommunityImage): string {
-  return JSON.stringify(image.egg);
+/** Hidden form value for POST /api/images/import: the full AL_V1 image JSON. */
+export function imageJson(image: CommunityImage): string {
+  return JSON.stringify(image.image);
 }

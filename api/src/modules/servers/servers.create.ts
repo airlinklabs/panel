@@ -4,6 +4,7 @@ import { AppError, badRequest, notFound } from '../../lib/errors';
 import { requireString } from '../../lib/validation';
 import type { SessionUser } from '../../types/app';
 import { serverSelect } from './servers.service';
+import { latestVersionForImage } from '../images/versions.service';
 
 /** Creation payloads are deliberately close to the legacy form field names. */
 export type CreateServerInput = {
@@ -329,6 +330,20 @@ export async function createServer(actor: SessionUser, input: CreateServerInput)
   const cpu = boundedInt(input.Cpu, 'Cpu', 50, limits.maxCpu, 'INVALID_CPU');
   const storage = boundedInt(input.Storage, 'Storage', 1, limits.maxStorage, 'INVALID_STORAGE');
 
+  const image = await prisma.images.findUnique({
+    where: { id: imageId },
+    select: { id: true, name: true, dockerImages: true, startup: true, variables: true, info: true },
+  });
+  if (!image) throw notFound('IMAGE_NOT_FOUND');
+
+  // New servers start on the latest live version when the image has version metadata.
+  let latest: Awaited<ReturnType<typeof latestVersionForImage>> = null;
+  try {
+    latest = await latestVersionForImage(image);
+  } catch {
+    latest = null;
+  }
+
   return prisma.$transaction(async (tx) => {
     const node = await tx.node.findUnique({
       where: { id: nodeId },
@@ -373,19 +388,13 @@ export async function createServer(actor: SessionUser, input: CreateServerInput)
       }
     }
 
-    const image = await tx.images.findUnique({
-      where: { id: imageId },
-      select: { id: true, dockerImages: true, startup: true, variables: true },
-    });
-    if (!image) throw notFound('IMAGE_NOT_FOUND');
-
     const variants = dockerVariantsFor(image.dockerImages);
-    // `dockerImage` is optional: when omitted, use the image's first variant so
-    // simple clients only need name, node and image.
+    // `dockerImage` is optional: when omitted, use the latest version image or
+    // the image's first variant so simple clients only need name, node and image.
     const requestedLabel = typeof input.dockerImage === 'string' ? input.dockerImage.trim() : '';
     const variant = requestedLabel
       ? variants.find((entry) => entry.label === requestedLabel)
-      : variants[0];
+      : (latest?.dockerImage ?? variants[0]);
     if (!variant) {
       throw badRequest('DOCKER_VARIANT_NOT_FOUND', { field: 'dockerImage', label: requestedLabel });
     }
@@ -393,9 +402,17 @@ export async function createServer(actor: SessionUser, input: CreateServerInput)
     const startup = typeof image.startup === 'string' ? image.startup.trim() : '';
     if (!startup) throw new AppError(500, 'IMAGE_STARTUP_MISSING', 'Image has no startup command.');
 
+    let baseVariables = rawVariables(image.variables);
+    if (latest?.variables) {
+      const latestVariables = latest.variables;
+      baseVariables = baseVariables.map((entry) => {
+        const env = variableEnv(entry);
+        return env && env in latestVariables ? { ...entry, value: latestVariables[env] } : entry;
+      });
+    }
     const variables = actor.isAdmin
-      ? mergeVariables(image.variables, input.variables)
-      : rawVariables(image.variables);
+      ? mergeVariables(JSON.stringify(baseVariables), input.variables)
+      : baseVariables;
 
     const data: Prisma.ServerUncheckedCreateInput = {
       name,

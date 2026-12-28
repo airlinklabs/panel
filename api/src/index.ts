@@ -4,6 +4,7 @@ import { startPlayerStatsJob } from './jobs/player-stats';
 import { startDaemonReleaseJob } from './modules/install/daemon-release.service';
 import { logger } from './lib/logger';
 import { issueFactoryResetCode } from './modules/factory-reset/factory-reset.service';
+import { syncAirlinkImages } from './modules/images/image-sync.service';
 import { closeSessionStore } from './sessions/session-store';
 import { upgradeServerSocket, websocketHandlers, type ProxyData } from './ws/server-sockets';
 
@@ -35,6 +36,16 @@ logger.info(`Airlink API v2 listening on ${server.url}`);
 logger.info(
   `Mode: ${env.devMode ? 'dev' : 'production'} · DB: ${env.database.driver} · Sessions: ${env.session.driver}`,
 );
+
+// Replace the old Pterodactyl egg catalog with the bundled Airlink v2 images.
+try {
+  const synced = await syncAirlinkImages();
+  if (synced.created > 0 || synced.updated > 0 || synced.removed > 0) {
+    logger.info(`Airlink v2 images synced: ${synced.created} created, ${synced.updated} updated, ${synced.removed} old eggs removed`);
+  }
+} catch (error) {
+  logger.info(`Airlink image sync skipped: ${error instanceof Error ? error.message : String(error)}`);
+}
 
 // The admin-only factory reset code is printed here (CLI) and kept in memory only.
 issueFactoryResetCode();

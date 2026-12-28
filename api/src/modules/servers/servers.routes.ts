@@ -8,6 +8,7 @@ import { getCreationCatalog } from './servers.catalog';
 import { createServer, dockerVariantsFor, imageVariablesFor, type CreateServerInput } from './servers.create';
 import { buildStartConfig, findServerDaemonContext, provisionServer } from './servers.daemon';
 import { findServerFor, findWorkspaceServerFor, listServersFor } from './servers.service';
+import { applyServerVersion, getServerVersionInfo } from '../images/versions.service';
 
 /** Daemon-backed lifecycle/files share the same access check as server reads. */
 export const serversRoutes = new Hono<AppEnv>();
@@ -336,6 +337,13 @@ serversRoutes.get('/api/servers/:uuid/startup', requireAuth, async (c) => {
   }
   if (!selectedImage) selectedImage = dockerVariantsFor(server.image?.dockerImages)[0]?.image ?? '';
 
+  let version: Awaited<ReturnType<typeof getServerVersionInfo>> = null;
+  try {
+    version = await getServerVersionInfo(server);
+  } catch {
+    version = null;
+  }
+
   return c.json({
     data: {
       startCommand: server.StartCommand ?? '',
@@ -343,6 +351,7 @@ serversRoutes.get('/api/servers/:uuid/startup', requireAuth, async (c) => {
       image: server.image?.name ?? null,
       dockerImage: selectedImage,
       dockerVariants: dockerVariantsFor(server.image?.dockerImages),
+      version,
       variables: imageVariablesFor(server.image?.variables).map((definition) => {
         const current = variables.find((entry) =>
           String(entry.env_variable ?? entry.env ?? '') === definition.env,
@@ -414,6 +423,60 @@ serversRoutes.put('/api/servers/:uuid', requireAuth, async (c) => {
 
   await prisma.server.update({ where: { UUID: uuid }, data: update });
   return c.json({ data: await findServerFor(user, uuid) });
+});
+
+/** Version selection: owners and admins can always change the server version. */
+serversRoutes.put('/api/servers/:uuid/version', requireAuth, async (c) => {
+  const user = c.get('session')!.user!;
+  const uuid = c.req.param('uuid');
+  const server = await findWorkspaceServerFor(user, uuid);
+  if (server === undefined) throw forbidden('SERVER_ACCESS_DENIED');
+  if (server === null) throw notFoundError('SERVER_NOT_FOUND');
+
+  const body = objectBody(await c.req.json().catch(() => null));
+  const requested = typeof body.version === 'string' ? body.version.trim() : '';
+  if (!requested) throw badRequest('INVALID_VERSION');
+
+  const update = await applyServerVersion(server, requested);
+  const data: { Variables?: string; dockerImage?: string } = {};
+
+  if (update.variables && Object.keys(update.variables).length > 0) {
+    let current: Array<Record<string, unknown>> = [];
+    try {
+      const parsed: unknown = JSON.parse(server.Variables || '[]');
+      if (Array.isArray(parsed)) {
+        current = parsed.filter(
+          (entry): entry is Record<string, unknown> =>
+            !!entry && typeof entry === 'object' && !Array.isArray(entry),
+        );
+      }
+    } catch {
+      current = [];
+    }
+    for (const [env, value] of Object.entries(update.variables)) {
+      const existing = current.find((item) => String(item.env_variable ?? item.env ?? '') === env);
+      if (existing) existing.value = value;
+      else current.push({ env, value });
+    }
+    data.Variables = JSON.stringify(current);
+  }
+  if (update.dockerImage) {
+    data.dockerImage = JSON.stringify({ [update.dockerImage.label]: update.dockerImage.image });
+  }
+  if (Object.keys(data).length === 0) throw badRequest('EMPTY_UPDATE');
+
+  await prisma.server.update({ where: { UUID: uuid }, data });
+  let version: Awaited<ReturnType<typeof getServerVersionInfo>> = null;
+  try {
+    version = await getServerVersionInfo({
+      ...server,
+      Variables: data.Variables ?? server.Variables,
+      dockerImage: data.dockerImage ?? server.dockerImage,
+    });
+  } catch {
+    version = null;
+  }
+  return c.json({ data: { version: update.version, info: version } });
 });
 
 /**

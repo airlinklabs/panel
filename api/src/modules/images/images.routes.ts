@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { badRequest, notFound as notFoundError } from '../../lib/errors';
 import { parseId } from '../../lib/validation';
 import { requireAdmin } from '../../middleware/auth';
+import { syncAirlinkImages } from './image-sync.service';
 import type { AppEnv } from '../../types/app';
 import {
   createImage,
@@ -30,6 +31,11 @@ function exportFilename(name: string | null): string {
 
 imagesRoutes.get('/api/images', requireAdmin, async (c) =>
   c.json({ data: await listImages() }),
+);
+
+/** Pull the bundled Airlink v2 catalog into the local Images table again. */
+imagesRoutes.post('/api/images/sync', requireAdmin, async (c) =>
+  c.json({ data: await syncAirlinkImages() }),
 );
 
 /** Static path first so "import" is never treated as an id. */
