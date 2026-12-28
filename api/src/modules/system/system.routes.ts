@@ -6,6 +6,7 @@ import { badRequest } from '../../lib/errors';
 import { requireAdmin, requireAuth } from '../../middleware/auth';
 import { parseId } from '../../lib/validation';
 import type { AppEnv } from '../../types/app';
+import { restartPanelService } from './restart.service';
 import { getUpdateInfo, startUpdate } from './update.service';
 
 /** Host info, node status and the node connection test used by the admin UI. */
@@ -20,6 +21,13 @@ systemRoutes.get('/api/system/update', requireAdmin, async (c) => {
 /** Starts a one-click update of the panel (API + frontend). */
 systemRoutes.post('/api/system/update', requireAdmin, async (c) => {
   return c.json(await startUpdate());
+});
+
+/** Restarts one panel service (api or frontend) started by the installer. */
+systemRoutes.post('/api/system/restart', requireAdmin, async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const service = body && typeof body === 'object' ? (body as { service?: unknown }).service : null;
+  return c.json(await restartPanelService(service));
 });
 
 systemRoutes.get('/api/system/status', requireAuth, async (c) => {

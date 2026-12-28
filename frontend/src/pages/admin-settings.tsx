@@ -73,6 +73,7 @@ export function AdminSettingsPage({
       </nav>
 
       {tab === 'general' && (
+        <>
         <section class="card section-spacing">
           <h2>Server creation</h2>
           <p class="muted section-spacing">
@@ -141,6 +142,36 @@ export function AdminSettingsPage({
             </div>
           </form>
         </section>
+
+        <section class="card section-spacing">
+          <h2>Restart panel services</h2>
+          <p class="muted">
+            Restart the API or the frontend process. The panel is unreachable for a few seconds and the page
+            reloads when the service is back. This works when the panel installer or the panel update started the
+            processes (pid files in <code>logs/</code>).
+          </p>
+          <div class="form-actions section-spacing row-actions">
+            <form
+              method="post"
+              action="/admin/settings/restart"
+              class="inline-form"
+              data-confirm="Restart the API? Requests will fail for a few seconds."
+            >
+              <input type="hidden" name="service" value="api" />
+              <button type="submit" class="button">Restart API</button>
+            </form>
+            <form
+              method="post"
+              action="/admin/settings/restart"
+              class="inline-form"
+              data-confirm="Restart the frontend? The page will be unavailable for a few seconds."
+            >
+              <input type="hidden" name="service" value="frontend" />
+              <button type="submit" class="button">Restart frontend</button>
+            </form>
+          </div>
+        </section>
+        </>
       )}
 
       {tab === 'security' && (

@@ -33,6 +33,7 @@ import type {
 } from './lib/types';
 import { defaultPanelSettings, defaultServerCreationSettings } from './lib/types';
 import { authMessage, setupMessage } from './lib/messages';
+import { Layout } from './components/Layout';
 import { LoginPage, RegisterPage } from './pages/auth';
 import { AccountPage, type LoginHistoryEntry } from './pages/account';
 import { AdminApiKeysPage, type ApiKeySummary } from './pages/admin-api-keys';
@@ -317,6 +318,19 @@ export function createApp() {
   });
 
   // ── Auth screens ──────────────────────────────────────────────────────────
+  // Lightweight health check used while the API or frontend restarts.
+  app.get('/healthz', async (c) => {
+    let api = false;
+    try {
+      const res = await fetch(`${config.apiBaseUrl}/api/health`);
+      api = res.ok;
+    } catch {
+      // API is down (restarting).
+    }
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, api });
+  });
+
   app.get('/login', async (c) => {
     if (await setupRequired(c)) return c.redirect('/setup');
     const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
@@ -1001,6 +1015,38 @@ export function createApp() {
   };
   app.post('/admin', submitServerCreation);
   app.post('/admin/settings', submitServerCreation);
+
+  // Admin-only restart of the API or frontend process (started by the installer).
+  app.post('/admin/settings/restart', async (c) => {
+    const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
+    if (!user) return c.redirect('/login');
+    if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
+    const body = await c.req.parseBody();
+    const service = formValue(body.service);
+    if (service !== 'api' && service !== 'frontend') {
+      return c.redirect('/admin/settings?tab=general&error=Unknown%20service.');
+    }
+    const result = await apiJson<{ started?: boolean }>(c, '/api/system/restart', {
+      method: 'POST',
+      body: JSON.stringify({ service }),
+    }).catch(() => null);
+    if (!result || !result.ok) {
+      return c.redirect(`/admin/settings?tab=general&error=${encodeURIComponent(apiErrorMessage(result?.data, 'Could not restart the service.'))}`);
+    }
+    const label = service === 'api' ? 'API' : 'Frontend';
+    const notice = `${label} restarted.`;
+    const target = `/admin/settings?tab=general&notice=${encodeURIComponent(notice)}`;
+    const script = `(function(){var attempts=0;function redirect(){window.location.href=${JSON.stringify(target)};}function retry(){if(attempts<90){setTimeout(check,1000);}else{window.location.href='/admin/settings?tab=general';}}function check(){attempts+=1;fetch('/healthz',{cache:'no-store'}).then(function(r){return r.json();}).then(function(data){if(data&&data.ok&&data.api){redirect();return;}retry();}).catch(retry);}setTimeout(check,1800);})();`;
+    return c.html(
+      <Layout title="Restarting" user={user} settings={settings} path="/admin/settings">
+        <section class="card section-spacing">
+          <h2>Restarting the {label.toLowerCase()}...</h2>
+          <p class="muted">This page reloads automatically when the service is back.</p>
+          <script dangerouslySetInnerHTML={{ __html: script }} />
+        </section>
+      </Layout>,
+    );
+  });
 
   // Admin-only factory reset. The code is printed by the API terminal (CLI).
   app.post('/admin/factory-reset', async (c) => {
