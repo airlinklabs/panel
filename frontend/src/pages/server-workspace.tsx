@@ -1812,6 +1812,37 @@ function WorldsTab({ server, worlds }: { server: ServerSummary; worlds?: ServerW
   );
 }
 
+const BACKUPS_SCRIPT = `(function () {
+  var btn = document.getElementById('new-backup-btn');
+  if (!btn) return;
+  function defaultName() {
+    var d = new Date();
+    function pad(v) { return (v < 10 ? '0' : '') + v; }
+    return 'backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes());
+  }
+  btn.addEventListener('click', async function () {
+    var name;
+    if (window.modal && window.modal.prompt) {
+      name = await window.modal.prompt('Enter a name for the backup.', defaultName());
+    } else {
+      name = window.prompt('Backup name', defaultName());
+    }
+    if (name === null || name === undefined) return;
+    name = String(name).trim();
+    if (!name) return;
+    var form = document.createElement('form');
+    form.method = 'post';
+    form.action = btn.getAttribute('data-create-action') || '';
+    var input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'name';
+    input.value = name;
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+  });
+})();`;
+
 function BackupsTab({ server, backups }: { server: ServerSummary; backups: ServerBackup[] }) {
   const base = `/server/${encodeURIComponent(server.UUID)}`;
   return (
@@ -1821,11 +1852,15 @@ function BackupsTab({ server, backups }: { server: ServerSummary; backups: Serve
           <h2>Backups</h2>
           <p class="muted small">Backups are stored on the node by the daemon. Restoring replaces the server files.</p>
         </div>
+        <button
+          type="button"
+          id="new-backup-btn"
+          class="button button-primary"
+          data-create-action={`${base}/backups/create`}
+        >
+          New backup
+        </button>
       </div>
-      <form method="post" action={`${base}/backups/create`} class="inline-form section-spacing">
-        <input name="name" type="text" placeholder="Backup name" maxlength={100} required />
-        <button type="submit" class="button button-primary">Create backup</button>
-      </form>
       <div class="table-wrap">
         <table class="table admin-table">
           <thead><tr><th>Name</th><th>Size</th><th>Created</th><th>Actions</th></tr></thead>
@@ -1863,6 +1898,7 @@ function BackupsTab({ server, backups }: { server: ServerSummary; backups: Serve
           </tbody>
         </table>
       </div>
+      <script dangerouslySetInnerHTML={{ __html: BACKUPS_SCRIPT }} />
     </section>
   );
 }

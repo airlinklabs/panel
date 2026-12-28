@@ -1142,6 +1142,8 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
 .folder-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .folder-heading h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
 .folder-heading .inline-form input { width: 160px; }
+.folder-edit-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 1px solid var(--line, rgba(127, 127, 127, 0.25)); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.folder-edit-btn:hover { background: rgba(127, 127, 127, 0.12); }
 .folder-move-form { margin-top: 10px; }
 .folder-move-form select {
   width: 100%; padding: 6px 10px; border-radius: 8px; font-size: 0.8125rem;

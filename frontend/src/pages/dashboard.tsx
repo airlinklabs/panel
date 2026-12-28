@@ -74,6 +74,33 @@ export function DashboardPage({
     });
   }
 
+  // Pencil icon on a folder -> modal to rename it
+  document.querySelectorAll('[data-folder-rename]').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      var folderId = btn.getAttribute('data-folder-rename');
+      var current = btn.getAttribute('data-folder-name') || '';
+      var name;
+      if (window.modal && window.modal.prompt) {
+        name = await window.modal.prompt('Enter a new name for this folder.', current);
+      } else {
+        name = window.prompt('Rename folder', current);
+      }
+      if (name === null || name === undefined) return;
+      name = String(name).trim();
+      if (!name || name === current) return;
+      var form = document.createElement('form');
+      form.method = 'post';
+      form.action = '/dashboard/folders/' + encodeURIComponent(folderId) + '/rename';
+      var input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'name';
+      input.value = name;
+      form.appendChild(input);
+      document.body.appendChild(form);
+      form.submit();
+    });
+  });
+
   // Drag and drop for server cards
   var draggedUUID = null;
   var draggedEl = null;
@@ -233,10 +260,19 @@ export function DashboardPage({
               <div class="folder-heading">
                 <h2>{folder.name} <span class="muted small">{members.length}</span></h2>
                 <div class="row-actions">
-                  <form method="post" action={`/dashboard/folders/${folder.id}/rename`} class="inline-form">
-                    <input name="name" type="text" value={folder.name} maxlength={64} aria-label="Rename folder" required />
-                    <button type="submit" class="button button-small">Rename</button>
-                  </form>
+                  <button
+                    type="button"
+                    class="folder-edit-btn"
+                    data-folder-rename={folder.id}
+                    data-folder-name={folder.name}
+                    aria-label={`Rename folder ${folder.name}`}
+                    title="Rename folder"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
                   <form
                     method="post"
                     action={`/dashboard/folders/${folder.id}/delete`}
