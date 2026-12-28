@@ -10,6 +10,7 @@ import type {
   AdminUser,
   AnalyticsSummary,
   CreatedNode,
+  DaemonReleaseInfo,
   PanelSettings,
   PanelUpdateInfo,
   SearchResult,
@@ -264,8 +265,8 @@ export function createApp() {
 
   // ── Node installer downloads ───────────────────────────────────────────────
   // Setup commands in Admin -> Nodes point here. The daemon binary comes from
-  // the API, which serves the build on the panel host (daemon-v2/target or
-  // panel-v2/downloads).
+  // the API, which builds it from the latest GitHub source on the panel host
+  // and serves it from panel-v2/downloads/<asset>.
   app.get('/install/daemon/:asset', async (c) => {
     const asset = c.req.param('asset');
     if (!/^[a-z0-9_-]+$/.test(asset)) return c.notFound();
@@ -276,10 +277,14 @@ export function createApp() {
       return c.text('The API is not reachable. Start the API and try again.', 503);
     }
     if (!response.ok || !response.body) {
-      return c.text(
-        'No daemon binary is available on this panel for this platform yet. Build daemon-v2 on the panel host (cargo build --release) and try again.',
-        response.status === 404 ? 404 : 502,
-      );
+      let message = 'No daemon binary is available on this panel for this platform yet.';
+      try {
+        const data = (await response.json()) as { error?: string };
+        if (data && typeof data.error === 'string' && data.error) message = data.error;
+      } catch {
+        // Keep the generic message when the API error is not JSON.
+      }
+      return c.text(message, response.status === 404 ? 404 : response.status === 503 ? 503 : 502);
     }
     const filename = response.headers.get('x-airlink-filename') || 'airlinkd';
     return new Response(response.body, {
@@ -1142,8 +1147,12 @@ export function createApp() {
     if (!user) return c.redirect('/login');
     if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
     // System status runs the signed daemon health check for each node.
-    const statusResult = await apiJson<SystemStatus>(c, '/api/system/status').catch(() => null);
+    const [statusResult, daemonResult] = await Promise.all([
+      apiJson<SystemStatus>(c, '/api/system/status').catch(() => null),
+      apiJson<{ data: DaemonReleaseInfo }>(c, '/api/install/daemon/status').catch(() => null),
+    ]);
     const loadError = !statusResult?.ok;
+    const daemon = daemonResult?.ok ? daemonResult.data?.data ?? null : null;
     const nodes = (statusResult?.ok ? statusResult.data?.nodes ?? [] : []).map((node) => ({
       ...node,
       createdAt: '',
@@ -1154,6 +1163,7 @@ export function createApp() {
       <AdminNodesPage
         user={user}
         nodes={nodes}
+        daemon={daemon}
         loadError={loadError}
         notice={c.req.query('notice')}
         error={c.req.query('error')}
@@ -1161,6 +1171,19 @@ export function createApp() {
         path={c.req.path}
       />,
     );
+  });
+
+  app.post('/admin/nodes/daemon/rebuild', async (c) => {
+    const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
+    if (!user) return c.redirect('/login');
+    if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
+    const result = await apiJson<{ started?: boolean; message?: string }>(c, '/api/install/daemon/rebuild', {
+      method: 'POST',
+    }).catch(() => null);
+    if (!result?.ok && result?.status !== 409) {
+      return c.redirect(`/admin/nodes?error=${encodeURIComponent(apiErrorMessage(result?.data, 'Could not start the daemon build.'))}`);
+    }
+    return c.redirect('/admin/nodes?daemon=1');
   });
 
   app.get('/admin/nodes/create', async (c) => {

@@ -2,11 +2,12 @@ import { EmptyState } from '../components/EmptyState';
 import { Flash } from '../components/Flash';
 import { Layout } from '../components/Layout';
 import { PageHeader } from '../components/PageHeader';
-import type { AdminNode, PanelSettings, SessionUser, SystemNode } from '../lib/types';
+import type { AdminNode, DaemonReleaseInfo, PanelSettings, SessionUser, SystemNode } from '../lib/types';
 
 type Props = {
   user: SessionUser;
   nodes: Array<AdminNode & Partial<Pick<SystemNode, 'status' | 'versionRelease' | 'latencyMs'>>>;
+  daemon?: DaemonReleaseInfo | null;
   loadError?: boolean;
   settings?: PanelSettings;
   path?: string;
@@ -14,9 +15,30 @@ type Props = {
   error?: string;
 };
 
-export function AdminNodesPage({ user, nodes, loadError, settings, path, notice, error }: Props) {
+const DAEMON_SCRIPT = `(function () {
+  var params = new URLSearchParams(window.location.search);
+  if (!params.get('daemon')) return;
+  var attempts = 0;
+  function check() {
+    attempts += 1;
+    var marker = 'data-daemon-building=' + '"1"';
+    fetch('/admin/nodes', { cache: 'no-store' }).then(function (response) { return response.text(); }).then(function (html) {
+      if (html.indexOf(marker) === -1) {
+        window.location.href = '/admin/nodes';
+      } else if (attempts < 180) {
+        setTimeout(check, 3000);
+      }
+    }).catch(function () {
+      if (attempts < 180) setTimeout(check, 3000);
+    });
+  }
+  setTimeout(check, 3000);
+})();`;
+
+export function AdminNodesPage({ user, nodes, daemon, loadError, settings, path, notice, error }: Props) {
   const instances = nodes.reduce((sum, node) => sum + node._count.servers, 0);
   const density = nodes.length ? (instances / nodes.length).toFixed(1) : '0.0';
+  const daemonBuilding = Boolean(daemon?.building);
   return (
     <Layout title="Nodes" user={user} settings={settings} path={path}>
       <PageHeader
@@ -26,6 +48,51 @@ export function AdminNodesPage({ user, nodes, loadError, settings, path, notice,
       />
       <Flash message={notice} kind="success" />
       <Flash message={error} />
+
+      {daemon && (
+        <section
+          class={`card section-spacing update-card${daemonBuilding ? ' update-card-available' : ''}`}
+          data-daemon-building={daemonBuilding ? '1' : '0'}
+        >
+          <div class="card-heading">
+            <div>
+              <h2>Daemon release</h2>
+              {daemonBuilding ? (
+                <p class="muted small">{daemon.message || 'Building the daemon from the latest GitHub source...'}</p>
+              ) : daemon.state === 'error' ? (
+                <p class="muted small">{daemon.message || 'The last daemon build failed.'}</p>
+              ) : daemon.version ? (
+                <p class="muted small">
+                  Daemon {daemon.versionLabel || `v${daemon.version}`}
+                  {daemon.asset ? ` for ${daemon.asset}` : ''}
+                  {daemon.builtAt ? ` · built ${new Date(daemon.builtAt).toLocaleString()}` : ''}. The panel pulls the
+                  latest daemon source from GitHub and builds it automatically.
+                </p>
+              ) : (
+                <p class="muted small">
+                  {daemon.message ||
+                    'No daemon build yet. The panel clones the daemon repository from GitHub and builds it on start.'}
+                </p>
+              )}
+            </div>
+            <form method="post" action="/admin/nodes/daemon/rebuild" class="inline-form">
+              <button type="submit" class="button button-primary" disabled={daemonBuilding}>
+                {daemonBuilding ? 'Building...' : 'Pull latest & build'}
+              </button>
+            </form>
+          </div>
+          {daemon.state === 'error' && daemon.log.length > 0 && (
+            <pre class="update-commits mono small">{daemon.log.join('\n')}</pre>
+          )}
+          {daemon.hostAsset && (
+            <p class="muted small">
+              Nodes download this build from{' '}
+              <a href={`/install/daemon/${daemon.hostAsset}`}>/install/daemon/{daemon.hostAsset}</a>. To update a node,
+              run its setup command again on the node machine.
+            </p>
+          )}
+        </section>
+      )}
 
       {loadError ? (
         <EmptyState
@@ -93,6 +160,7 @@ export function AdminNodesPage({ user, nodes, loadError, settings, path, notice,
           </section>
         </>
       )}
+      <script dangerouslySetInnerHTML={{ __html: DAEMON_SCRIPT }} />
     </Layout>
   );
 }

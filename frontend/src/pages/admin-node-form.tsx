@@ -121,7 +121,7 @@ function SetupCommandsCard({
       <p class="muted small">
         {created
           ? 'You can view this key and get a new install command later on the Edit node page.'
-          : 'After you change the key, run this command again on the node, or update key= in its .env file and restart the daemon.'}
+          : 'After you change the key, run this command again on the node, or update key= in its .env file and restart the daemon. Run the same command again at any time to update the node to the newest daemon build served by the panel.'}
       </p>
     </section>
   );

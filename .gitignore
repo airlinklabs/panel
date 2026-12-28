@@ -16,3 +16,6 @@ frontend/data/
 frontend/public/themes/installed/
 
 logs/
+# Runtime daemon clone + built binaries served to nodes
+daemon-src/
+downloads/

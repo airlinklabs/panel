@@ -251,6 +251,25 @@ export type PanelUpdateInfo = {
   error: string | null;
 };
 
+export type DaemonReleaseInfo = {
+  state: 'idle' | 'syncing' | 'building' | 'ready' | 'error';
+  message: string | null;
+  version: string | null;
+  commit: string | null;
+  asset: string | null;
+  builtAt: string | null;
+  checkedAt: string | null;
+  updatedAt: string;
+  building: boolean;
+  hostAsset: string | null;
+  versionLabel: string | null;
+  repo: string;
+  branch: string;
+  sourceDir: string;
+  log: string[];
+  assets: Array<{ asset: string; available: boolean; size: number | null }>;
+};
+
 /** Daemon backup record, from GET /api/servers/:uuid/backups. */
 export type ServerBackup = {
   id: number;

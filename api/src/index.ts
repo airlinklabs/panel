@@ -1,6 +1,7 @@
 import { createApp } from './app';
 import { env } from './config/env';
 import { startPlayerStatsJob } from './jobs/player-stats';
+import { startDaemonReleaseJob } from './modules/install/daemon-release.service';
 import { logger } from './lib/logger';
 import { issueFactoryResetCode } from './modules/factory-reset/factory-reset.service';
 import { closeSessionStore } from './sessions/session-store';
@@ -27,6 +28,8 @@ const server = Bun.serve<ProxyData>({
 });
 
 const stopPlayerStatsJob = startPlayerStatsJob();
+// Keep the served daemon binary in sync with the latest GitHub source.
+const stopDaemonReleaseJob = startDaemonReleaseJob();
 
 logger.info(`Airlink API v2 listening on ${server.url}`);
 logger.info(
@@ -39,6 +42,7 @@ issueFactoryResetCode();
 async function shutdown() {
   logger.info('API shutting down');
   stopPlayerStatsJob();
+  stopDaemonReleaseJob();
   server.stop();
   await closeSessionStore();
   process.exit(0);

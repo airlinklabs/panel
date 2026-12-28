@@ -54,10 +54,28 @@ command -v docker >/dev/null 2>&1 || say "Warning: Docker was not found. Install
 say "Downloading the Airlink daemon from $URL ..."
 mkdir -p "$DIR" "$DATA_DIR"
 TMP_BIN="$(mktemp)"
-if ! curl -fsSL -o "$TMP_BIN" "$URL"; then
+# The panel builds its daemon on start; retry while it reports a build in progress (HTTP 503).
+ATTEMPT=0
+while :; do
+  ATTEMPT=$((ATTEMPT + 1))
+  HTTP_CODE="$(curl -sSL -o "$TMP_BIN" -w '%{http_code}' "$URL" 2>/dev/null || true)"
+  if [ "$HTTP_CODE" = "200" ]; then
+    break
+  fi
+  if [ "$HTTP_CODE" = "503" ] && [ "$ATTEMPT" -lt 60 ]; then
+    if [ "$ATTEMPT" = "1" ]; then
+      say "The panel is building the daemon build. Waiting for it to finish..."
+    fi
+    sleep 10
+    continue
+  fi
+  DETAIL=""
+  if [ -s "$TMP_BIN" ]; then
+    DETAIL="$(sed -E 's/.*"error":"([^"]*)".*/\1/' "$TMP_BIN" 2>/dev/null | head -c 400)"
+  fi
   rm -f "$TMP_BIN"
-  fail "Could not download the daemon from $URL. Check that this machine can reach the panel."
-fi
+  fail "Could not download the daemon from $URL (HTTP ${HTTP_CODE:-error}). ${DETAIL} Check that this machine can reach the panel, or open Admin -> Nodes in the panel to check the daemon build."
+done
 if [ ! -s "$TMP_BIN" ]; then
   rm -f "$TMP_BIN"
   fail "The downloaded daemon file is empty."
@@ -96,7 +114,9 @@ RestartSec=5
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
-  systemctl enable --now airlinkd
+  systemctl enable airlinkd
+  # restart also starts a stopped service; on updates it applies the new binary.
+  systemctl restart airlinkd
   say "Airlinkd is running on port $PORT."
   say "Check it with: journalctl -u airlinkd -f"
 else

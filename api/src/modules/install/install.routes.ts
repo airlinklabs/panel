@@ -1,76 +1,68 @@
-import { statSync } from 'node:fs';
-import path from 'node:path';
 import { Hono } from 'hono';
+import { requireAdmin } from '../../middleware/auth';
 import type { AppEnv } from '../../types/app';
+import { DAEMON_ASSETS, findDaemonBinary, hostAsset } from './daemon-assets';
+import { getDaemonReleaseInfo, syncDaemonRelease } from './daemon-release.service';
 
 /**
  * Public helper endpoints for node installation.
  *
  * The panel serves the daemon binary it has on disk, so the setup commands
- * shown in Admin -> Nodes never depend on an external download. Lookup order
- * for a platform asset:
- *   1. panel-v2/downloads/<asset>/airlinkd[.exe]  (or airlinkd-<asset>[.exe])
- *   2. daemon-v2/target/release and target/debug  (only for the platform the
- *      panel host runs on, because those builds are for the host)
+ * shown in Admin -> Nodes never depend on an external download. The daemon
+ * release service clones/pulls https://github.com/airlinklabs/daemon, builds
+ * the host binary and writes it to downloads/<asset>/airlinkd.
  */
 export const installRoutes = new Hono<AppEnv>();
 
-const PANEL_DIR = path.resolve(import.meta.dir, '../../../..'); // panel-v2
-const REPO_DIR = path.resolve(PANEL_DIR, '..');
+/** Admin: current daemon release status (build state, version, available binaries). */
+installRoutes.get('/api/install/daemon/status', requireAdmin, (c) => {
+  c.header('Cache-Control', 'no-store');
+  return c.json({ data: getDaemonReleaseInfo() });
+});
 
-type AssetInfo = { file: string; platforms: string[]; arches: string[] };
-
-const ASSETS: Record<string, AssetInfo> = {
-  'windows-x86_64': { file: 'airlinkd.exe', platforms: ['win32'], arches: ['x64'] },
-  'linux-x86_64': { file: 'airlinkd', platforms: ['linux'], arches: ['x64'] },
-  'linux-aarch64': { file: 'airlinkd', platforms: ['linux'], arches: ['arm64'] },
-  'macos-x86_64': { file: 'airlinkd', platforms: ['darwin'], arches: ['x64'] },
-  'macos-aarch64': { file: 'airlinkd', platforms: ['darwin'], arches: ['arm64'] },
-};
-
-function findBinary(asset: string, info: AssetInfo): { full: string; size: number } | null {
-  const ext = path.extname(info.file);
-  const names = [info.file, `airlinkd-${asset}${ext}`];
-  const dirs = [
-    path.join(PANEL_DIR, 'downloads', asset),
-    path.join(PANEL_DIR, 'downloads'),
-  ];
-  if (info.platforms.includes(process.platform) && info.arches.includes(process.arch)) {
-    dirs.push(
-      path.join(REPO_DIR, 'daemon-v2', 'target', 'release'),
-      path.join(REPO_DIR, 'daemon-v2', 'target', 'debug'),
-      path.join(PANEL_DIR, 'daemon-v2', 'target', 'release'),
-      path.join(PANEL_DIR, 'daemon-v2', 'target', 'debug'),
+/** Admin: pull the latest daemon source from GitHub and rebuild it now. */
+installRoutes.post('/api/install/daemon/rebuild', requireAdmin, (c) => {
+  const info = getDaemonReleaseInfo();
+  if (info.building) {
+    return c.json(
+      { started: false, message: 'A daemon build is already running.', info },
+      409,
     );
   }
-  for (const dir of dirs) {
-    for (const name of names) {
-      const full = path.join(dir, name);
-      try {
-        const stat = statSync(full);
-        if (stat.isFile() && stat.size > 0) return { full, size: stat.size };
-      } catch {
-        // Try the next candidate.
-      }
-    }
-  }
-  return null;
-}
+  void syncDaemonRelease({ force: true }).catch(() => {});
+  return c.json(
+    { started: true, message: 'Pulling the latest daemon source and rebuilding it.', info: getDaemonReleaseInfo() },
+    202,
+  );
+});
 
 installRoutes.get('/api/install/daemon/:asset', (c) => {
   const asset = c.req.param('asset');
-  const info = ASSETS[asset];
+  const info = DAEMON_ASSETS[asset];
   if (!info) return c.json({ error: 'Unknown daemon asset', code: 'DAEMON_ASSET_UNKNOWN' }, 404);
-  const found = findBinary(asset, info);
+  const found = findDaemonBinary(asset, info);
   if (!found) {
+    const isHost = hostAsset() === asset;
+    if (isHost) void syncDaemonRelease().catch(() => {});
+    const release = getDaemonReleaseInfo();
+    const inProgress = release.building || release.state === 'syncing' || release.state === 'building';
+    const error = isHost
+      ? inProgress
+        ? `The panel is building the ${asset} daemon from the latest GitHub source. Try again in a few minutes.`
+        : `The ${asset} daemon binary is not ready yet. ${release.message ?? 'The panel builds it automatically from GitHub.'}`
+      : `No daemon binary for ${asset} on this panel. Only the panel host platform (${hostAsset() ?? 'unknown'}) can be built automatically; put the file in downloads/${asset}/${info.file}.`;
     return c.json(
       {
-        error:
-          `No daemon binary for ${asset} on this panel. Build daemon-v2 on this machine ` +
-          `(cargo build --release) or put the file in panel-v2/downloads/${asset}/${info.file}.`,
-        code: 'DAEMON_BINARY_MISSING',
+        error,
+        code: isHost && inProgress ? 'DAEMON_BINARY_BUILDING' : 'DAEMON_BINARY_MISSING',
+        release: {
+          state: release.state,
+          message: release.message,
+          version: release.version,
+          commit: release.commit,
+        },
       },
-      404,
+      isHost && inProgress ? 503 : 404,
     );
   }
   return new Response(Bun.file(found.full) as unknown as BodyInit, {
