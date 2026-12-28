@@ -1235,6 +1235,14 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
 .eula-prompt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid rgba(234, 179, 8, 0.45); background: rgba(234, 179, 8, 0.1); border-radius: 10px; }
 .eula-prompt[hidden] { display: none; }
 .eula-prompt p { margin: 4px 0 0; }
+.plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.plugin-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; }
+.plugin-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.plugin-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.player-list { display: flex; flex-direction: column; gap: 8px; }
+.player-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--theme-border, var(--panel-border)); border-radius: 12px; }
+.player-row .row-actions { margin-left: auto; }
+.player-avatar { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--theme-border, var(--panel-border)); font-weight: 700; }
 .website-console-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .website-form-label { margin: 0 0 8px; font-size: 0.9375rem; font-weight: 600; }
 

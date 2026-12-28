@@ -455,6 +455,77 @@ export type ServerFolder = {
 /** A world folder found in the server volume. */
 export type ServerWorld = { name: string };
 
+export type PanelFieldOption = string | { value: string; label: string };
+
+export type ServerPanelField = {
+  key: string;
+  label: string;
+  type?: 'text' | 'number' | 'boolean' | 'select' | 'textarea';
+  help?: string;
+  placeholder?: string;
+  default?: string | number | boolean;
+  min?: number;
+  max?: number;
+  options?: PanelFieldOption[];
+  value?: string;
+};
+
+export type ServerPanelExtraPort = { env: string; label: string; protocol?: 'tcp' | 'udp' };
+
+export type ServerPanelPlugin = {
+  id: string;
+  name: string;
+  description?: string;
+  provider?: 'modrinth' | 'url';
+  project?: string;
+  url?: string;
+  fileName?: string;
+  extraPorts?: ServerPanelExtraPort[];
+  installed?: boolean;
+  jar?: string | null;
+};
+
+export type ServerPanelScreen = {
+  id: string;
+  label: string;
+  type: 'properties' | 'fields' | 'plugins' | 'players';
+  title?: string;
+  description?: string;
+  path?: string;
+  fields?: ServerPanelField[];
+  plugins?: ServerPanelPlugin[];
+};
+
+export type ServerPanelInfo = {
+  config: { screens: ServerPanelScreen[] } | null;
+  addresses: Array<{ label: string; host: string; port: string; protocol: string }>;
+};
+
+export type PanelPropertiesData = {
+  screen: { id: string; label: string; title: string; description: string; path: string };
+  fields: ServerPanelField[];
+  raw?: string;
+};
+
+export type PanelPluginsData = {
+  title: string;
+  description: string;
+  catalog: ServerPanelPlugin[];
+  installed: string[];
+};
+
+export type MinecraftPlayerEntry = { name?: string; id?: string } | string;
+
+export type MinecraftPlayersData = {
+  players: MinecraftPlayerEntry[];
+  maxPlayers: number;
+  onlinePlayers: number;
+  description?: string;
+  version?: string;
+  online?: boolean;
+  error?: string;
+};
+
 export type PlayerStatsPoint = {
   timestamp: string;
   totalPlayers: number;

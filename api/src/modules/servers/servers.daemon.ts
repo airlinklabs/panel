@@ -22,7 +22,7 @@ export const serverDaemonSelect = {
   Installing: true,
   Suspended: true,
   ownerId: true,
-  image: { select: { id: true, stop: true, dockerImages: true, scripts: true } },
+  image: { select: { id: true, name: true, stop: true, dockerImages: true, scripts: true, info: true, variables: true } },
   node: {
     select: {
       id: true,

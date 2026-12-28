@@ -3,9 +3,15 @@ import { Flash } from '../components/Flash';
 import { Layout } from '../components/Layout';
 import { PageHeader } from '../components/PageHeader';
 import type {
+  MinecraftPlayerEntry,
+  MinecraftPlayersData,
+  PanelPluginsData,
+  PanelPropertiesData,
   PanelSettings,
   ServerBackup,
   ServerFiles,
+  ServerPanelInfo,
+  ServerPanelScreen,
   ServerStartup,
   ServerStatus,
   ServerSummary,
@@ -15,7 +21,7 @@ import type {
   SftpCredential,
 } from '../lib/types';
 
-export type ServerTab = 'console' | 'files' | 'worlds' | 'startup' | 'backups' | 'sftp' | 'settings';
+export type ServerTab = 'console' | 'files' | 'worlds' | 'startup' | 'backups' | 'sftp' | 'settings' | `panel-${string}`;
 
 type Props = {
   user: SessionUser;
@@ -29,6 +35,8 @@ type Props = {
   backups?: ServerBackup[];
   sftp?: SftpCredential | null;
   worlds?: ServerWorld[] | null;
+  panel?: ServerPanelInfo | null;
+  panelData?: unknown;
   canDelete?: boolean;
   settings?: PanelSettings;
   path?: string;
@@ -43,6 +51,15 @@ const TABS: Array<{ id: ServerTab; label: string }> = [
   { id: 'sftp', label: 'SFTP' },
   { id: 'settings', label: 'Settings' },
 ];
+
+function tabsFor(panel?: ServerPanelInfo | null): Array<{ id: ServerTab; label: string }> {
+  const screens = panel?.config?.screens ?? [];
+  if (screens.length === 0) return TABS;
+  const extra = screens.map((screen) => ({ id: `panel-${screen.id}` as ServerTab, label: screen.label }));
+  const backupIndex = TABS.findIndex((entry) => entry.id === 'backups');
+  const at = backupIndex === -1 ? TABS.length : backupIndex;
+  return [...TABS.slice(0, at), ...extra, ...TABS.slice(at)];
+}
 
 function globals(uuid: string): string {
   return `window.__AIRLINK_API_BASE__=${JSON.stringify(config.apiBaseUrl)};window.__AIRLINK_SERVER_UUID__=${JSON.stringify(uuid)};`;
@@ -262,6 +279,18 @@ const CONSOLE_SCRIPT = `(function () {
     else { chartTimer = setTimeout(tryInitCharts, 200); }
   }
   tryInitCharts();
+
+  document.querySelectorAll('[data-copy-value]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var value = btn.getAttribute('data-copy-value') || '';
+      if (!value) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(value).then(function () {
+          if (window.notifications && window.notifications.push) window.notifications.push({ kind: 'success', title: 'Copied', message: value });
+        }, function () {});
+      }
+    });
+  });
 
   function pollStats() {
     fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/stats', { credentials: 'include' })
@@ -1587,10 +1616,10 @@ export function workspaceShellScript(id: string, kind: 'server' | 'website' = 's
 })();`;
 }
 
-function ServerTabs({ uuid, active }: { uuid: string; active: ServerTab }) {
+function ServerTabs({ uuid, active, tabs = TABS }: { uuid: string; active: ServerTab; tabs?: Array<{ id: ServerTab; label: string }> }) {
   return (
     <nav class="server-tabs" aria-label="Server sections">
-      {TABS.map((tab) => (
+      {tabs.map((tab) => (
         <a
           href={tab.id === 'console' ? `/server/${encodeURIComponent(uuid)}/` : `/server/${encodeURIComponent(uuid)}/${tab.id}`}
           class={`server-tab${tab.id === active ? ' active' : ''}`}
@@ -1602,7 +1631,7 @@ function ServerTabs({ uuid, active }: { uuid: string; active: ServerTab }) {
   );
 }
 
-function ConsoleTab({ server, status }: { server: ServerSummary; status?: ServerStatus | null }) {
+function ConsoleTab({ server, status, addresses = [] }: { server: ServerSummary; status?: ServerStatus | null; addresses?: ServerPanelInfo['addresses'] }) {
   const state = status?.reachable === false
     ? 'Daemon offline'
     : status?.state === 'installing'
@@ -1674,10 +1703,31 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
           <div class="stats-card overflow-hidden card relative" style="--i:1">
             <div class="relative z-10">
               <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">IP address</h2>
-              <div class="ip-line">
-                <p id="server-ip-text" class="text-sm font-medium font-mono tracking-tight text-neutral-800 dark:text-white break-all">{ipText}</p>
-                <button type="button" id="copy-ip-btn" class="button button-small" title="Copy IP address">Copy</button>
-              </div>
+              {addresses.length > 0 ? addresses.map((address, index) => {
+                const value = `${address.host}:${address.port}`;
+                return (
+                  <div class="ip-line" key={`${address.label}-${address.port}`}>
+                    <div class="min-w-0">
+                      <span class="muted small">{address.label} · {address.protocol.toUpperCase()}</span>
+                      <p id={index === 0 ? 'server-ip-text' : undefined} class="text-sm font-medium font-mono tracking-tight text-neutral-800 dark:text-white break-all">{value}</p>
+                    </div>
+                    <button
+                      type="button"
+                      id={index === 0 ? 'copy-ip-btn' : undefined}
+                      class="button button-small"
+                      data-copy-value={value}
+                      title={`Copy ${address.label} address`}
+                    >
+                      Copy
+                    </button>
+                  </div>
+                );
+              }) : (
+                <div class="ip-line">
+                  <p id="server-ip-text" class="text-sm font-medium font-mono tracking-tight text-neutral-800 dark:text-white break-all">{ipText}</p>
+                  <button type="button" id="copy-ip-btn" class="button button-small" title="Copy IP address">Copy</button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -2189,6 +2239,234 @@ function SettingsTab({ server, canDelete }: { server: ServerSummary; canDelete: 
   );
 }
 
+function PanelPropertiesTab({ server, data }: { server: ServerSummary; data: PanelPropertiesData | null }) {
+  const base = `/server/${encodeURIComponent(server.UUID)}`;
+  if (!data) {
+    return (
+      <section class="card section-spacing">
+        <p class="muted">This screen is not available for this image.</p>
+      </section>
+    );
+  }
+  return (
+    <form method="post" action={`${base}/panel/properties`} class="card website-form stack section-spacing">
+      <input type="hidden" name="screen" value={data.screen.id} />
+      <div class="card-heading">
+        <div>
+          <h2>{data.screen.title}</h2>
+          <p class="muted small website-card-sub">{data.screen.description}</p>
+          <p class="muted small mono">{data.screen.path}</p>
+        </div>
+      </div>
+      <div class="form-grid">
+        {data.fields.map((field) => {
+          const name = `field_${field.key}`;
+          const value = field.value ?? '';
+          const label = (
+            <label>
+              {field.label}
+              {field.type === 'boolean' ? (
+                <select name={name}>
+                  <option value="true" selected={value === 'true' || value === '1' || value === 'on'}>On</option>
+                  <option value="false" selected={!(value === 'true' || value === '1' || value === 'on')}>Off</option>
+                </select>
+              ) : field.type === 'select' ? (
+                <select name={name}>
+                  {(field.options ?? []).map((option) => {
+                    const optionValue = typeof option === 'string' ? option : option.value;
+                    const optionLabel = typeof option === 'string' ? option : option.label;
+                    return <option value={optionValue} selected={optionValue === value}>{optionLabel}</option>;
+                  })}
+                </select>
+              ) : field.type === 'textarea' ? (
+                <textarea name={name} rows={4} spellcheck={false}>{value}</textarea>
+              ) : (
+                <input
+                  name={name}
+                  type={field.type === 'number' ? 'number' : 'text'}
+                  value={value}
+                  min={field.min}
+                  max={field.max}
+                  placeholder={field.placeholder}
+                  spellcheck={false}
+                />
+              )}
+              {field.help && <span class="muted small">{field.help}</span>}
+            </label>
+          );
+          return (
+            <div key={field.key} class={field.type === 'textarea' ? 'form-span' : undefined}>{label}</div>
+          );
+        })}
+        {data.fields.length === 0 && <p class="muted small">This screen has no fields.</p>}
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="button button-primary">Save settings</button>
+        <a class="button" href={`/server/${encodeURIComponent(server.UUID)}/files`}>Open server.properties in File manager</a>
+      </div>
+    </form>
+  );
+}
+
+function PanelPluginsTab({ server, data }: { server: ServerSummary; data: PanelPluginsData | null }) {
+  const base = `/server/${encodeURIComponent(server.UUID)}`;
+  let allocations = 0;
+  try {
+    const parsed: unknown = JSON.parse(server.Ports || '[]');
+    if (Array.isArray(parsed)) allocations = parsed.length;
+  } catch {
+    allocations = 0;
+  }
+  if (!data) {
+    return (
+      <section class="card section-spacing">
+        <p class="muted">This screen is not available for this image.</p>
+      </section>
+    );
+  }
+  return (
+    <section class="card section-spacing">
+      <div class="card-heading">
+        <div>
+          <h2>{data.title}</h2>
+          <p class="muted small website-card-sub">{data.description}</p>
+          <p class="muted small">This server has {allocations} port allocation{allocations === 1 ? '' : 's'}.</p>
+        </div>
+      </div>
+      <div class="plugin-grid section-spacing">
+        {data.catalog.map((plugin) => {
+          const needsExtra = (plugin.extraPorts ?? []).length > 0;
+          const missingPort = needsExtra && allocations < 2;
+          return (
+            <article class="card plugin-card" key={plugin.id}>
+              <div class="plugin-card-top">
+                <strong>{plugin.name}</strong>
+                {plugin.installed ? <span class="badge badge-running">Installed</span> : <span class="badge badge-neutral">Not installed</span>}
+              </div>
+              {plugin.description && <p class="muted small">{plugin.description}</p>}
+              <div class="plugin-meta">
+                {(plugin.extraPorts ?? []).map((extra) => (
+                  <span class="badge badge-neutral" key={extra.env}>
+                    Needs {extra.label} port ({(extra.protocol || 'tcp').toUpperCase()})
+                  </span>
+                ))}
+                {missingPort && <span class="badge badge-pending">Add a second allocation first</span>}
+              </div>
+              <div class="form-actions">
+                {plugin.installed && plugin.jar ? (
+                  <form
+                    method="post"
+                    action={`${base}/plugins/${encodeURIComponent(plugin.jar)}/delete`}
+                    class="inline-form"
+                    data-confirm={`Remove ${plugin.name}? Its files in /plugins stay in the server. The jar is deleted.`}
+                  >
+                    <button type="submit" class="button button-small button-danger">Remove</button>
+                  </form>
+                ) : (
+                  <form method="post" action={`${base}/plugins/install`} class="inline-form">
+                    <input type="hidden" name="pluginId" value={plugin.id} />
+                    <button type="submit" class="button button-small button-primary">Install</button>
+                  </form>
+                )}
+              </div>
+            </article>
+          );
+        })}
+        {data.catalog.length === 0 && <p class="muted small">This image has no guided plugins yet.</p>}
+      </div>
+      <p class="muted small">Installed jars: {data.installed.length === 0 ? 'none' : data.installed.join(', ')}</p>
+    </section>
+  );
+}
+
+const PLAYERS_SCRIPT = `(function () {
+  var base = document.body.getAttribute('data-server-base');
+  document.querySelectorAll('[data-player-give]').forEach(function (button) {
+    button.addEventListener('click', async function () {
+      var player = button.getAttribute('data-player-give') || '';
+      if (!player) return;
+      if (!window.modal || !window.modal.prompt) return;
+      var item = await window.modal.prompt('Item ID for ' + player + ' (for example diamond)', 'diamond');
+      if (item === null || item === undefined) return;
+      item = String(item).trim().toLowerCase();
+      if (!item) return;
+      var count = await window.modal.prompt('Amount for ' + player + ' (1-64)', '1');
+      if (count === null || count === undefined) return;
+      var form = document.createElement('form');
+      form.method = 'post';
+      form.action = base + '/players/action';
+      var fields = { action: 'give', player: player, item: item, count: String(count).trim() || '1' };
+      Object.keys(fields).forEach(function (key) {
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = key;
+        input.value = fields[key];
+        form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      form.submit();
+    });
+  });
+})();`;
+
+function playerName(entry: MinecraftPlayerEntry): string {
+  if (typeof entry === 'string') return entry;
+  return String(entry.name || entry.id || '');
+}
+
+function PanelPlayersTab({ server, data }: { server: ServerSummary; data: MinecraftPlayersData | null }) {
+  const base = `/server/${encodeURIComponent(server.UUID)}`;
+  const players = (data?.players ?? []).map(playerName).filter(Boolean);
+  return (
+    <section class="card section-spacing" data-server-base={base}>
+      <div class="card-heading">
+        <div>
+          <h2>Players</h2>
+          <p class="muted small website-card-sub">See who is online and give items, op, deop or kick players with one click.</p>
+        </div>
+        <a class="button button-small" href={`${base}/panel-players`}>Refresh</a>
+      </div>
+      {data?.error && <p class="flash flash-error">{data.error}</p>}
+      <dl class="stats-grid section-spacing">
+        <div><dt>Online</dt><dd>{data?.onlinePlayers ?? 0} / {data?.maxPlayers ?? 0}</dd></div>
+        <div><dt>Status</dt><dd>{data?.online ? 'Online' : 'Offline or starting'}</dd></div>
+        <div><dt>Version</dt><dd>{data?.version || '-'}</dd></div>
+      </dl>
+      {players.length === 0 ? (
+        <p class="muted small">No players online right now. Join the server to see players here.</p>
+      ) : (
+        <div class="player-list section-spacing">
+          {players.map((player) => (
+            <div class="player-row" key={player}>
+              <div class="player-avatar" aria-hidden="true">{player.slice(0, 1).toUpperCase()}</div>
+              <strong class="mono">{player}</strong>
+              <div class="row-actions">
+                <button type="button" class="button button-small" data-player-give={player}>Give item</button>
+                <form method="post" action={`${base}/players/action`} class="inline-form">
+                  <input type="hidden" name="action" value="op" />
+                  <input type="hidden" name="player" value={player} />
+                  <button type="submit" class="button button-small">Op</button>
+                </form>
+                <form method="post" action={`${base}/players/action`} class="inline-form">
+                  <input type="hidden" name="action" value="deop" />
+                  <input type="hidden" name="player" value={player} />
+                  <button type="submit" class="button button-small">Deop</button>
+                </form>
+                <form method="post" action={`${base}/players/action`} class="inline-form" data-confirm={`Kick ${player} from the server?`}>
+                  <input type="hidden" name="action" value="kick" />
+                  <input type="hidden" name="player" value={player} />
+                  <button type="submit" class="button button-small button-danger">Kick</button>
+                </form>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <script dangerouslySetInnerHTML={{ __html: PLAYERS_SCRIPT }} />
+    </section>
+  );
+}
+
 export function ServerWorkspacePage({
   user,
   server,
@@ -2201,14 +2479,18 @@ export function ServerWorkspacePage({
   backups = [],
   sftp = null,
   worlds = null,
+  panel = null,
+  panelData = null,
   canDelete = false,
   settings,
   path,
 }: Props) {
   const uuid = server?.UUID ?? '';
+  const tabs = tabsFor(panel);
+  const activeScreen = panel?.config?.screens.find((screen) => `panel-${screen.id}` === tab) ?? null;
   return (
     <Layout
-      title={server ? `${server.name} · ${TABS.find((entry) => entry.id === tab)?.label}` : 'Server'}
+      title={server ? `${server.name} · ${tabs.find((entry) => entry.id === tab)?.label ?? tab}` : 'Server'}
       user={user}
       settings={settings}
       path={path}
@@ -2225,8 +2507,8 @@ export function ServerWorkspacePage({
       {server && (
         <>
           <script dangerouslySetInnerHTML={{ __html: globals(uuid) }} />
-          <ServerTabs uuid={uuid} active={tab} />
-          {tab === 'console' && <ConsoleTab server={server} status={status} />}
+          <ServerTabs uuid={uuid} active={tab} tabs={tabs} />
+          {tab === 'console' && <ConsoleTab server={server} status={status} addresses={panel?.addresses ?? []} />}
           {tab === 'files' && (
             <FilesTab
               files={files}
@@ -2236,6 +2518,15 @@ export function ServerWorkspacePage({
           )}
           {tab === 'worlds' && <WorldsTab server={server} worlds={worlds} />}
           {tab === 'startup' && <StartupTab server={server} startup={startup} canEdit={user.isAdmin} />}
+          {activeScreen && (activeScreen.type === 'properties' || activeScreen.type === 'fields') && (
+            <PanelPropertiesTab server={server} data={(panelData as PanelPropertiesData | null) ?? null} />
+          )}
+          {activeScreen && activeScreen.type === 'plugins' && (
+            <PanelPluginsTab server={server} data={(panelData as PanelPluginsData | null) ?? null} />
+          )}
+          {activeScreen && activeScreen.type === 'players' && (
+            <PanelPlayersTab server={server} data={(panelData as MinecraftPlayersData | null) ?? null} />
+          )}
           {tab === 'backups' && <BackupsTab server={server} backups={backups} />}
           {tab === 'sftp' && <SftpTab server={server} sftp={sftp} />}
           {tab === 'settings' && <SettingsTab server={server} canDelete={canDelete} />}

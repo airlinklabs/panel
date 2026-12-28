@@ -1764,10 +1764,30 @@ export function createApp() {
     let backups: ServerBackup[] = [];
     let sftp: SftpCredential | null = null;
     let worlds: ServerWorld[] | null = null;
+    let panel: import('./lib/types').ServerPanelInfo | null = null;
+    let panelData: unknown = null;
     let loadError: string | null = null;
     const base = `/api/servers/${encodeURIComponent(uuid)}`;
     if (server) {
       try {
+        const panelResult = await apiJson<{ data: import('./lib/types').ServerPanelInfo }>(c, `${base}/panel`);
+        if (panelResult.ok) panel = panelResult.data?.data ?? null;
+        if (String(tab).startsWith('panel-')) {
+          const screenId = String(tab).slice(6);
+          const screen = panel?.config?.screens.find((entry: { id: string }) => entry.id === screenId) ?? null;
+          if (screen) {
+            if (screen.type === 'plugins') {
+              const pluginsResult = await apiJson<{ data: unknown }>(c, `${base}/plugins`);
+              if (pluginsResult.ok) panelData = pluginsResult.data?.data ?? null;
+            } else if (screen.type === 'players') {
+              const playersResult = await apiJson<{ data: unknown }>(c, `${base}/players`);
+              if (playersResult.ok) panelData = playersResult.data?.data ?? null;
+            } else {
+              const propsResult = await apiJson<{ data: unknown }>(c, `${base}/panel/properties?screen=${encodeURIComponent(screen.id)}`);
+              if (propsResult.ok) panelData = propsResult.data?.data ?? null;
+            }
+          }
+        }
         if (tab === 'console') {
           const result = await apiJson<{ data: ServerStatus }>(c, `${base}/status`);
           if (result.ok) status = result.data?.data ?? null;
@@ -1813,6 +1833,8 @@ export function createApp() {
         backups={backups}
         sftp={sftp}
         worlds={worlds}
+        panel={panel}
+        panelData={panelData}
         canDelete={canDelete}
         settings={settings}
         path={c.req.path}
@@ -1823,11 +1845,92 @@ export function createApp() {
   app.get('/server/:uuid/', async (c) => renderServerWorkspace(c, 'console'));
   app.get('/server/:uuid/:tab', async (c) => {
     const requested = c.req.param('tab');
-    const tab = (['console', 'files', 'worlds', 'startup', 'backups', 'sftp', 'settings'] as string[]).includes(requested)
+    const known = ['console', 'files', 'worlds', 'startup', 'backups', 'sftp', 'settings'];
+    const tab = known.includes(requested) || requested.startsWith('panel-')
       ? requested as ServerTab
       : null;
     if (!tab) return c.notFound();
     return renderServerWorkspace(c, tab);
+  });
+
+  /** Image panel properties: field_* inputs are written to the screen's properties file. */
+  app.post('/server/:uuid/panel/properties', async (c) => {
+    const user = await currentUser(c);
+    if (!user) return c.redirect('/login');
+    const uuid = c.req.param('uuid');
+    const body = await c.req.parseBody();
+    const screen = formValue(body.screen);
+    const values: Record<string, string> = {};
+    for (const [key, raw] of Object.entries(body)) {
+      if (!key.startsWith('field_')) continue;
+      values[key.slice(6)] = formValue(raw);
+    }
+    const back = `/server/${encodeURIComponent(uuid)}/panel-${encodeURIComponent(screen)}?tab=properties`;
+    const result = await apiJson<{ error?: string }>(c, `/api/servers/${encodeURIComponent(uuid)}/panel/properties`, {
+      method: 'PUT',
+      body: JSON.stringify({ screen, values }),
+    });
+    if (!result.ok) {
+      return c.redirect(`/server/${encodeURIComponent(uuid)}/panel-${encodeURIComponent(screen)}?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not save the settings.'))}`);
+    }
+    return c.redirect(`/server/${encodeURIComponent(uuid)}/panel-${encodeURIComponent(screen)}?notice=${encodeURIComponent('Settings saved. Restart the server to apply changes.')}`);
+  });
+
+  app.post('/server/:uuid/plugins/install', async (c) => {
+    const user = await currentUser(c);
+    if (!user) return c.redirect('/login');
+    const uuid = c.req.param('uuid');
+    const body = await c.req.parseBody();
+    const result = await apiJson<{ data?: { fileName?: string; assignedPorts?: Array<{ label: string; port: string }> }; error?: string; code?: string }>(
+      c,
+      `/api/servers/${encodeURIComponent(uuid)}/plugins/install`,
+      { method: 'POST', body: JSON.stringify({ pluginId: formValue(body.pluginId) }) },
+    );
+    if (!result.ok) {
+      return c.redirect(`/server/${encodeURIComponent(uuid)}/panel-plugins?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not install the plugin.'))}`);
+    }
+    const ports = result.data?.data?.assignedPorts ?? [];
+    const portText = ports.length > 0
+      ? ` Assigned ${ports.map((entry: { label: string; port: string }) => `${entry.label} port ${entry.port}`).join(', ')}.`
+      : '';
+    return c.redirect(`/server/${encodeURIComponent(uuid)}/panel-plugins?notice=${encodeURIComponent(`Plugin installed.${portText} Restart the server to load it.`)}`);
+  });
+
+  app.post('/server/:uuid/plugins/:file/delete', async (c) => {
+    const user = await currentUser(c);
+    if (!user) return c.redirect('/login');
+    const uuid = c.req.param('uuid');
+    const file = c.req.param('file') ?? '';
+    const result = await apiJson<{ error?: string }>(c, `/api/servers/${encodeURIComponent(uuid)}/plugins/${encodeURIComponent(file)}`, {
+      method: 'DELETE',
+    });
+    if (!result.ok) {
+      return c.redirect(`/server/${encodeURIComponent(uuid)}/panel-plugins?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not remove the plugin.'))}`);
+    }
+    return c.redirect(`/server/${encodeURIComponent(uuid)}/panel-plugins?notice=${encodeURIComponent('Plugin removed. Restart the server to apply.')}`);
+  });
+
+  app.post('/server/:uuid/players/action', async (c) => {
+    const user = await currentUser(c);
+    if (!user) return c.redirect('/login');
+    const uuid = c.req.param('uuid');
+    const body = await c.req.parseBody();
+    const action = formValue(body.action);
+    const player = formValue(body.player);
+    const result = await apiJson<{ error?: string }>(c, `/api/servers/${encodeURIComponent(uuid)}/players/action`, {
+      method: 'POST',
+      body: JSON.stringify({
+        action,
+        player,
+        item: formValue(body.item),
+        count: formValue(body.count),
+        reason: formValue(body.reason),
+      }),
+    });
+    if (!result.ok) {
+      return c.redirect(`/server/${encodeURIComponent(uuid)}/panel-players?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not run the player action.'))}`);
+    }
+    return c.redirect(`/server/${encodeURIComponent(uuid)}/panel-players?notice=${encodeURIComponent(`Sent ${action} for ${player}.`)}`);
   });
 
   /** Server startup edits: the form posts flat fields; variables become an array. */
