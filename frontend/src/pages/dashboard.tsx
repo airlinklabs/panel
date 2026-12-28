@@ -54,6 +54,7 @@ export function DashboardPage({
 
   const DASHBOARD_SCRIPT = `
 (function () {
+  var FOLDERS = ${JSON.stringify(folderOptions).replace(/</g, '\\u003c')};
   // Create folder button -> modal prompt
   var createFolderBtn = document.getElementById('create-folder-btn');
   if (createFolderBtn) {
@@ -96,7 +97,7 @@ export function DashboardPage({
   }
 
   // Make all server cards draggable
-  document.querySelectorAll('.server-card[draggable="true"]').forEach(function (card) {
+  document.querySelectorAll('.server-card[draggable="true"], .server-card-glass[draggable="true"]').forEach(function (card) {
     card.addEventListener('dragstart', function (e) {
       draggedUUID = card.getAttribute('data-server-uuid');
       draggedEl = card;
@@ -167,6 +168,36 @@ export function DashboardPage({
       }
     });
   });
+
+  // Right-click context menu on server cards (shared window.contextMenu)
+  document.querySelectorAll('.server-card-glass').forEach(function (card) {
+    card.addEventListener('contextmenu', function (e) {
+      if (!window.contextMenu) return;
+      e.preventDefault();
+      var uuid = card.getAttribute('data-server-uuid');
+      if (!uuid) return;
+      var currentFolderId = parseInt(card.getAttribute('data-folder-id') || '0', 10) || 0;
+      var nameEl = card.querySelector('.server-card-name');
+      var items = [
+        { label: 'Open server', onSelect: function () { window.location.href = '/server/' + encodeURIComponent(uuid) + '/'; } },
+      ];
+      if (FOLDERS.length > 0 || currentFolderId !== 0) {
+        items.push({ type: 'separator' });
+        items.push({ type: 'label', label: 'Move to folder' });
+        FOLDERS.forEach(function (folder) {
+          if (folder.id === currentFolderId) return;
+          items.push({ label: folder.name, onSelect: function () { moveServer(uuid, folder.id); } });
+        });
+        if (currentFolderId !== 0) {
+          items.push({ label: 'No folder', onSelect: function () { moveServer(uuid, 0); } });
+        }
+      }
+      window.contextMenu.open(e.clientX, e.clientY, {
+        title: nameEl ? nameEl.textContent : 'Server',
+        items: items,
+      });
+    });
+  });
 })();
 `;
 
@@ -182,25 +213,6 @@ export function DashboardPage({
         kind="success"
       />
       <Flash message={error} />
-      {update?.updateAvailable && !update.updating && (
-        <section class="card section-spacing update-card update-card-available">
-          <div class="card-heading">
-            <div>
-              <h2>Panel update available</h2>
-              <p class="muted small">
-                {update.behind} new change{update.behind === 1 ? '' : 's'} on GitHub
-                {update.parts.api || update.parts.frontend
-                  ? ` (${[update.parts.api ? 'API' : '', update.parts.frontend ? 'Frontend' : ''].filter(Boolean).join(' + ')})`
-                  : ''}
-                .
-              </p>
-            </div>
-            <form method="post" action="/admin/update" class="inline-form">
-              <button type="submit" class="button button-primary">Update panel</button>
-            </form>
-          </div>
-        </section>
-      )}
       {loadError ? (
         <EmptyState
           title="Could not load servers"
@@ -216,10 +228,6 @@ export function DashboardPage({
         />
       ) : (
         <>
-          <section class="card folder-bar section-spacing">
-            <span class="muted small">Drag a server card onto a folder to move it. Use the dropdown on each card as a fallback.</span>
-          </section>
-
           {folderGroups.map(({ folder, servers: members }) => (
             <section class="folder-section section-spacing" key={folder.id} data-folder-id={folder.id} data-folder-drop={folder.id}>
               <div class="folder-heading">
@@ -246,7 +254,7 @@ export function DashboardPage({
                   {members.map((server) => (
                     <ServerCard
                       server={server}
-                      folderControl={{ folders: folderOptions, currentFolderId: folder.id }}
+                      currentFolderId={folder.id}
                       key={server.UUID}
                     />
                   ))}
@@ -264,7 +272,7 @@ export function DashboardPage({
                 {unfiled.map((server) => (
                   <ServerCard
                     server={server}
-                    folderControl={folders.length > 0 ? { folders: folderOptions, currentFolderId: null } : undefined}
+                    currentFolderId={null}
                     key={server.UUID}
                   />
                 ))}
@@ -294,6 +302,23 @@ export function DashboardPage({
             </section>
           )}
         </>
+      )}
+      {update?.updateAvailable && !update.updating && (
+        <section class="panel-update-strip section-spacing">
+          <div class="panel-update-strip-text">
+            <strong>Panel update available</strong>
+            <span class="muted small">
+              {update.behind} new change{update.behind === 1 ? '' : 's'} on GitHub
+              {update.parts.api || update.parts.frontend
+                ? ` (${[update.parts.api ? 'API' : '', update.parts.frontend ? 'Frontend' : ''].filter(Boolean).join(' + ')})`
+                : ''}
+              .
+            </span>
+          </div>
+          <form method="post" action="/admin/update" class="inline-form">
+            <button type="submit" class="button button-small button-primary">Update panel</button>
+          </form>
+        </section>
       )}
       <script dangerouslySetInnerHTML={{ __html: DASHBOARD_SCRIPT }} />
     </Layout>

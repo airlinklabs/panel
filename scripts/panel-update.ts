@@ -6,7 +6,7 @@
  * Progress and the final result are written to logs/update.log and
  * logs/update-status.json.
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -91,12 +91,49 @@ function readPids(): { api: number | null; frontend: number | null; file: 'split
 
 function killPid(pid: number | null): void {
   if (!pid) return;
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+      log(`Stopped process ${pid}`);
+    } catch {
+      // Already stopped.
+    }
+    return;
+  }
+  // Stop children first so a `bun run` wrapper cannot leave the server alive.
+  try {
+    execFileSync('pkill', ['-TERM', '-P', String(pid)], { stdio: 'ignore' });
+  } catch {
+    // pkill missing or no children.
+  }
   try {
     process.kill(pid, 'SIGTERM');
     log(`Stopped process ${pid}`);
   } catch {
     // Already stopped.
   }
+}
+
+/**
+ * The API process carries api/.env values (for example PORT=3001) in its
+ * environment. Remove keys that belong to the target service's own .env so
+ * Bun loads that file instead. Without this the frontend inherits PORT=3001
+ * and cannot bind its port.
+ */
+function envForService(name: 'api' | 'frontend'): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  const envFile = join(ROOT, name, '.env');
+  if (existsSync(envFile)) {
+    for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+      const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/);
+      if (match) delete env[match[1]];
+    }
+  }
+  if (name === 'frontend') {
+    delete env.PORT;
+    if (!existsSync(envFile)) delete env.API_BASE_URL;
+  }
+  return env;
 }
 
 function writePidFiles(apiPid: number, frontPid: number): void {
@@ -111,7 +148,7 @@ function startProcess(name: 'api' | 'frontend', cwd: string): number {
     cwd,
     detached: true,
     stdio: ['ignore', out, out],
-    env: process.env,
+    env: envForService(name),
     windowsHide: true,
   });
   child.unref();

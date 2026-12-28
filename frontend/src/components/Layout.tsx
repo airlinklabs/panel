@@ -5,7 +5,9 @@ import { config } from '../config';
 import type { PanelSettings, SessionUser } from '../lib/types';
 import { defaultPanelSettings } from '../lib/types';
 import { appearanceCssUrlsSync } from '../themes/theme-service';
+import { ContextMenu } from './ContextMenu';
 import { Modal } from './Modal';
+import { Notifications } from './Notifications';
 
 type LayoutProps = {
   title: string;
@@ -192,6 +194,7 @@ function AuthenticatedShell({
 }) {
   const mainItems: NavItem[] = [
     { href: '/dashboard', label: 'Dashboard', icon: 'dashboard', active: path === '/dashboard' || path.startsWith('/server/') },
+    { href: '/websites', label: 'Websites', icon: 'globe', active: isActive(path, '/websites') },
     { href: '/account', label: 'Account', icon: 'account', active: isActive(path, '/account') },
     { href: '/docs', label: 'API docs', icon: 'docs', active: isActive(path, '/docs') },
   ];
@@ -355,6 +358,8 @@ export function Layout({ title, user, settings = defaultPanelSettings, path = '/
       </head>
       <body class="bg-neutral-50 dark:bg-[#141414] h-full text-neutral-800 dark:text-white" style="font-family: 'General Sans', sans-serif;">
         <Modal />
+        <ContextMenu />
+        <Notifications isAdmin={Boolean(user?.isAdmin)} />
         {user ? (
           <AuthenticatedShell title={title} user={user} settings={settings} path={path}>{children}</AuthenticatedShell>
         ) : (

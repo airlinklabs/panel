@@ -57,53 +57,6 @@ export function AdminOverviewPage({
       />
       <Flash message={notice} kind="success" />
       <Flash message={error} />
-      {update && (
-        <section class={`card section-spacing update-card${update.updateAvailable ? ' update-card-available' : ''}`}>
-          <div class="card-heading">
-            <div>
-              <h2>Panel updates</h2>
-              <div class="update-meta">
-                <span class="muted small">Current git commit</span>
-                <code class="mono update-commit">{update.current || 'unknown'}</code>
-                {!update.updating && !update.error && (
-                  <span class={`update-badge${update.updateAvailable ? ' behind' : ' current'}`}>
-                    {update.updateAvailable
-                      ? `${update.behind} commit${update.behind === 1 ? '' : 's'} behind`
-                      : 'Up to date'}
-                  </span>
-                )}
-              </div>
-              {update.updating ? (
-                <p class="muted small">{update.lastUpdate?.message || 'Updating the panel...'}</p>
-              ) : update.error ? (
-                <p class="muted small">{update.error}</p>
-              ) : update.updateAvailable ? (
-                <p class="muted small">
-                  {update.behind} new change{update.behind === 1 ? '' : 's'} on GitHub
-                  {updateParts ? ` (${updateParts})` : ''}. Current {update.current}, latest {update.latest}.
-                </p>
-              ) : (
-                <p class="muted small">The panel is up to date ({update.current || 'unknown'}).</p>
-              )}
-              {update.lastUpdate && !update.updating && update.lastUpdate.state === 'error' && (
-                <p class="muted small">Last update failed: {update.lastUpdate.message}</p>
-              )}
-            </div>
-            {update.updateAvailable && !update.updating && (
-              <form method="post" action="/admin/update" class="inline-form">
-                <button type="submit" class="button button-primary">Update panel</button>
-              </form>
-            )}
-          </div>
-          {update.updateAvailable && update.commits.length > 0 && (
-            <ul class="update-commits mono small">
-              {update.commits.map((commit) => (
-                <li>{commit}</li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
       {loadError || !status ? (
         <p class="flash flash-error">Could not load system status from the API.</p>
       ) : (
@@ -169,6 +122,53 @@ export function AdminOverviewPage({
               <div><dt>Platform</dt><dd>{status.system.platform} ({status.system.cpus} CPUs)</dd></div>
               <div><dt>Uptime</dt><dd>{status.system.uptimeMinutes} min</dd></div>
             </dl>
+            {update && (
+              <div class="panel-update-block">
+                <div class="card-heading">
+                  <div>
+                    <h3>Panel updates</h3>
+                    <div class="update-meta">
+                      <span class="muted small">Current git commit</span>
+                      <code class="mono update-commit">{update.current || 'unknown'}</code>
+                      {!update.updating && !update.error && (
+                        <span class={`update-badge${update.updateAvailable ? ' behind' : ' current'}`}>
+                          {update.updateAvailable
+                            ? `${update.behind} commit${update.behind === 1 ? '' : 's'} behind`
+                            : 'Up to date'}
+                        </span>
+                      )}
+                    </div>
+                    {update.updating ? (
+                      <p class="muted small">{update.lastUpdate?.message || 'Updating the panel...'}</p>
+                    ) : update.error ? (
+                      <p class="muted small">{update.error}</p>
+                    ) : update.updateAvailable ? (
+                      <p class="muted small">
+                        {update.behind} new change{update.behind === 1 ? '' : 's'} on GitHub
+                        {updateParts ? ` (${updateParts})` : ''}. Current {update.current}, latest {update.latest}.
+                      </p>
+                    ) : (
+                      <p class="muted small">The panel is up to date ({update.current || 'unknown'}).</p>
+                    )}
+                    {update.lastUpdate && !update.updating && update.lastUpdate.state === 'error' && (
+                      <p class="muted small">Last update failed: {update.lastUpdate.message}</p>
+                    )}
+                  </div>
+                  {update.updateAvailable && !update.updating && (
+                    <form method="post" action="/admin/update" class="inline-form">
+                      <button type="submit" class="button button-primary">Update panel</button>
+                    </form>
+                  )}
+                </div>
+                {update.updateAvailable && update.commits.length > 0 && (
+                  <ul class="update-commits mono small">
+                    {update.commits.map((commit) => (
+                      <li>{commit}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </section>
 
           <section class="card section-spacing">

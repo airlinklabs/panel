@@ -4,7 +4,6 @@ import { PageHeader } from '../components/PageHeader';
 import type {
   AnalyticsSummary,
   PanelSettings,
-  PlayerStatsPoint,
   SessionUser,
   SmokeActiveState,
   SmokeLevelResult,
@@ -65,12 +64,6 @@ function gigabytes(megabytes: number): string {
   return `${Math.round(megabytes)} MB`;
 }
 
-function shortTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '-';
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-}
-
 function dateTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
@@ -101,36 +94,6 @@ function formatDuration(ms: number): string {
 function levelRatioClass(level: SmokeLevelResult): string {
   if (level.failed) return 'badge-suspended';
   return 'badge-ready';
-}
-
-/** Simple inline SVG line for the player history. No chart library. */
-function PlayerChart({ points }: { points: PlayerStatsPoint[] }) {
-  if (points.length < 2) {
-    return <p class="muted small">Not enough samples yet. A sample is saved every 5 minutes, or use “Collect now”.</p>;
-  }
-  const width = 640;
-  const height = 140;
-  const peak = Math.max(1, ...points.map((point) => Math.max(point.totalPlayers, point.maxPlayers)));
-  const coords = points.map((point, index) => {
-    const x = (index / (points.length - 1)) * width;
-    const y = height - 12 - (point.totalPlayers / peak) * (height - 24);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
-  const first = shortTime(points[0].timestamp);
-  const last = shortTime(points[points.length - 1].timestamp);
-  return (
-    <div class="chart-wrap">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Online players over time" preserveAspectRatio="none">
-        <line x1="0" y1={height - 12} x2={width} y2={height - 12} class="chart-axis" />
-        <polyline points={coords.join(' ')} class="chart-line" fill="none" />
-      </svg>
-      <p class="muted small chart-caption">
-        <span>{first}</span>
-        <span>Peak label {peak} players · newest sample {points[points.length - 1].totalPlayers} online</span>
-        <span>{last}</span>
-      </p>
-    </div>
-  );
 }
 
 function OverviewTab({ summary, latestSmoke }: { summary: AnalyticsSummary | null; latestSmoke: SmokeTestRecord | null }) {
@@ -165,7 +128,6 @@ function OverviewTab({ summary, latestSmoke }: { summary: AnalyticsSummary | nul
         <div class="card"><h2>{summary.totals.servers}</h2><p class="muted">Servers ({summary.totals.suspended} suspended)</p></div>
         <div class="card"><h2>{summary.totals.users}</h2><p class="muted">Users ({summary.totals.admins} admins)</p></div>
         <div class="card"><h2>{summary.totals.nodes}</h2><p class="muted">Nodes</p></div>
-        <div class="card"><h2>{summary.players.latest ? summary.players.latest.totalPlayers : 0}</h2><p class="muted">Players online (last sample)</p></div>
       </section>
 
       <section class="card section-spacing">
@@ -180,19 +142,6 @@ function OverviewTab({ summary, latestSmoke }: { summary: AnalyticsSummary | nul
           <div><dt>CPU</dt><dd>{summary.allocated.cpu}%</dd></div>
           <div><dt>Storage</dt><dd>{summary.allocated.storage} GB</dd></div>
         </dl>
-      </section>
-
-      <section class="card section-spacing">
-        <div class="card-heading">
-          <div>
-            <h2>Players over time</h2>
-            <p class="muted small">Minecraft player counts sampled through the node daemons. Last 48 hours at 5-minute steps.</p>
-          </div>
-          <form method="post" action="/admin/analytics/collect" class="inline-form">
-            <button type="submit" class="button button-small">Collect now</button>
-          </form>
-        </div>
-        <PlayerChart points={summary.players.history} />
       </section>
 
       <div class="analytics-grid section-spacing">
@@ -548,7 +497,7 @@ export function AdminAnalyticsPage({ user, summary, smoke, tab = 'overview', set
     <Layout title="Analytics" user={user} settings={settings} path={path}>
       <PageHeader
         title="Analytics"
-        subtitle="Panel totals, resource allocation, player history, recent logins and smoke tests."
+        subtitle="Panel totals, resource allocation, recent logins and smoke tests."
         actions={[
           { label: 'Overview', href: '/admin' },
           { label: 'Security', href: '/admin/settings?tab=security' },

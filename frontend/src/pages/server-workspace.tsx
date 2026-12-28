@@ -336,6 +336,34 @@ const CONSOLE_SCRIPT = `(function () {
     });
   });
 
+  var ipTextEl = document.getElementById('server-ip-text');
+  var copyIpBtn = document.getElementById('copy-ip-btn');
+  if (copyIpBtn) copyIpBtn.addEventListener('click', function () {
+    var ipValue = ipTextEl ? (ipTextEl.textContent || '').trim() : '';
+    if (!ipValue) return;
+    function copied() {
+      copyIpBtn.textContent = 'Copied';
+      if (window.notifications && window.notifications.push) {
+        window.notifications.push({ key: 'copy-ip', kind: 'success', title: 'IP address copied', message: ipValue });
+      }
+      setTimeout(function () { copyIpBtn.textContent = 'Copy'; }, 1500);
+    }
+    function fallback() {
+      var area = document.createElement('textarea');
+      area.value = ipValue; area.setAttribute('readonly', '');
+      area.style.position = 'fixed'; area.style.top = '-1000px'; area.style.opacity = '0';
+      document.body.appendChild(area); area.select();
+      try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+      document.body.removeChild(area);
+      copied();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ipValue).then(copied, fallback);
+    } else {
+      fallback();
+    }
+  });
+
   function onConsoleLeave() {
     window.removeEventListener('airlink:page-leave', onConsoleLeave);
     pageLeft = true;
@@ -359,20 +387,26 @@ const FILES_SCRIPT = `(function () {
   var root = document.getElementById('file-manager');
   if (!root) return;
   var path = '/';
+  var entries = [];
+  var filterText = '';
+  var dragDepth = 0;
   var crumbs = document.getElementById('file-breadcrumb');
   var body = document.getElementById('file-rows');
+  var dropZone = document.getElementById('file-drop');
   var message = document.getElementById('file-message');
   var upload = document.getElementById('file-upload');
-  function apiPath(extra) {
-    return API + '/api/servers/' + encodeURIComponent(UUID) + '/files' + extra;
-  }
-  function encodePath(value) {
-    return value.split('/').filter(Boolean).map(encodeURIComponent).join('/');
-  }
-  function escapeHtml(value) {
-    return String(value).replace(/[&<>"']/g, function (character) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
-    });
+  var filterInput = document.getElementById('file-filter');
+  var upBtn = document.getElementById('file-up');
+
+  function apiPath(extra) { return API + '/api/servers/' + encodeURIComponent(UUID) + '/files' + extra; }
+  function fileUrl(target) { return '/server/' + encodeURIComponent(UUID) + '/files/edit/' + target.split('/').filter(Boolean).map(encodeURIComponent).join('/'); }
+  function toast(kind, title, text) {
+    if (window.notifications && window.notifications.push) {
+      window.notifications.push({ kind: kind, title: title, message: text });
+    } else if (message) {
+      message.textContent = text || title || '';
+      message.className = kind === 'error' ? 'file-message error' : 'file-message';
+    }
   }
   function notify(text, ok) {
     if (!message) return;
@@ -382,147 +416,19 @@ const FILES_SCRIPT = `(function () {
   function request(url, options) {
     return fetch(url, Object.assign({ credentials: 'include' }, options || {}))
       .then(function (response) {
-        return response.json().then(function (data) {
-          if (!response.ok) throw new Error(data.error || 'Request failed');
-          return data;
+        return response.json().catch(function () { return null; }).then(function (data) {
+          if (!response.ok) throw new Error((data && data.error) || 'Request failed');
+          return data || {};
         });
       });
   }
-  function renderCrumbs() {
-    if (!crumbs) return;
-    crumbs.textContent = '';
-    var parts = path.split('/').filter(Boolean);
-    var current = '/';
-    var home = document.createElement('button');
-    home.type = 'button'; home.className = 'link-button'; home.textContent = '/';
-    home.addEventListener('click', function () { path = '/'; load(); });
-    crumbs.appendChild(home);
-    parts.forEach(function (part) {
-      var separator = document.createElement('span');
-      separator.textContent = ' / ';
-      crumbs.appendChild(separator);
-      current = current.replace(/\\/$/, '') + '/' + part;
-      var button = document.createElement('button');
-      button.type = 'button'; button.className = 'link-button'; button.textContent = part;
-      (function (target) {
-        button.addEventListener('click', function () { path = target; load(); });
-      })(current);
-      crumbs.appendChild(button);
-    });
+  function askPrompt(label, value) {
+    if (window.modal && window.modal.prompt) return window.modal.prompt(label, value);
+    return Promise.resolve(window.prompt(label, value));
   }
-  function renderRows(entries) {
-    if (!body) return;
-    body.textContent = '';
-    if (!entries.length) {
-      var empty = document.createElement('div');
-      empty.className = 'file-explorer-empty';
-      empty.textContent = 'This directory is empty.';
-      body.appendChild(empty);
-      return;
-    }
-    entries.slice().sort(function (a, b) {
-      if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    }).forEach(function (entry) {
-      var target = path.replace(/\\/$/, '') + '/' + entry.name;
-      var item = document.createElement('div');
-      item.className = 'file-explorer-item' + (entry.type === 'directory' ? ' is-folder' : '');
-      var icon = entry.type === 'directory' ? '📁' : '📄';
-      var size = entry.type === 'directory' ? '' : formatBytes(entry.size);
-      var ext = entry.type === 'directory' ? 'Folder' : (entry.extension || 'FILE').toUpperCase().slice(0, 4);
-      item.setAttribute('data-open', target);
-      item.style.cursor = 'pointer';
-      if (entry.type !== 'directory') item.title = 'Click to open in editor';
-      item.innerHTML =
-        '<div class="file-explorer-icon">' + icon + '</div>' +
-        '<div class="file-explorer-name">' + escapeHtml(entry.name) + '</div>' +
-        '<div class="file-explorer-meta">' + escapeHtml(ext) + (size ? ' \u00B7 ' + size : '') + '</div>' +
-        (entry.type === 'directory'
-          ? ''
-          : '') +
-        '</div>';
-      body.appendChild(item);
-    });
-    body.querySelectorAll('[data-open]').forEach(function (item) {
-      item.addEventListener('click', function (e) {
-        // Don't trigger navigation if clicking inside context menu
-        if (e.target && e.target.closest && e.target.closest('.file-explorer-context-menu')) return;
-        var target = item.getAttribute('data-open');
-        if (item.classList.contains('is-folder')) {
-          path = target;
-          load();
-        } else {
-          // Open file in the floating editor window.
-          if (window.__airlinkOpenFile) window.__airlinkOpenFile(target);
-          else window.location.href = '/server/' + encodeURIComponent(UUID) + '/files/edit/' + encodePath(target);
-        }
-      });
-    });
-    body.querySelectorAll('[data-rename]').forEach(function (button) {
-      button.addEventListener('click', async function () {
-        var target = button.getAttribute('data-rename');
-        var name = await window.modal.prompt('New name', target.split('/').pop()); if (!name) return;
-        request(apiPath('/rename'), { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: target, newName: name }) })
-          .then(function () { notify('Renamed ' + target, true); load(); })
-          .catch(function (error) { notify(error.message, false); });
-      });
-    });
-    // Context menu for file actions (right-click)
-    body.querySelectorAll('.file-explorer-item:not(.is-folder)').forEach(function (item) {
-      item.addEventListener('contextmenu', function (e) {
-        e.preventDefault();
-        var menu = document.createElement('div');
-        menu.className = 'file-explorer-context-menu';
-        menu.innerHTML =
-          '<div class="file-explorer-context-title">' + item.querySelector('.file-explorer-name').textContent + '</div>' +
-          '<button type="button" class="file-explorer-context-action" data-action="edit">Edit</button>' +
-          '<button type="button" class="file-explorer-context-action" data-action="download">Download</button>' +
-          '<button type="button" class="file-explorer-context-action" data-action="rename">Rename</button>' +
-          '<button type="button" class="file-explorer-context-action" data-action="delete">Delete</button>';
-        document.body.appendChild(menu);
-        setTimeout(function () {
-          var menuWidth = menu.offsetWidth;
-          var menuHeight = menu.offsetHeight;
-          var left = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
-          var top = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
-          menu.style.left = Math.max(8, left) + 'px';
-          menu.style.top = Math.max(8, top) + 'px';
-          menu.querySelectorAll('[data-action]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              document.body.removeChild(menu);
-              var action = btn.getAttribute('data-action');
-              var target = item.getAttribute('data-open');
-              if (action === 'edit') {
-                if (window.__airlinkOpenFile) window.__airlinkOpenFile(target);
-                else window.location.href = '/server/' + encodeURIComponent(UUID) + '/files/edit/' + encodePath(target);
-              } else if (action === 'download') {
-                window.location.href = API + '/api/servers/' + encodeURIComponent(UUID) + '/files/download?path=' + encodeURIComponent(target);
-              } else if (action === 'rename') {
-                var newName = prompt('New name', item.querySelector('.file-explorer-name').textContent);
-                if (newName && newName !== item.querySelector('.file-explorer-name').textContent) {
-                  request(apiPath('/rename'), { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ path: target, newName: newName }) })
-                    .then(function () { notify('Renamed', true); load(); })
-                    .catch(function (error) { notify(error.message, false); });
-                }
-              } else if (action === 'delete') {
-                if (confirm('Delete ' + item.querySelector('.file-explorer-name').textContent + '?')) {
-                  request(apiPath(''), { method: 'DELETE', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ path: target }) })
-                    .then(function () { notify('Deleted', true); load(); })
-                    .catch(function (error) { notify(error.message, false); });
-                }
-              }
-            });
-          });
-          document.addEventListener('click', function closeMenu() {
-            document.body.removeChild(menu);
-            document.removeEventListener('click', closeMenu);
-          });
-        }, 10);
-      });
-    });
+  function askConfirm(text) {
+    if (window.modal && window.modal.confirm) return window.modal.confirm(text);
+    return Promise.resolve(window.confirm(text));
   }
   function formatBytes(value) {
     if (!value || value <= 0) return '0 B';
@@ -531,45 +437,249 @@ const FILES_SCRIPT = `(function () {
     while (amount >= 1024 && index < units.length - 1) { amount /= 1024; index += 1; }
     return amount.toFixed(index === 0 ? 0 : 1) + ' ' + units[index];
   }
+  function parentPath() {
+    var parts = path.split('/').filter(Boolean);
+    parts.pop();
+    return '/' + parts.join('/');
+  }
+  function openEntry(target, isFolder) {
+    if (isFolder) { path = target; load(); return; }
+    if (window.__airlinkOpenFile) window.__airlinkOpenFile(target);
+    else window.location.href = fileUrl(target);
+  }
+  function copyPath(target) {
+    function done() { toast('success', 'Path copied', target); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(target).then(done, function () { toast('error', 'Copy failed', 'Your browser blocked the clipboard.'); });
+    } else {
+      toast('error', 'Copy failed', 'Your browser blocked the clipboard.');
+    }
+  }
+  function renderCrumbs() {
+    if (!crumbs) return;
+    crumbs.textContent = '';
+    var parts = path.split('/').filter(Boolean);
+    var current = '';
+    var home = document.createElement('button');
+    home.type = 'button'; home.className = 'link-button'; home.textContent = '/';
+    home.addEventListener('click', function () { if (path !== '/') { path = '/'; load(); } });
+    crumbs.appendChild(home);
+    parts.forEach(function (part) {
+      current += '/' + part;
+      (function (target) {
+        var sep = document.createElement('span');
+        sep.className = 'file-explorer-breadcrumb-sep';
+        sep.textContent = '/';
+        crumbs.appendChild(sep);
+        var button = document.createElement('button');
+        button.type = 'button'; button.className = 'link-button'; button.textContent = part;
+        button.addEventListener('click', function () { if (path !== target) { path = target; load(); } });
+        crumbs.appendChild(button);
+      })(current);
+    });
+    if (upBtn) upBtn.disabled = path === '/';
+  }
+  function renameEntry(target, name) {
+    askPrompt('New name', name).then(function (newName) {
+      if (!newName || newName === name) return;
+      request(apiPath('/rename'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: target, newName: newName }) })
+        .then(function () { toast('success', 'Renamed', name + ' is now ' + newName + '.'); load(); })
+        .catch(function (error) { toast('error', 'Rename failed', error.message); });
+    });
+  }
+  function deleteEntry(target, name) {
+    askConfirm('Delete ' + name + '?').then(function (ok) {
+      if (!ok) return;
+      request(apiPath(''), { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: target }) })
+        .then(function () { toast('success', 'Deleted', name + ' was removed.'); load(); })
+        .catch(function (error) { toast('error', 'Delete failed', error.message); });
+    });
+  }
+  function openMenu(x, y, target, name, isFolder) {
+    if (!window.contextMenu) return;
+    var items = [];
+    if (isFolder) {
+      items.push({ label: 'Open', onSelect: function () { openEntry(target, true); } });
+    } else {
+      items.push({ label: 'Edit', onSelect: function () { openEntry(target, false); } });
+      items.push({ label: 'Download', onSelect: function () {
+        window.location.href = API + '/api/servers/' + encodeURIComponent(UUID) + '/files/download?path=' + encodeURIComponent(target);
+      } });
+    }
+    items.push({ label: 'Copy path', onSelect: function () { copyPath(target); } });
+    items.push({ type: 'separator' });
+    items.push({ label: 'Rename', onSelect: function () { renameEntry(target, name); } });
+    items.push({ label: 'Delete', danger: true, onSelect: function () { deleteEntry(target, name); } });
+    window.contextMenu.open(x, y, { title: name, items: items });
+  }
+  function renderRows() {
+    if (!body) return;
+    body.textContent = '';
+    var query = filterText.toLowerCase();
+    var visible = entries.filter(function (entry) {
+      return !query || String(entry.name).toLowerCase().indexOf(query) !== -1;
+    });
+    if (!visible.length) {
+      var empty = document.createElement('div');
+      empty.className = 'file-explorer-empty';
+      empty.textContent = entries.length ? 'No files match the filter.' : 'This folder is empty. Drop files here to upload them.';
+      body.appendChild(empty);
+      return;
+    }
+    visible.forEach(function (entry) {
+      var isFolder = entry.type === 'directory';
+      var target = (path === '/' ? '' : path.replace(/\/$/, '')) + '/' + entry.name;
+      var row = document.createElement('div');
+      row.className = 'file-row' + (isFolder ? ' is-folder' : '');
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
+      row.setAttribute('data-path', target);
+      row.title = isFolder ? 'Open folder' : 'Open in editor';
+
+      var icon = document.createElement('span');
+      icon.className = 'file-row-icon';
+      icon.textContent = isFolder ? 'DIR' : String(entry.extension || 'file').toUpperCase().slice(0, 4);
+      row.appendChild(icon);
+
+      var name = document.createElement('span');
+      name.className = 'file-row-name';
+      name.textContent = entry.name;
+      row.appendChild(name);
+
+      var meta = document.createElement('span');
+      meta.className = 'file-row-meta';
+      meta.textContent = isFolder ? 'Folder' : formatBytes(entry.size);
+      row.appendChild(meta);
+
+      var more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'file-row-more';
+      more.setAttribute('aria-label', 'Actions for ' + entry.name);
+      more.title = 'More actions';
+      more.textContent = '\\u22ef';
+      more.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var rect = more.getBoundingClientRect();
+        openMenu(rect.left, rect.bottom + 4, target, entry.name, isFolder);
+      });
+      row.appendChild(more);
+
+      row.addEventListener('click', function (e) {
+        if (e.target && e.target.closest && e.target.closest('.file-row-more')) return;
+        openEntry(target, isFolder);
+      });
+      row.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEntry(target, isFolder); }
+      });
+      row.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        openMenu(e.clientX, e.clientY, target, entry.name, isFolder);
+      });
+      body.appendChild(row);
+    });
+  }
   function load() {
     renderCrumbs();
+    if (body) {
+      body.textContent = '';
+      var loading = document.createElement('div');
+      loading.className = 'file-explorer-empty';
+      loading.textContent = 'Loading files…';
+      body.appendChild(loading);
+    }
     request(apiPath('?path=' + encodeURIComponent(path)))
       .then(function (data) {
-        renderRows(data.data && data.data.entries ? data.data.entries : []);
-        if (data.data && data.data.reachable === false) notify(data.data.error || 'Daemon offline', false);
+        var payload = data.data || {};
+        entries = Array.isArray(payload.entries) ? payload.entries : [];
+        if (payload.reachable === false) notify(payload.error || 'Daemon offline.', false);
+        else notify(entries.length + (entries.length === 1 ? ' item' : ' items') + ' · right-click or use the menu for more actions.', true);
+        renderRows();
       })
-      .catch(function (error) { notify(error.message, false); renderRows([]); });
+      .catch(function (error) { notify(error.message, false); entries = []; renderRows(); });
   }
   async function createNode(kind) {
-    var name = await window.modal.prompt(kind === 'folder' ? 'Folder name' : 'File name'); if (!name) return;
+    var name = await askPrompt(kind === 'folder' ? 'Folder name' : 'File name', '');
     if (!name) return;
-    var target = path.replace(/\\/$/, '') + '/' + name;
+    var target = (path === '/' ? '' : path.replace(/\/$/, '')) + '/' + name;
     var url = kind === 'folder' ? apiPath('/mkdir') : apiPath('/save');
     var payload = kind === 'folder' ? { path: target } : { path: target, content: '' };
     request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-      .then(function () { notify('Created ' + name, true); load(); })
-      .catch(function (error) { notify(error.message, false); });
+      .then(function () { toast('success', kind === 'folder' ? 'Folder created' : 'File created', name); load(); })
+      .catch(function (error) { toast('error', 'Could not create ' + kind, error.message); });
+  }
+  function readFile(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || '')); };
+      reader.onerror = function () { reject(new Error('Could not read ' + file.name)); };
+      reader.readAsDataURL(file);
+    });
+  }
+  function uploadFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    var accepted = files.filter(function (file) { return file.size <= 10 * 1024 * 1024; });
+    if (accepted.length < files.length) {
+      toast('error', 'Upload skipped', 'Files over 10 MB are not supported yet.');
+    }
+    if (!accepted.length) return;
+    var pendingId = 'file-upload';
+    if (window.notifications && window.notifications.push) {
+      window.notifications.push({ id: pendingId, key: pendingId, kind: 'pending', title: 'Uploading ' + accepted.length + (accepted.length === 1 ? ' file' : ' files'), message: 'Sending files to the server volume…' });
+    }
+    var succeeded = 0;
+    var failed = 0;
+    function finish() {
+      var title = failed ? 'Upload finished with errors' : 'Upload complete';
+      var text = failed ? succeeded + ' uploaded, ' + failed + ' failed.' : succeeded + (succeeded === 1 ? ' file uploaded.' : ' files uploaded.');
+      if (window.notifications && window.notifications.push) {
+        window.notifications.push({ id: pendingId, key: pendingId, kind: failed ? 'error' : 'success', title: title, message: text });
+      } else {
+        toast(failed ? 'error' : 'success', title, text);
+      }
+      load();
+    }
+    function send(index) {
+      if (index >= accepted.length) { finish(); return; }
+      var file = accepted[index];
+      readFile(file)
+        .then(function (content) {
+          return request(apiPath('/upload'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: path, fileName: file.name, fileContent: content }) });
+        })
+        .then(function () { succeeded += 1; })
+        .catch(function (error) { failed += 1; toast('error', 'Upload failed', file.name + ': ' + (error.message || 'unknown error')); })
+        .then(function () {
+          if (index + 1 < accepted.length && window.notifications && window.notifications.push) {
+            window.notifications.push({ id: pendingId, key: pendingId, kind: 'pending', title: 'Uploading files', message: 'Uploaded ' + (index + 1) + ' of ' + accepted.length + '…' });
+          }
+          send(index + 1);
+        });
+    }
+    send(0);
   }
   var newFile = document.getElementById('new-file');
   var newFolder = document.getElementById('new-folder');
   var refresh = document.getElementById('file-refresh');
-  if (newFile) newFile.addEventListener('click', async function () { await createNode('file'); });
-  if (newFolder) newFolder.addEventListener('click', async function () { await createNode('folder'); });
+  if (newFile) newFile.addEventListener('click', function () { createNode('file'); });
+  if (newFolder) newFolder.addEventListener('click', function () { createNode('folder'); });
   if (refresh) refresh.addEventListener('click', load);
+  if (upBtn) upBtn.addEventListener('click', function () { if (path !== '/') { path = parentPath(); load(); } });
+  if (filterInput) filterInput.addEventListener('input', function () { filterText = filterInput.value || ''; renderRows(); });
   if (upload) upload.addEventListener('change', function () {
-    var file = upload.files && upload.files[0];
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) { notify('Files over 10 MB are not supported yet.', false); return; }
-    var reader = new FileReader();
-    reader.onload = function () {
-      request(apiPath('/upload'), { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: path, fileName: file.name, fileContent: String(reader.result || '') }) })
-        .then(function () { notify('Uploaded ' + file.name, true); load(); })
-        .catch(function (error) { notify(error.message, false); });
-    };
-    reader.readAsDataURL(file);
+    uploadFiles(upload.files);
     upload.value = '';
   });
+  if (dropZone) {
+    dropZone.addEventListener('dragenter', function (e) { e.preventDefault(); dragDepth += 1; dropZone.classList.add('is-dragover'); });
+    dropZone.addEventListener('dragover', function (e) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
+    dropZone.addEventListener('dragleave', function () { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) dropZone.classList.remove('is-dragover'); });
+    dropZone.addEventListener('drop', function (e) {
+      e.preventDefault();
+      dragDepth = 0;
+      dropZone.classList.remove('is-dragover');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
+    });
+  }
   load();
   function refreshFromWindow() { load(); }
   function onFilesLeave() {
@@ -1358,7 +1468,10 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
           <div class="stats-card overflow-hidden card relative" style="--i:1">
             <div class="relative z-10">
               <h2 class="text-sm font-medium text-neutral-500 dark:text-neutral-400">IP address</h2>
-              <p id="server-ip-text" class="mt-1 text-sm font-medium font-mono tracking-tight text-neutral-800 dark:text-white break-all">{ipText}</p>
+              <div class="ip-line">
+                <p id="server-ip-text" class="text-sm font-medium font-mono tracking-tight text-neutral-800 dark:text-white break-all">{ipText}</p>
+                <button type="button" id="copy-ip-btn" class="button button-small" title="Copy IP address">Copy</button>
+              </div>
             </div>
           </div>
 
@@ -1402,27 +1515,23 @@ function FilesTab({ files }: { files?: ServerFiles | null }) {
   return (
     <section class="file-explorer" id="file-manager">
       <div class="file-explorer-toolbar">
-        <div class="file-explorer-breadcrumb" id="file-breadcrumb">/</div>
+        <div class="file-explorer-breadcrumb" id="file-breadcrumb" />
         <div class="file-explorer-actions">
-          <button type="button" id="new-folder" class="file-explorer-btn" title="New Folder">
-            <span class="file-explorer-btn-icon">+</span> Folder
-          </button>
-          <button type="button" id="new-file" class="file-explorer-btn" title="New File">
-            <span class="file-explorer-btn-icon">+</span> File
-          </button>
-          <label class="file-explorer-btn file-explorer-upload" title="Upload">
-            <span class="file-explorer-btn-icon">↑</span> Upload
-            <input id="file-upload" type="file" hidden />
+          <input id="file-filter" class="file-explorer-filter" type="search" placeholder="Filter files…" autocomplete="off" aria-label="Filter files" />
+          <button type="button" id="file-up" class="file-explorer-btn" title="Go to the parent folder" disabled>&larr; Up</button>
+          <button type="button" id="new-folder" class="file-explorer-btn" title="New folder">+ Folder</button>
+          <button type="button" id="new-file" class="file-explorer-btn" title="New file">+ File</button>
+          <label class="file-explorer-btn file-explorer-upload" title="Upload files (up to 10 MB each)">
+            Upload
+            <input id="file-upload" type="file" multiple hidden />
           </label>
-          <button type="button" id="file-refresh" class="file-explorer-btn" title="Refresh">
-            <span class="file-explorer-btn-icon">↻</span>
-          </button>
+          <button type="button" id="file-refresh" class="file-explorer-btn" title="Refresh">Refresh</button>
         </div>
       </div>
       <p id="file-message" class="file-message">
-        {files?.reachable === false ? files.error : 'Browse the server volume. Files up to 10 MB can be uploaded.'}
+        {files?.reachable === false ? files.error : 'Drop files on this list to upload them. Right-click a file for more actions.'}
       </p>
-      <div class="file-explorer-body">
+      <div class="file-explorer-body" id="file-drop">
         <div class="file-explorer-grid" id="file-rows" />
       </div>
       <script dangerouslySetInnerHTML={{ __html: FILES_SCRIPT }} />

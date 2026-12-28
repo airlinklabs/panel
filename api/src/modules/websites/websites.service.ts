@@ -167,11 +167,14 @@ export function ensureWebsiteSchema(): Promise<void> {
         CREATE TABLE IF NOT EXISTS "WebsiteDomain" (
           "id" INTEGER PRIMARY KEY AUTOINCREMENT,
           "websiteId" INTEGER NOT NULL,
-          "domain" TEXT NOT NULL UNIQUE,
+          "domain" TEXT NOT NULL,
           "ssl" TEXT NOT NULL DEFAULT 'letsencrypt',
           "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         )
       `);
+      await prisma.$executeRawUnsafe(
+        'CREATE UNIQUE INDEX IF NOT EXISTS "WebsiteDomain_domain_key" ON "WebsiteDomain" ("domain")',
+      );
     })().catch((error) => {
       schemaReady = null;
       throw error;

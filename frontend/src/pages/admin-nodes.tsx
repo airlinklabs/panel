@@ -49,51 +49,6 @@ export function AdminNodesPage({ user, nodes, daemon, loadError, settings, path,
       <Flash message={notice} kind="success" />
       <Flash message={error} />
 
-      {daemon && (
-        <section
-          class={`card section-spacing update-card${daemonBuilding ? ' update-card-available' : ''}`}
-          data-daemon-building={daemonBuilding ? '1' : '0'}
-        >
-          <div class="card-heading">
-            <div>
-              <h2>Daemon release</h2>
-              {daemonBuilding ? (
-                <p class="muted small">{daemon.message || 'Building the daemon from the latest GitHub source...'}</p>
-              ) : daemon.state === 'error' ? (
-                <p class="muted small">{daemon.message || 'The last daemon build failed.'}</p>
-              ) : daemon.version ? (
-                <p class="muted small">
-                  Daemon {daemon.versionLabel || `v${daemon.version}`}
-                  {daemon.asset ? ` for ${daemon.asset}` : ''}
-                  {daemon.builtAt ? ` · built ${new Date(daemon.builtAt).toLocaleString()}` : ''}. The panel pulls the
-                  latest daemon source from GitHub and builds it automatically.
-                </p>
-              ) : (
-                <p class="muted small">
-                  {daemon.message ||
-                    'No daemon build yet. The panel clones the daemon repository from GitHub and builds it on start.'}
-                </p>
-              )}
-            </div>
-            <form method="post" action="/admin/nodes/daemon/rebuild" class="inline-form">
-              <button type="submit" class="button button-primary" disabled={daemonBuilding}>
-                {daemonBuilding ? 'Building...' : 'Pull latest & build'}
-              </button>
-            </form>
-          </div>
-          {daemon.state === 'error' && daemon.log.length > 0 && (
-            <pre class="update-commits mono small">{daemon.log.join('\n')}</pre>
-          )}
-          {daemon.hostAsset && (
-            <p class="muted small">
-              Nodes download this build from{' '}
-              <a href={`/install/daemon/${daemon.hostAsset}`}>/install/daemon/{daemon.hostAsset}</a>. To update a node,
-              run its setup command again on the node machine.
-            </p>
-          )}
-        </section>
-      )}
-
       {loadError ? (
         <EmptyState
           title="Could not load nodes"
@@ -159,6 +114,75 @@ export function AdminNodesPage({ user, nodes, daemon, loadError, settings, path,
             </div>
           </section>
         </>
+      )}
+
+      {daemon && (
+        <section
+          class="card section-spacing"
+          data-daemon-building={daemonBuilding ? '1' : '0'}
+        >
+          <div class="card-heading">
+            <div>
+              <h2>Daemon release</h2>
+              <p class="muted small">
+                The panel pulls the latest daemon source from GitHub and builds it automatically.
+              </p>
+            </div>
+            <form method="post" action="/admin/nodes/daemon/rebuild" class="inline-form">
+              <button type="submit" class="button button-primary" disabled={daemonBuilding}>
+                {daemonBuilding ? 'Building...' : 'Pull latest & build'}
+              </button>
+            </form>
+          </div>
+          <dl class="stats-grid">
+            <div>
+              <dt>Status</dt>
+              <dd>
+                {daemonBuilding
+                  ? 'Building'
+                  : daemon.state === 'error'
+                    ? 'Build failed'
+                    : daemon.version
+                      ? 'Ready'
+                      : 'Not built'}
+              </dd>
+            </div>
+            <div>
+              <dt>Version</dt>
+              <dd>{daemon.version ? (daemon.versionLabel || `v${daemon.version}`) : '-'}</dd>
+            </div>
+            <div>
+              <dt>Asset</dt>
+              <dd>{daemon.asset || '-'}</dd>
+            </div>
+            <div>
+              <dt>Built</dt>
+              <dd>{daemon.builtAt ? new Date(daemon.builtAt).toLocaleString() : '-'}</dd>
+            </div>
+          </dl>
+          {daemonBuilding && (
+            <p class="muted small">{daemon.message || 'Building the daemon from the latest GitHub source...'}</p>
+          )}
+          {!daemonBuilding && daemon.state === 'error' && (
+            <p class="muted small">{daemon.message || 'The last daemon build failed.'}</p>
+          )}
+          {!daemonBuilding && !daemon.version && daemon.state !== 'error' && (
+            <p class="muted small">
+              {daemon.message ||
+                'No daemon build yet. The panel clones the daemon repository from GitHub and builds it on start.'}
+            </p>
+          )}
+          {daemon.state === 'error' && daemon.log.length > 0 && (
+            <pre class="update-commits mono small">{daemon.log.join('\n')}</pre>
+          )}
+          {daemon.hostAsset && (
+            <p class="muted small">
+              Nodes download this build from{' '}
+              <a href={`/install/daemon/${daemon.hostAsset}`}>/install/daemon/{daemon.hostAsset}</a>. To update a node,
+              run its setup command again on the node machine.
+            </p>
+          )}
+        </section>
       )}
       <script dangerouslySetInnerHTML={{ __html: DAEMON_SCRIPT }} />
     </Layout>

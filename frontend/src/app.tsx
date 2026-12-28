@@ -551,7 +551,21 @@ export function createApp() {
   };
 
   app.get('/websites', async (c) => {
-    return c.redirect('/dashboard');
+    const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
+    if (!user) return c.redirect('/login');
+    const result = await apiJson<{ data?: Website[] }>(c, '/api/websites').catch(() => null);
+    const websites = result?.ok ? (result.data?.data ?? []) : [];
+    return c.html(
+      <WebsitesPage
+        user={user}
+        websites={websites}
+        loadError={!result?.ok}
+        settings={settings}
+        path={c.req.path}
+        notice={c.req.query('notice')}
+        error={c.req.query('error')}
+      />,
+    );
   });
 
   app.get('/websites/create', async (c) => {

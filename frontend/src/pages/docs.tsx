@@ -63,11 +63,11 @@ const MCP_PROMPTS = [
 
 const WEBSITE_KINDS = [
   { glyph: '</>', kind: 'static', label: 'Static site', detail: 'HTML, CSS and JS served by nginx.' },
-  { glyph: 'php', kind: 'php', label: 'PHP / Apache', detail: 'PHP 8.3 on Apache with .htaccess support.' },
+  { glyph: 'PHP', kind: 'php', label: 'PHP / Apache', detail: 'PHP 8.3 on Apache with .htaccess support.' },
   { glyph: 'JS', kind: 'node', label: 'Node.js', detail: 'Node 22 app: npm install and npm start.' },
-  { glyph: 'Py', kind: 'python', label: 'Python', detail: 'Python 3.12 app from app.py.' },
-  { glyph: 'Docker', kind: 'docker', label: 'Docker image', detail: 'Any image you already built.' },
-  { glyph: 'Proxy', kind: 'proxy', label: 'Reverse proxy', detail: 'Forward a domain to any upstream URL.' },
+  { glyph: 'PY', kind: 'python', label: 'Python', detail: 'Python 3.12 app from app.py.' },
+  { glyph: 'DK', kind: 'docker', label: 'Docker image', detail: 'Any image you already built.' },
+  { glyph: 'RX', kind: 'proxy', label: 'Reverse proxy', detail: 'Forward a domain to any upstream URL.' },
 ];
 
 function methodClass(method: string): string {
@@ -79,14 +79,21 @@ function authLabel(description: string | undefined): string {
   return match ? match[1] : '';
 }
 
+function cleanDescription(description: string | undefined): string {
+  return (description ?? '').replace(/^Auth:\s*[a-z-]+\s*\.?\s*/i, '').trim();
+}
+
 function tagSlug(tag: string): string {
   return `api-${tag.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 }
 
-function CodeBlock({ code }: { code: string }) {
+function CodeBlock({ code, label }: { code: string; label?: string }) {
   return (
     <div class="docs-code-wrap">
-      <button type="button" class="docs-copy">Copy</button>
+      <div class="docs-code-head">
+        <span class="docs-code-label">{label || 'Code'}</span>
+        <button type="button" class="docs-copy">Copy</button>
+      </div>
       <pre class="docs-code">{code}</pre>
     </div>
   );
@@ -96,7 +103,8 @@ const DOCS_SCRIPT = `
 (function () {
   document.querySelectorAll('.docs-copy').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      var pre = btn.parentElement && btn.parentElement.querySelector('pre');
+      var wrap = btn.closest('.docs-code-wrap') || btn.parentElement;
+      var pre = wrap && wrap.querySelector('pre');
       if (!pre) return;
       var text = pre.textContent || '';
       var done = function () {
@@ -233,9 +241,29 @@ export function DocsPage({ user, settings, path, doc }: Props) {
   const mcp = await airlink.mcp('tools/list');
 </script>`;
 
-  const clientCurlExample = `# List your own servers\ncurl -H "Authorization: Bearer al_your_api_key" \\\n  ${origin}/api/client/servers\n\n# Restart one of your servers\ncurl -X POST -H "Authorization: Bearer al_your_api_key" \\\n  ${origin}/api/client/servers/<uuid>/power/restart\n\n# Write a file on one of your servers\ncurl -X POST -H "Authorization: Bearer al_your_api_key" \\\n  -H "Content-Type: application/json" \\\n  -d '{"path":"/server.properties","content":"motd=Hello"}' \\\n  ${origin}/api/client/servers/<uuid>/files/save`;
+  const clientCurlExample = `# List your own servers
+curl -H "Authorization: Bearer al_your_api_key" \\
+  ${origin}/api/client/servers
 
-  const applicationCurlExample = `# List all users (admin key only)\ncurl -H "Authorization: Bearer al_admin_key" \\\n  ${origin}/api/application/users\n\n# Create a user\ncurl -X POST -H "Authorization: Bearer al_admin_key" \\\n  -H "Content-Type: application/json" \\\n  -d '{"email":"new@example.com","username":"newuser","password":"..."}' \\\n  ${origin}/api/application/users`;
+# Restart one of your servers
+curl -X POST -H "Authorization: Bearer al_your_api_key" \\
+  ${origin}/api/client/servers/<uuid>/power/restart
+
+# Write a file on one of your servers
+curl -X POST -H "Authorization: Bearer al_your_api_key" \\
+  -H "Content-Type: application/json" \\
+  -d '{"path":"/server.properties","content":"motd=Hello"}' \\
+  ${origin}/api/client/servers/<uuid>/files/save`;
+
+  const applicationCurlExample = `# List all users (admin key only)
+curl -H "Authorization: Bearer al_admin_key" \\
+  ${origin}/api/application/users
+
+# Create a user
+curl -X POST -H "Authorization: Bearer al_admin_key" \\
+  -H "Content-Type: application/json" \\
+  -d '{"email":"new@example.com","username":"newuser","password":"..."}' \\
+  ${origin}/api/application/users`;
 
   const mcpCallExample = JSON.stringify(
     {
@@ -259,13 +287,14 @@ export function DocsPage({ user, settings, path, doc }: Props) {
 
   const base = origin.startsWith('http') ? origin : '/api';
   const toolGroups: Array<McpTool['group']> = ['Websites', 'Servers', 'Panel'];
+  const openApiHref = doc ? `${origin}/api/openapi.json` : '/api/openapi.json';
 
   return (
     <Layout title="API docs" user={user} settings={settings} path={path}>
       <PageHeader
-        title="Developer docs"
-        subtitle="The Airlink REST API, the MCP server for AI agents, and the website hosting workflow."
-        action={{ label: 'OpenAPI JSON', href: doc ? `${origin}/api/openapi.json` : '/api/openapi.json' }}
+        title="API docs"
+        subtitle="The Airlink REST API, the MCP server for AI agents and the website hosting workflow."
+        action={{ label: 'OpenAPI JSON', href: doc ? openApiHref : '/api/openapi.json' }}
       />
 
       <div class="docs-shell">
@@ -275,37 +304,28 @@ export function DocsPage({ user, settings, path, doc }: Props) {
           <a href="#auth">Authentication</a>
           <a href="#quickstart">Quick start</a>
           <a href="#websites">Website hosting</a>
-          <a href="#apis">Client API</a>
+          <a href="#apis">Client &amp; Application API</a>
           <a href="#mcp">MCP for AI agents</a>
           <a href="#endpoints">REST endpoints</a>
-          <span class="docs-nav-title docs-nav-title-sub">Endpoint groups</span>
-          {groups.map((group) => (
-            <a href={`#${tagSlug(group.tag)}`} class="docs-nav-sub">
-              {group.tag} <span>{group.rows.length}</span>
-            </a>
-          ))}
+          {groups.length > 0 && (
+            <>
+              <span class="docs-nav-title docs-nav-title-sub">Endpoint groups</span>
+              {groups.map((group) => (
+                <a href={`#${tagSlug(group.tag)}`} class="docs-nav-sub">
+                  {group.tag} <span>{group.rows.length}</span>
+                </a>
+              ))}
+            </>
+          )}
         </aside>
 
         <div class="docs-content">
-          <section class="docs-hero" id="overview">
-            <div class="docs-hero-copy">
-              <span class="docs-eyebrow">Developer docs</span>
-              <h2>Build on Airlink, or let an AI agent build for you.</h2>
-              <p>
-                Every panel screen uses the same JSON API. The built-in MCP server lets an AI
-                client deploy websites, add domains with HTTPS and control servers from a single
-                prompt.
-              </p>
-              <div class="docs-hero-actions">
-                <a class="button button-primary" href="#mcp">Connect an AI agent</a>
-                <a class="button" href="#apis">Client &amp; Application API</a>
-                <a class="button" href="/websites">Open website manager</a>
-                <a class="button" href={doc ? `${origin}/api/openapi.json` : '/api/openapi.json'} target="_blank" rel="noreferrer">
-                  OpenAPI JSON
-                </a>
-              </div>
-            </div>
-            <dl class="docs-hero-stats">
+          <section class="card docs-section" id="overview">
+            <p class="docs-lead">
+              Every panel screen uses the same JSON API. The built-in MCP server lets an AI client
+              deploy websites, add domains with HTTPS and control servers from one prompt.
+            </p>
+            <dl class="docs-facts">
               <div><dt>Base URL</dt><dd class="mono">{base}</dd></div>
               <div><dt>MCP endpoint</dt><dd class="mono">POST /api/mcp</dd></div>
               <div><dt>REST endpoints</dt><dd>{totalEndpoints}</dd></div>
@@ -314,32 +334,33 @@ export function DocsPage({ user, settings, path, doc }: Props) {
           </section>
 
           {!doc && (
-            <section class="card docs-block">
-              <h2>OpenAPI document unavailable</h2>
+            <section class="card docs-section">
+              <div class="docs-section-head">
+                <h2>OpenAPI document unavailable</h2>
+              </div>
               <p class="muted small">
                 The frontend could not load <code>/api/openapi.json</code>. Check that the API is running.
               </p>
             </section>
           )}
 
-          <section class="card docs-block" id="auth">
-            <div class="docs-block-head">
+          <section class="card docs-section" id="auth">
+            <div class="docs-section-head">
               <h2>Authentication</h2>
               <p class="muted small">
-                Use the API from inside this panel with the session cookie, or from scripts and
-                agents with an API key. Responses use <code>{'{ data }'}</code> on success and
-                <code> {'{ error, code }'}</code> on failure.
+                Use the session cookie inside this panel, or an API key from scripts and agents.
+                Responses use <code>{'{ data }'}</code> on success and <code>{'{ error, code }'}</code> on failure.
               </p>
             </div>
             <div class="docs-two-col">
               <div class="docs-tile">
                 <span class="docs-tile-tag">Browser session</span>
-                <strong>Cookie: connect.sid</strong>
+                <strong class="mono">Cookie: connect.sid</strong>
                 <p class="muted small">Sent automatically by the panel. Every panel screen uses this.</p>
               </div>
               <div class="docs-tile">
                 <span class="docs-tile-tag">API key</span>
-                <strong>Authorization: Bearer al_…</strong>
+                <strong class="mono">Authorization: Bearer al_…</strong>
                 <p class="muted small">
                   Create keys in <a href="/admin/api-keys">API keys</a>. Each key holds permissions
                   such as <code>airlink.api.websites.write</code>, <code>airlink.api.servers.*</code>{' '}
@@ -349,22 +370,22 @@ export function DocsPage({ user, settings, path, doc }: Props) {
             </div>
           </section>
 
-          <section class="card docs-block" id="quickstart">
-            <div class="docs-block-head">
+          <section class="card docs-section" id="quickstart">
+            <div class="docs-section-head">
               <h2>Quick start</h2>
               <p class="muted small">Deploy a website from the command line with one request.</p>
             </div>
-            <CodeBlock code={curlExample} />
+            <CodeBlock label="cURL" code={curlExample} />
             <h3 class="docs-subhead">Browser client library</h3>
             <p class="muted small">
               Include <code>/js/airlink.js</code> in any page. It has no dependencies and wraps the
               same endpoints.
             </p>
-            <CodeBlock code={clientExample} />
+            <CodeBlock label="HTML" code={clientExample} />
           </section>
 
-          <section class="card docs-block" id="websites">
-            <div class="docs-block-head">
+          <section class="card docs-section" id="websites">
+            <div class="docs-section-head">
               <h2>Website hosting</h2>
               <p class="muted small">
                 Each website runs as one container on a node (<code>airlink-web-&lt;id&gt;</code>).
@@ -376,7 +397,7 @@ export function DocsPage({ user, settings, path, doc }: Props) {
             <div class="docs-kind-grid">
               {WEBSITE_KINDS.map((entry) => (
                 <div class="docs-kind" key={entry.kind}>
-                  <span class={`website-tile kind-${entry.kind}`} aria-hidden="true">{entry.glyph}</span>
+                  <span class="docs-kind-glyph" aria-hidden="true">{entry.glyph}</span>
                   <div>
                     <strong>{entry.label}</strong>
                     <p class="muted small">{entry.detail}</p>
@@ -392,8 +413,8 @@ export function DocsPage({ user, settings, path, doc }: Props) {
             </ol>
           </section>
 
-          <section class="card docs-block" id="apis">
-            <div class="docs-block-head">
+          <section class="card docs-section" id="apis">
+            <div class="docs-section-head">
               <h2>Client API and Application API</h2>
               <p class="muted small">
                 Two API-key APIs for tools, bots and scripts. Both take the key as{' '}
@@ -407,9 +428,9 @@ export function DocsPage({ user, settings, path, doc }: Props) {
                 <span class="docs-tile-tag">Client API: every user</span>
                 <strong class="mono">/api/client</strong>
                 <p class="muted small">
-                  For users without admin. Sees and controls only the owner's own servers and
+                  For users without admin. Sees and controls only the owner&apos;s own servers and
                   websites: list, power, console, files, startup, backups, SFTP, players, websites,
-                  domains, HTTPS, logs and the owner's profile.
+                  domains, HTTPS, logs and the owner&apos;s profile.
                 </p>
                 <p class="muted small">
                   Each user creates keys on the <a href="/account#api-keys">Account</a> page. Own
@@ -431,9 +452,9 @@ export function DocsPage({ user, settings, path, doc }: Props) {
               </div>
             </div>
             <h3 class="docs-subhead">Client API examples</h3>
-            <CodeBlock code={clientCurlExample} />
+            <CodeBlock label="cURL" code={clientCurlExample} />
             <h3 class="docs-subhead">Application API examples</h3>
-            <CodeBlock code={applicationCurlExample} />
+            <CodeBlock label="cURL" code={applicationCurlExample} />
             <p class="muted small">
               Every endpoint under <code>/api/servers</code>, <code>/api/websites</code> and{' '}
               <code>/api/account</code> is also at <code>/api/client/…</code> (own resources) and{' '}
@@ -442,8 +463,8 @@ export function DocsPage({ user, settings, path, doc }: Props) {
             </p>
           </section>
 
-          <section class="card docs-block docs-mcp" id="mcp">
-            <div class="docs-block-head">
+          <section class="card docs-section" id="mcp">
+            <div class="docs-section-head">
               <h2>MCP for AI agents</h2>
               <p class="muted small">
                 Airlink runs a Model Context Protocol server at <code>POST /api/mcp</code> (JSON-RPC 2.0
@@ -452,11 +473,11 @@ export function DocsPage({ user, settings, path, doc }: Props) {
                 AI client an API key with <code>airlink.api.websites.*</code> (and{' '}
                 <code>airlink.api.servers.*</code> for game servers) and tell it what you want.
                 An own key from the <a href="/account#api-keys">Account</a> page works too: the
-                tools then only see the owner's own servers and websites.
+                tools then only see the owner&apos;s own servers and websites.
               </p>
             </div>
 
-            <div class="docs-prompt-demo">
+            <div class="docs-prompt">
               <span class="docs-tile-tag">Example prompt to your AI</span>
               <blockquote>&ldquo;{agentPrompt}&rdquo;</blockquote>
               <p class="muted small">
@@ -468,20 +489,20 @@ export function DocsPage({ user, settings, path, doc }: Props) {
 
             <h3 class="docs-subhead">Connect a client</h3>
             <p class="muted small">Clients that speak Streamable HTTP (Claude Code, Cursor, Windsurf and others):</p>
-            <CodeBlock code={mcpHttpConfig} />
-            <p class="muted small section-spacing">Clients that only start stdio servers (Claude Desktop and others) with <code>mcp-remote</code>:</p>
-            <CodeBlock code={mcpStdioConfig} />
-            <p class="muted small section-spacing">Claude Code one-liner:</p>
-            <CodeBlock code={`claude mcp add --transport http airlink ${mcpUrl} \\\n  --header "Authorization: Bearer al_your_api_key"`} />
+            <CodeBlock label="JSON" code={mcpHttpConfig} />
+            <p class="muted small">Clients that only start stdio servers (Claude Desktop and others) with <code>mcp-remote</code>:</p>
+            <CodeBlock label="JSON" code={mcpStdioConfig} />
+            <p class="muted small">Claude Code one-liner:</p>
+            <CodeBlock label="Shell" code={`claude mcp add --transport http airlink ${mcpUrl} \\\n  --header "Authorization: Bearer al_your_api_key"`} />
 
             <h3 class="docs-subhead">What a tool call looks like</h3>
-            <CodeBlock code={mcpCallExample} />
+            <CodeBlock label="JSON" code={mcpCallExample} />
 
             <h3 class="docs-subhead">Tools ({MCP_TOOLS.length})</h3>
             {toolGroups.map((toolGroup) => (
               <div class="docs-tool-group" key={toolGroup}>
                 <span class="docs-tool-group-title">{toolGroup}</span>
-                <div class="table-wrap">
+                <div class="docs-table-wrap">
                   <table class="table docs-table">
                     <thead>
                       <tr><th>Tool</th><th>Permission</th><th>What it does</th></tr>
@@ -501,7 +522,7 @@ export function DocsPage({ user, settings, path, doc }: Props) {
             ))}
 
             <h3 class="docs-subhead">Prompts ({MCP_PROMPTS.length})</h3>
-            <div class="table-wrap">
+            <div class="docs-table-wrap">
               <table class="table docs-table">
                 <thead><tr><th>Prompt</th><th>What it prepares</th></tr></thead>
                 <tbody>
@@ -516,7 +537,7 @@ export function DocsPage({ user, settings, path, doc }: Props) {
             </div>
           </section>
 
-          <section id="endpoints">
+          <section id="endpoints" class="docs-endpoints">
             <div class="docs-endpoints-head">
               <div>
                 <h2>REST endpoints</h2>
@@ -525,7 +546,7 @@ export function DocsPage({ user, settings, path, doc }: Props) {
                 </p>
               </div>
               <label class="docs-filter">
-                <input id="docsEndpointFilter" type="search" placeholder="Filter endpoints…" autocomplete="off" />
+                <input id="docsEndpointFilter" type="search" placeholder="Filter endpoints…" autocomplete="off" aria-label="Filter endpoints" />
               </label>
             </div>
             <p id="docsNoResults" class="muted small" hidden>No endpoints match your filter.</p>
@@ -536,37 +557,43 @@ export function DocsPage({ user, settings, path, doc }: Props) {
                   <h3>{group.tag}</h3>
                   <span class="docs-group-count">{group.rows.length}</span>
                 </div>
-                {group.rows.map((row) => (
-                  <details
-                    class="docs-endpoint"
-                    data-endpoint
-                    data-search={`${row.method} ${row.path} ${row.op.summary ?? ''} ${group.tag}`.toLowerCase()}
-                    key={`${row.method}-${row.path}`}
-                  >
-                    <summary>
-                      <span class={methodClass(row.method)}>{row.method}</span>
-                      <span class="docs-endpoint-main">
-                        <span class="docs-path">{row.path}</span>
-                        {row.op.summary && <span class="docs-summary">{row.op.summary}</span>}
-                      </span>
-                      <span class="docs-chevron" aria-hidden="true">›</span>
-                    </summary>
-                    <div class="docs-endpoint-body">
-                      <div class="docs-endpoint-meta">
-                        {authLabel(row.op.description) && (
-                          <span class="docs-auth-badge">{authLabel(row.op.description)}</span>
-                        )}
+                {group.rows.map((row) => {
+                  const auth = authLabel(row.op.description);
+                  const description = cleanDescription(row.op.description);
+                  return (
+                    <details
+                      class="docs-endpoint"
+                      data-endpoint
+                      data-search={`${row.method} ${row.path} ${row.op.summary ?? ''} ${group.tag}`.toLowerCase()}
+                      key={`${row.method}-${row.path}`}
+                    >
+                      <summary>
+                        <span class={methodClass(row.method)}>{row.method}</span>
+                        <span class="docs-endpoint-main">
+                          <span class="docs-path">{row.path}</span>
+                          {row.op.summary && <span class="docs-summary">{row.op.summary}</span>}
+                        </span>
+                        <span class="docs-chevron" aria-hidden="true">›</span>
+                      </summary>
+                      <div class="docs-endpoint-body">
+                        <div class="docs-endpoint-meta">
+                          {auth && <span class="docs-auth-badge">{auth}</span>}
+                          {description && <span class="docs-endpoint-desc">{description}</span>}
+                        </div>
                         {row.op.parameters && row.op.parameters.length > 0 && (
-                          <span class="mono small">
+                          <div class="docs-params">
                             {row.op.parameters.map((parameter) => (
-                              `${parameter.in === 'query' ? '?' : ':'}${parameter.name}${parameter.required ? '' : ' (optional)'}`
-                            )).join('  ')}
-                          </span>
+                              <span class="docs-param mono small">
+                                {parameter.in === 'query' ? '?' : ':'}{parameter.name}
+                                {parameter.required ? '' : ' (optional)'}
+                              </span>
+                            ))}
+                          </div>
                         )}
                       </div>
-                    </div>
-                  </details>
-                ))}
+                    </details>
+                  );
+                })}
               </section>
             ))}
           </section>

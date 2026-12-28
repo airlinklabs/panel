@@ -225,3 +225,29 @@ model SftpCredential {
   createdAt DateTime @default(now())
   server    Server   @relation(fields: [serverId], references: [UUID])
 }
+
+model Website {
+  id            Int      @id @default(autoincrement())
+  userId        Int
+  name          String
+  kind          String   @default("static")
+  image         String?
+  containerPort Int      @default(80)
+  hostPort      Int
+  command       String?
+  upstream      String?
+  env           String   @default("{}")
+  status        String   @default("stopped")
+  lastError     String?
+  nodeId        Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now())
+}
+
+model WebsiteDomain {
+  id        Int      @id @default(autoincrement())
+  websiteId Int
+  domain    String   @unique
+  ssl       String   @default("letsencrypt")
+  createdAt DateTime @default(now())
+}

@@ -62,7 +62,7 @@ export function WebsitesPage({ user, websites, loadError, settings, path, notice
       <PageHeader
         title="Websites"
         subtitle="Host static sites, PHP, Node.js, Python and Docker apps on your nodes, with domains and free HTTPS."
-        action={{ label: 'New website', href: '/websites/create', primary: true }}
+        action={user.isAdmin ? { label: 'New website', href: '/websites/create', primary: true } : undefined}
       />
       <Flash message={notice} kind="success" />
       <Flash message={error} />
@@ -87,7 +87,7 @@ export function WebsitesPage({ user, websites, loadError, settings, path, notice
                 Pick a website type, add your files, and connect a domain. The node daemon runs
                 the site in a container and Caddy gives every domain its HTTPS certificate.
               </p>
-              <a class="button button-primary" href="/websites/create">Create your first website</a>
+              {user.isAdmin && <a class="button button-primary" href="/websites/create">Create your first website</a>}
             </section>
           ) : (
             <section class="website-grid section-spacing">
@@ -240,6 +240,69 @@ export function WebsiteCreatePage({ user, kinds, nodes, isAdmin, settings, path,
   );
 }
 
+const DETAIL_SCRIPT = `
+(function () {
+  function toast(kind, title, text) {
+    if (window.notifications && window.notifications.push) {
+      window.notifications.push({ kind: kind, title: title, message: text });
+    }
+  }
+  function copyText(text) {
+    if (!text) return;
+    function done() { toast('success', 'Copied', text.length > 80 ? text.slice(0, 80) + '…' : text); }
+    function fallback() {
+      var area = document.createElement('textarea');
+      area.value = text; area.setAttribute('readonly', '');
+      area.style.position = 'fixed'; area.style.top = '-1000px'; area.style.opacity = '0';
+      document.body.appendChild(area); area.select();
+      try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+      document.body.removeChild(area);
+      done();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { toast('error', 'Copy failed', 'Your browser blocked the clipboard.'); });
+    } else {
+      fallback();
+    }
+  }
+  document.querySelectorAll('[data-copy-value]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var value = btn.getAttribute('data-copy-value') || '';
+      var original = btn.textContent;
+      copyText(value);
+      btn.textContent = 'Copied';
+      setTimeout(function () { btn.textContent = original; }, 1400);
+    });
+  });
+  document.querySelectorAll('[data-copy-target]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.getElementById(btn.getAttribute('data-copy-target') || '');
+      if (el) copyText(el.textContent || '');
+    });
+  });
+  var pick = document.getElementById('website-file-pick');
+  if (pick) pick.addEventListener('change', function () {
+    var file = pick.files && pick.files[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast('error', 'File too large', 'Pick a text file up to 5 MB.');
+      pick.value = '';
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var pathInput = document.getElementById('website-file-path');
+      var contentInput = document.getElementById('website-file-content');
+      if (pathInput && !pathInput.value) pathInput.value = file.name;
+      if (contentInput) contentInput.value = String(reader.result || '');
+      toast('info', 'File loaded', file.name + ' is now in the editor. Press "Write file" to save it to the site.');
+    };
+    reader.onerror = function () { toast('error', 'Could not read file', file.name); };
+    reader.readAsText(file);
+    pick.value = '';
+  });
+})();`;
+
 type DetailProps = {
   user: SessionUser;
   site: Website;
@@ -267,16 +330,22 @@ export function WebsiteDetailPage({ user, site, logs, logsError, settings, path,
       <Flash message={notice} kind="success" />
       <Flash message={error} />
 
-      <section class="card website-actions section-spacing">
-        <div class="website-status-line">
-          <span class={`badge badge-${statusTone(site.status)}`}>{site.status}</span>
-          {site.url && (
-            <a class="website-url mono" href={site.url} target="_blank" rel="noreferrer">{site.url}</a>
+      <section class="card website-summary">
+        <div class="website-summary-main">
+          <div class="website-status-line">
+            <span class={`badge badge-${statusTone(site.status)}`}>{site.status}</span>
+            <span class="muted small">{KIND_LABEL[site.kind]} · {site.nodeName || `node #${site.nodeId}`}</span>
+          </div>
+          {site.url ? (
+            <div class="website-url-line">
+              <a class="website-url mono" href={site.url} target="_blank" rel="noreferrer">{site.url}</a>
+              <button type="button" class="button button-small" data-copy-value={site.url}>Copy URL</button>
+            </div>
+          ) : (
+            <p class="muted small website-no-url">Add a domain below to serve this site on a hostname with HTTPS.</p>
           )}
-          {!site.url && <span class="muted small">Add a domain below to serve this site on a hostname with HTTPS.</span>}
         </div>
-        {site.lastError && <p class="flash flash-error section-spacing">{site.lastError}</p>}
-        <div class="row-actions section-spacing">
+        <div class="website-actions-row">
           {needsContainer && (
             <>
               <form method="post" action={`/websites/${site.id}/action`} class="inline-form">
@@ -307,163 +376,194 @@ export function WebsiteDetailPage({ user, site, logs, logsError, settings, path,
           </form>
         </div>
       </section>
+      {site.lastError && <p class="flash flash-error section-spacing">{site.lastError}</p>}
 
-      <div class="website-columns">
-        <section class="card section-spacing">
-          <h2>Overview</h2>
-          <dl class="stats-grid">
-            <div><dt>Type</dt><dd>{KIND_LABEL[site.kind]}</dd></div>
-            <div><dt>Node</dt><dd>{site.nodeName || `#${site.nodeId}`}</dd></div>
-            {needsContainer && <div><dt>Docker image</dt><dd class="mono small">{site.image}</dd></div>}
-            {needsContainer && <div><dt>Container port</dt><dd>{site.containerPort}</dd></div>}
-            {needsContainer && <div><dt>Public port</dt><dd>{site.hostPort}</dd></div>}
-            {site.kind === 'proxy' && <div><dt>Upstream</dt><dd class="mono small">{site.upstream}</dd></div>}
-            {needsContainer && site.command && <div><dt>Start command</dt><dd class="mono small">{site.command}</dd></div>}
-            <div><dt>Created</dt><dd>{new Date(site.createdAt).toLocaleDateString()}</dd></div>
-          </dl>
-          {site.url && <p class="muted small section-spacing">Website URL: <a href={site.url} target="_blank" rel="noreferrer">{site.url}</a></p>}
-        </section>
-
-        <section class="card section-spacing" id="domains">
-          <h2>Domains &amp; HTTPS</h2>
-          <p class="muted small section-spacing">
-            Point the domain's DNS A record at the node address first. The node proxy (Caddy) gets
-            and renews the certificate automatically.
-          </p>
-          <form method="post" action={`/websites/${site.id}/domains`} class="website-domain-form section-spacing">
-            <input name="domain" type="text" placeholder="www.example.com" required maxlength={253} />
-            <select name="ssl">
-              <option value="letsencrypt">HTTPS - Let&apos;s Encrypt</option>
-              <option value="internal">HTTPS - self-signed</option>
-              <option value="none">No HTTPS (http only)</option>
-            </select>
-            <button type="submit" class="button button-primary button-small">Add domain</button>
-          </form>
-          <div class="table-wrap">
-            <table class="table admin-table">
-              <thead><tr><th>Domain</th><th>HTTPS</th><th>Actions</th></tr></thead>
-              <tbody>
-                {site.domains.length === 0 ? (
-                  <tr><td colspan={3} class="muted">No domains yet.</td></tr>
-                ) : site.domains.map((domain: WebsiteDomain) => (
-                  <tr key={domain.id}>
-                    <td class="mono">{domain.domain}</td>
-                    <td><span class="badge badge-neutral">{SSL_LABEL[domain.ssl] || domain.ssl}</span></td>
-                    <td>
+      <div class="website-layout">
+        <div class="website-main">
+          <section class="card" id="domains">
+            <div class="card-heading">
+              <div>
+                <h2>Domains &amp; HTTPS</h2>
+                <p class="muted small website-card-sub">
+                  Point the domain&apos;s DNS A record at the node address first. The node proxy
+                  (Caddy) gets and renews the certificate automatically.
+                </p>
+              </div>
+              {site.domains.length > 0 && (
+                <form method="post" action={`/websites/${site.id}/domains/sync`} class="inline-form">
+                  <button type="submit" class="button button-small">Sync domains</button>
+                </form>
+              )}
+            </div>
+            {site.domains.length === 0 ? (
+              <p class="muted small section-spacing">No domains yet. Add one below.</p>
+            ) : (
+              <div class="website-domain-list section-spacing">
+                {site.domains.map((domain: WebsiteDomain) => (
+                  <div class="website-domain-item" key={domain.id}>
+                    <div class="website-domain-info">
+                      <strong class="mono">{domain.domain}</strong>
+                      <span class="badge badge-neutral">{SSL_LABEL[domain.ssl] || domain.ssl}</span>
+                    </div>
+                    <div class="row-actions">
+                      <button type="button" class="button button-small" data-copy-value={domain.domain}>Copy</button>
                       <form method="post" action={`/websites/${site.id}/domains/${domain.id}/delete`} class="inline-form">
                         <button type="submit" class="button button-small button-danger">Remove</button>
                       </form>
-                    </td>
-                  </tr>
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
-          {site.domains.length > 0 && (
-            <form method="post" action={`/websites/${site.id}/domains/sync`} class="section-spacing">
-              <button type="submit" class="button button-small">Sync domains to node proxy</button>
+              </div>
+            )}
+            <form method="post" action={`/websites/${site.id}/domains`} class="website-domain-form section-spacing">
+              <input name="domain" type="text" placeholder="www.example.com" required maxlength={253} autocomplete="off" />
+              <select name="ssl">
+                <option value="letsencrypt">HTTPS - Let&apos;s Encrypt</option>
+                <option value="internal">HTTPS - self-signed</option>
+                <option value="none">No HTTPS (http only)</option>
+              </select>
+              <button type="submit" class="button button-primary button-small">Add domain</button>
             </form>
-          )}
-        </section>
+          </section>
 
-        {needsContainer && (
-          <section class="card section-spacing" id="files">
-            <h2>Files</h2>
-            <p class="muted small section-spacing">
-              Write a file into the website folder. Static and PHP sites show it at once; restart
-              Node.js, Python and Docker sites to pick it up. AI agents can send many files in one
-              call with the <code>put_website_files</code> MCP tool.
-            </p>
-            <form method="post" action={`/websites/${site.id}/files`} class="stack section-spacing">
-              <input type="hidden" name="action" value="write" />
-              <label>
-                File path
-                <input name="path" type="text" placeholder="index.html" required spellcheck={false} />
-              </label>
-              <label>
-                File content
-                <textarea name="content" rows={8} spellcheck={false} class="mono" placeholder="&lt;!doctype html&gt; ..." />
-              </label>
+          {needsContainer && (
+            <section class="card" id="files">
+              <div class="card-heading">
+                <div>
+                  <h2>Files</h2>
+                  <p class="muted small website-card-sub">
+                    Write a file into the website folder. Static and PHP sites show it at once;
+                    restart Node.js, Python and Docker sites to pick it up. AI agents can send
+                    many files in one call with the <code>put_website_files</code> MCP tool.
+                  </p>
+                </div>
+              </div>
+              <form method="post" action={`/websites/${site.id}/files`} class="stack section-spacing" id="website-file-form">
+                <input type="hidden" name="action" value="write" />
+                <div class="website-file-row">
+                  <label>
+                    File path
+                    <input id="website-file-path" name="path" type="text" placeholder="index.html" required spellcheck={false} autocomplete="off" />
+                  </label>
+                  <label class="website-file-pick" title="Load a file from your computer into the editor">
+                    Choose local file…
+                    <input id="website-file-pick" type="file" hidden />
+                  </label>
+                </div>
+                <label>
+                  File content
+                  <textarea id="website-file-content" name="content" rows={10} spellcheck={false} class="mono" placeholder="<!doctype html> ..." />
+                </label>
+                <div class="form-actions">
+                  <button type="submit" class="button button-primary button-small">Write file</button>
+                  <span class="muted small">Text files up to 5 MB are loaded into the editor.</span>
+                </div>
+              </form>
+              <details class="website-delete-file">
+                <summary>Delete a file</summary>
+                <form method="post" action={`/websites/${site.id}/files`} class="website-delete-line">
+                  <input type="hidden" name="action" value="delete" />
+                  <input name="path" type="text" placeholder="old-file.txt" required spellcheck={false} autocomplete="off" aria-label="File path to delete" />
+                  <button type="submit" class="button button-small button-danger">Delete file</button>
+                </form>
+              </details>
+            </section>
+          )}
+
+          {needsContainer && (
+            <section class="card website-logs-card">
+              <div class="card-heading">
+                <div>
+                  <h2>Logs</h2>
+                  <p class="muted small website-card-sub">Last 200 log lines from the website container.</p>
+                </div>
+                <div class="website-log-actions">
+                  <button type="button" class="button button-small" data-copy-target="website-logs">Copy logs</button>
+                  <form method="get" action={back('')} class="inline-form">
+                    <input type="hidden" name="tab" value="logs" />
+                    <button type="submit" class="button button-small">Refresh</button>
+                  </form>
+                </div>
+              </div>
+              {logsError ? (
+                <p class="flash flash-error section-spacing">{logsError}</p>
+              ) : (
+                <pre id="website-logs" class="mono website-logs">{logs || 'No log output yet.'}</pre>
+              )}
+            </section>
+          )}
+        </div>
+
+        <aside class="website-side">
+          <section class="card">
+            <h2>Overview</h2>
+            <dl class="stats-grid website-dl">
+              <div><dt>Type</dt><dd>{KIND_LABEL[site.kind]}</dd></div>
+              <div><dt>Node</dt><dd>{site.nodeName || `#${site.nodeId}`}</dd></div>
+              {needsContainer && <div><dt>Docker image</dt><dd class="mono small">{site.image}</dd></div>}
+              {needsContainer && <div><dt>Container port</dt><dd>{site.containerPort}</dd></div>}
+              {needsContainer && <div><dt>Public port</dt><dd>{site.hostPort}</dd></div>}
+              {site.kind === 'proxy' && <div><dt>Upstream</dt><dd class="mono small">{site.upstream}</dd></div>}
+              {needsContainer && site.command && <div><dt>Start command</dt><dd class="mono small">{site.command}</dd></div>}
+              <div><dt>Created</dt><dd>{new Date(site.createdAt).toLocaleDateString()}</dd></div>
+            </dl>
+          </section>
+
+          <section class="card">
+            <h2>Settings</h2>
+            <form method="post" action={`/websites/${site.id}/settings`} class="stack website-dl">
+              <div class="form-grid">
+                <label>
+                  Website name
+                  <input name="name" type="text" value={site.name} required maxlength={80} />
+                </label>
+                {needsContainer && (
+                  <label>
+                    Docker image
+                    <input name="image" type="text" value={site.image} spellcheck={false} />
+                  </label>
+                )}
+                {needsContainer && (
+                  <label>
+                    Container port
+                    <input name="containerPort" type="number" min="1" max="65535" value={site.containerPort} />
+                  </label>
+                )}
+                {needsContainer && (
+                  <label>
+                    Public port
+                    <input name="hostPort" type="number" min="1" max="65535" value={site.hostPort} />
+                  </label>
+                )}
+                {site.kind === 'proxy' && (
+                  <label>
+                    Upstream URL
+                    <input name="upstream" type="text" value={site.upstream} spellcheck={false} />
+                  </label>
+                )}
+                {needsContainer && (
+                  <label class="form-span">
+                    Start command
+                    <input name="command" type="text" value={site.command} spellcheck={false} />
+                  </label>
+                )}
+                {needsContainer && (
+                  <label class="form-span">
+                    Environment variables
+                    <textarea name="env" rows={5} spellcheck={false} class="mono">{envLines}</textarea>
+                    <span class="muted small">One KEY=VALUE per line. PORT is filled in automatically.</span>
+                  </label>
+                )}
+              </div>
               <div class="form-actions">
-                <button type="submit" class="button button-primary button-small">Write file</button>
+                <button type="submit" class="button button-primary button-small">Save settings</button>
+                <span class="muted small">Deploy again to apply changes.</span>
               </div>
             </form>
-            <form method="post" action={`/websites/${site.id}/files`} class="inline-form section-spacing">
-              <input type="hidden" name="action" value="delete" />
-              <input name="path" type="text" placeholder="old-file.txt" required spellcheck={false} />
-              <button type="submit" class="button button-small button-danger">Delete file</button>
-            </form>
           </section>
-        )}
-
-        <section class="card section-spacing">
-          <h2>Settings</h2>
-          <form method="post" action={`/websites/${site.id}/settings`} class="stack section-spacing">
-            <div class="form-grid">
-              <label>
-                Website name
-                <input name="name" type="text" value={site.name} required maxlength={80} />
-              </label>
-              {needsContainer && (
-                <label>
-                  Docker image
-                  <input name="image" type="text" value={site.image} spellcheck={false} />
-                </label>
-              )}
-              {needsContainer && (
-                <label>
-                  Container port
-                  <input name="containerPort" type="number" min="1" max="65535" value={site.containerPort} />
-                </label>
-              )}
-              {needsContainer && (
-                <label>
-                  Public port
-                  <input name="hostPort" type="number" min="1" max="65535" value={site.hostPort} />
-                </label>
-              )}
-              {site.kind === 'proxy' && (
-                <label>
-                  Upstream URL
-                  <input name="upstream" type="text" value={site.upstream} spellcheck={false} />
-                </label>
-              )}
-              {needsContainer && (
-                <label class="form-span">
-                  Start command
-                  <input name="command" type="text" value={site.command} spellcheck={false} />
-                </label>
-              )}
-              {needsContainer && (
-                <label class="form-span">
-                  Environment variables
-                  <textarea name="env" rows={5} spellcheck={false} class="mono">{envLines}</textarea>
-                  <span class="muted small">One KEY=VALUE per line. PORT is filled in automatically.</span>
-                </label>
-              )}
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="button button-primary button-small">Save settings</button>
-              <span class="muted small">Deploy again after saving to apply the changes.</span>
-            </div>
-          </form>
-        </section>
-
-        {needsContainer && (
-          <section class="card section-spacing">
-            <h2>Logs</h2>
-            {logsError ? (
-              <p class="flash flash-error">{logsError}</p>
-            ) : (
-              <pre class="mono website-logs">{logs || 'No log output yet.'}</pre>
-            )}
-            <form method="get" action={back('')} class="section-spacing">
-              <input type="hidden" name="tab" value="logs" />
-              <button type="submit" class="button button-small">Refresh logs</button>
-            </form>
-          </section>
-        )}
+        </aside>
       </div>
+      <script dangerouslySetInnerHTML={{ __html: DETAIL_SCRIPT }} />
     </Layout>
   );
 }
