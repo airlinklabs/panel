@@ -26,6 +26,7 @@ import type {
   ServerSummary,
   SessionUser,
   SftpCredential,
+  SmokeState,
   SystemStatus,
   Website,
   WebsiteKindPreset,
@@ -1948,11 +1949,19 @@ export function createApp() {
     const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
     if (!user) return c.redirect('/login');
     if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
-    const result = await apiJson<{ data: AnalyticsSummary }>(c, '/api/admin/analytics/summary').catch(() => null);
+    const tab = c.req.query('tab') === 'smoke' ? 'smoke' : 'overview';
+    const [result, smokeResult] = await Promise.all([
+      tab === 'overview'
+        ? apiJson<{ data: AnalyticsSummary }>(c, '/api/admin/analytics/summary').catch(() => null)
+        : Promise.resolve(null),
+      apiJson<{ data: SmokeState }>(c, '/api/admin/analytics/smoke').catch(() => null),
+    ]);
     return c.html(
       <AdminAnalyticsPage
         user={user}
         summary={result?.ok ? (result.data?.data ?? null) : null}
+        smoke={smokeResult?.ok ? (smokeResult.data?.data ?? null) : null}
+        tab={tab}
         settings={settings}
         path={c.req.path}
         notice={c.req.query('notice')}
@@ -1970,6 +1979,34 @@ export function createApp() {
       return c.redirect(`/admin/analytics?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not collect player stats.'))}`);
     }
     return c.redirect('/admin/analytics?notice=Player stats sample saved.');
+  });
+
+  app.post('/admin/analytics/smoke', async (c) => {
+    const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
+    if (!user) return c.redirect('/login');
+    if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
+    const body = await c.req.parseBody();
+    const raw = body.scenario;
+    const scenarios = Array.isArray(raw) ? raw.map(String) : raw ? [String(raw)] : [];
+    const result = await apiJson<{ error?: string }>(c, '/api/admin/analytics/smoke', {
+      method: 'POST',
+      body: JSON.stringify({ scenarios }),
+    }).catch(() => null);
+    if (!result?.ok) {
+      return c.redirect(`/admin/analytics?tab=smoke&error=${encodeURIComponent(apiErrorMessage(result?.data, 'Could not start the smoke test.'))}`);
+    }
+    return c.redirect('/admin/analytics?tab=smoke&notice=Smoke test started. It ramps each selected scenario and stops at the first failing level.');
+  });
+
+  app.post('/admin/analytics/smoke/stop', async (c) => {
+    const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
+    if (!user) return c.redirect('/login');
+    if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
+    const result = await apiJson<{ error?: string }>(c, '/api/admin/analytics/smoke/stop', { method: 'POST' }).catch(() => null);
+    if (!result?.ok) {
+      return c.redirect(`/admin/analytics?tab=smoke&error=${encodeURIComponent(apiErrorMessage(result?.data, 'Could not stop the smoke test.'))}`);
+    }
+    return c.redirect('/admin/analytics?tab=smoke&notice=Smoke test stopped. Partial results are saved below.');
   });
 
   // ── Admin security settings ───────────────────────────────────────────────

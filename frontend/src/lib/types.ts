@@ -270,6 +270,129 @@ export type DaemonReleaseInfo = {
   assets: Array<{ asset: string; available: boolean; size: number | null }>;
 };
 
+/** Smoke test records shown in Admin -> Analytics -> Smoke test. */
+export type SmokeLatency = { avg: number; p50: number; p95: number; p99: number; max: number; count: number };
+
+export type SmokeEndpointResult = {
+  path: string;
+  requests: number;
+  completed: number;
+  success: number;
+  errors: number;
+  achievedRps: number;
+  statusCounts: Record<string, number>;
+  errorKinds: Record<string, number>;
+  latency: SmokeLatency;
+};
+
+export type SmokeLevelResult = {
+  targetRps: number;
+  startedAt: string;
+  endedAt: string;
+  durationMs: number;
+  launched: number;
+  completed: number;
+  success: number;
+  errors: number;
+  missed: number;
+  errorRate: number;
+  achievedRps: number;
+  statusCounts: Record<string, number>;
+  errorKinds: Record<string, number>;
+  latency: SmokeLatency;
+  endpoints: SmokeEndpointResult[];
+  sampleErrors: string[];
+  failed: boolean;
+  stopReason: 'errors' | 'capacity' | 'latency' | null;
+  failureReasons: string[];
+};
+
+export type SmokeScenarioResult = {
+  id: string;
+  name: string;
+  description: string;
+  auth: boolean;
+  endpoints: string[];
+  preflight: Record<string, string>;
+  levels: SmokeLevelResult[];
+  maxHealthyTargetRps: number | null;
+  maxHealthyAchievedRps: number | null;
+  failedAt: number | null;
+  stopReason: 'errors' | 'capacity' | 'latency' | 'max-level' | 'stopped' | null;
+  reachedMaxLevel: boolean;
+  startedAt: string;
+  endedAt: string;
+  analysis: string[];
+  summary: string;
+};
+
+export type SmokeMonitorSample = { t: number; rssMb: number; heapMb: number; lagMs: number };
+
+export type SmokeRunConfig = {
+  durationMs: number;
+  timeoutMs: number;
+  drainMs: number;
+  maxInFlight: number;
+  errorRateThreshold: number;
+  minAchievedRatio: number;
+};
+
+export type SmokeTestRecord = {
+  id: string;
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  state: 'done' | 'stopped' | 'error';
+  stateMessage: string | null;
+  selectedScenarios: string[];
+  levels: number[];
+  config: SmokeRunConfig;
+  maxHealthyRps: number | null;
+  maxHealthyTargetRps: number | null;
+  firstFailure: {
+    scenarioId: string;
+    scenarioName: string;
+    targetRps: number;
+    achievedRps: number;
+    errorRate: number;
+    reasons: string[];
+  } | null;
+  insights: string[];
+  resources: {
+    startRssMb: number;
+    peakRssMb: number;
+    growthMb: number;
+    peakHeapMb: number;
+    avgLoopLagMs: number;
+    maxLoopLagMs: number;
+    samples: SmokeMonitorSample[];
+  } | null;
+  scenarios: SmokeScenarioResult[];
+};
+
+export type SmokeActiveCurrent = {
+  scenarioId: string;
+  scenarioName: string;
+  scenarioIndex: number;
+  scenarioCount: number;
+  levelIndex: number;
+  targetRps: number;
+  startedAt: string;
+};
+
+export type SmokeActiveState = {
+  runId: string;
+  startedAt: string;
+  selectedScenarios: string[];
+  elapsedMs: number;
+  config: SmokeRunConfig;
+  current: SmokeActiveCurrent | null;
+  state: 'running' | 'done' | 'stopped' | 'error';
+  scenarios: SmokeScenarioResult[];
+};
+
+export type SmokeState = { active: SmokeActiveState | null; history: SmokeTestRecord[] };
+
 /** Daemon backup record, from GET /api/servers/:uuid/backups. */
 export type ServerBackup = {
   id: number;

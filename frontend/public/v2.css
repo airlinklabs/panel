@@ -1324,6 +1324,30 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
   color: var(--theme-text-muted, var(--panel-text-muted));
 }
 
+/* Smoke test analytics */
+.smoke-insights {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+.smoke-scenario-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.smoke-scenario {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--theme-border, var(--panel-border));
+}
+.smoke-scenario > summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
 /* Global footer credit */
 .panel-footer {
   padding: 16px 24px 24px;

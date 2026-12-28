@@ -12,6 +12,7 @@ import { sessionMiddleware } from './middleware/session';
 import type { AppEnv } from './types/app';
 import { accountRoutes } from './modules/account/account.routes';
 import { analyticsRoutes } from './modules/analytics/analytics.routes';
+import { isSmokeTestToken } from './modules/analytics/smoke.service';
 import { apiKeysRoutes } from './modules/api-keys/api-keys.routes';
 import { apiV1Routes } from './modules/api/v1/api-v1.routes';
 import { applicationApiRoutes, clientApiRoutes } from './modules/api/scoped.routes';
@@ -62,7 +63,9 @@ export function createApp() {
   app.use('*', etag());
 
   // Global rate limiter - runs before session/auth to reject floods early.
+  // Requests from the running smoke test carry its token and skip this per-IP limiter.
   app.use('/api/*', async (c, next) => {
+    if (isSmokeTestToken(c.req.header('x-airlink-smoke'))) return next();
     const key = clientKey(c);
     const result = globalLimiter(key);
     if (!result.allowed) {
