@@ -1872,3 +1872,12 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
   padding: 0 16px;
   text-align: center;
 }
+
+/* Admin server bulk selection */
+.server-check-col { width: 34px; padding-right: 0 !important; }
+.server-check-col input { width: 15px; height: 15px; margin: 0; cursor: pointer; accent-color: var(--theme-text, currentColor); }
+#server-bulk-bar {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+  z-index: 40; margin: 0; width: min(560px, calc(100vw - 32px));
+  backdrop-filter: blur(12px);
+}

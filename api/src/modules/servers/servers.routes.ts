@@ -58,6 +58,55 @@ serversRoutes.get('/api/servers', requireAuth, async (c) => {
   return c.json({ data: await listServersFor(user) });
 });
 
+/** Bulk admin actions on several servers at once: delete, suspend or unsuspend. */
+serversRoutes.post('/api/servers/bulk', requireAuth, async (c) => {
+  const user = c.get('session')!.user!;
+  if (!user.isAdmin) throw forbidden('ADMIN_REQUIRED');
+  const body = objectBody(await c.req.json().catch(() => null));
+  const action = typeof body.action === 'string' ? body.action : '';
+  const rawList = Array.isArray(body.uuids) ? body.uuids : [];
+  const uuids = [...new Set(rawList.map((entry) => String(entry || '').trim()).filter(Boolean))].slice(0, 250);
+  if (uuids.length === 0) throw badRequest('NO_SERVERS_SELECTED');
+  if (!['delete', 'suspend', 'unsuspend'].includes(action)) throw badRequest('INVALID_BULK_ACTION');
+
+  const existing = await prisma.server.findMany({
+    where: { UUID: { in: uuids } },
+    select: { UUID: true },
+  });
+  const found = existing.map((row) => row.UUID);
+  if (found.length === 0) return c.json({ data: { affected: 0 } });
+
+  if (action === 'suspend' || action === 'unsuspend') {
+    const result = await prisma.server.updateMany({
+      where: { UUID: { in: found } },
+      data: { Suspended: action === 'suspend' },
+    });
+    return c.json({ data: { affected: result.count } });
+  }
+
+  let affected = 0;
+  for (const uuid of found) {
+    try {
+      const context = await findServerDaemonContext(user, uuid);
+      if (context) await context.daemon.deleteContainer(uuid);
+    } catch {
+      // The daemon may be offline; the database record is still removed.
+    }
+    try {
+      await prisma.$transaction([
+        prisma.backup.deleteMany({ where: { serverId: uuid } }),
+        prisma.sftpCredential.deleteMany({ where: { serverId: uuid } }),
+        prisma.serverFolderMember.deleteMany({ where: { serverUUID: uuid } }),
+        prisma.server.delete({ where: { UUID: uuid } }),
+      ]);
+      affected += 1;
+    } catch {
+      // Already removed or a dependent record changed; continue with the rest.
+    }
+  }
+  return c.json({ data: { affected } });
+});
+
 /** Static paths must be registered before /api/servers/:uuid. */
 serversRoutes.get('/api/servers/catalog', requireAuth, async (c) => {
   const user = c.get('session')!.user!;

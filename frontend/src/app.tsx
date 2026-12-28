@@ -1770,6 +1770,26 @@ export function createApp() {
     return c.redirect(`/admin/servers/${encodeURIComponent(uuid)}/edit?notice=Reinstall started.`);
   });
 
+  app.post('/admin/servers/bulk', async (c) => {
+    const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
+    if (!user) return c.redirect('/login');
+    if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
+    const form = await c.req.formData();
+    const uuids = form.getAll('uuids').map((value) => String(value)).filter(Boolean);
+    const action = String(form.get('action') || '');
+    if (!uuids.length) return c.redirect('/admin/servers?error=No servers selected.');
+    const result = await apiJson<{ data?: { affected?: number }; error?: string }>(c, '/api/servers/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ uuids, action }),
+    });
+    if (!result.ok) {
+      return c.redirect(`/admin/servers?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not apply the bulk action.'))}`);
+    }
+    const affected = result.data?.data?.affected ?? 0;
+    const label = action === 'delete' ? 'deleted' : action === 'suspend' ? 'suspended' : 'unsuspended';
+    return c.redirect(`/admin/servers?notice=${encodeURIComponent(`${affected} server${affected === 1 ? '' : 's'} ${label}.`)}`);
+  });
+
   app.post('/admin/servers/:uuid/delete', async (c) => {
     const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
     if (!user) return c.redirect('/login');

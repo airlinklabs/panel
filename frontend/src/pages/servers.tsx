@@ -51,7 +51,71 @@ const FILTER_SCRIPT = `
     });
     var empty = document.getElementById('serverNoResults');
     if (empty) empty.style.display = visible === 0 && query ? 'block' : 'none';
+    if (window.__updateServerSelection) window.__updateServerSelection();
   });
+})();`;
+
+const BULK_SCRIPT = `
+(function () {
+  var form = document.getElementById('server-bulk-form');
+  var bar = document.getElementById('server-bulk-bar');
+  var countEl = document.getElementById('server-bulk-count');
+  var selectAll = document.getElementById('server-select-all');
+  var actionInput = document.getElementById('server-bulk-action');
+  if (!form || !bar || !actionInput) return;
+  var checks = Array.prototype.slice.call(document.querySelectorAll('.server-row-check'));
+  if (!checks.length) return;
+  function visibleChecks() {
+    return checks.filter(function (check) {
+      var row = check.closest ? check.closest('tr') : null;
+      return !row || row.style.display !== 'none';
+    });
+  }
+  function selectedChecks() {
+    return checks.filter(function (check) { return check.checked; });
+  }
+  function update() {
+    var selected = selectedChecks().length;
+    bar.hidden = selected === 0;
+    if (countEl) countEl.textContent = selected + (selected === 1 ? ' server selected' : ' servers selected');
+    if (selectAll) {
+      var visible = visibleChecks();
+      var visibleSelected = visible.filter(function (check) { return check.checked; }).length;
+      selectAll.checked = visible.length > 0 && visibleSelected === visible.length;
+      selectAll.indeterminate = visibleSelected > 0 && visibleSelected < visible.length;
+    }
+  }
+  window.__updateServerSelection = update;
+  checks.forEach(function (check) { check.addEventListener('change', update); });
+  if (selectAll) {
+    selectAll.addEventListener('change', function () {
+      var visible = visibleChecks();
+      visible.forEach(function (check) { check.checked = selectAll.checked; });
+      update();
+    });
+  }
+  function submitAction(action) {
+    var selected = selectedChecks();
+    if (!selected.length) return;
+    if (action === 'delete') {
+      var message = 'Delete ' + selected.length + (selected.length === 1 ? ' selected server?' : ' selected servers?') + ' This cannot be undone.';
+      var ask = window.modal && window.modal.confirm ? window.modal.confirm(message) : Promise.resolve(window.confirm(message));
+      ask.then(function (ok) {
+        if (!ok) return;
+        actionInput.value = 'delete';
+        form.submit();
+      });
+      return;
+    }
+    actionInput.value = action;
+    form.submit();
+  }
+  Array.prototype.slice.call(document.querySelectorAll('[data-bulk-action]')).forEach(function (button) {
+    button.addEventListener('click', function () {
+      submitAction(button.getAttribute('data-bulk-action') || '');
+    });
+  });
+  update();
 })();`;
 
 /**
@@ -105,14 +169,19 @@ export function ServersPage({
             <div class="card"><h2>{suspended}</h2><p class="muted">Suspended</p></div>
           </section>
 
-          <label class="image-filter section-spacing">
-            <input
-              id="serverFilterInput"
-              type="search"
-              placeholder="Filter servers…"
-              autocomplete="off"
-            />
-          </label>
+          <div class="admin-table-head section-spacing">
+            <label class="image-filter">
+              <input
+                id="serverFilterInput"
+                type="search"
+                placeholder="Filter servers…"
+                autocomplete="off"
+              />
+            </label>
+            {admin && (
+              <span class="muted small">Select servers with the checkboxes for bulk actions.</span>
+            )}
+          </div>
 
           <section class="card table-card section-spacing">
             <div class="admin-table-head">
@@ -123,6 +192,11 @@ export function ServersPage({
               <table class="table admin-table">
                 <thead>
                   <tr>
+                    {admin && (
+                      <th class="server-check-col">
+                        <input id="server-select-all" type="checkbox" aria-label="Select all visible servers" title="Select all" />
+                      </th>
+                    )}
                     <th>Name</th>
                     {admin && <th>Owner</th>}
                     <th>Node</th>
@@ -134,7 +208,7 @@ export function ServersPage({
                 </thead>
                 <tbody>
                   {servers.length === 0 ? (
-                    <tr><td colspan={admin ? 7 : 6} class="muted">No servers found.</td></tr>
+                    <tr><td colspan={admin ? 8 : 6} class="muted">No servers found.</td></tr>
                   ) : servers.map((server) => {
                     const status = serverStatus(server);
                     return (
@@ -143,6 +217,18 @@ export function ServersPage({
                         class="server-row"
                         data-search={`${server.name} ${server.description ?? ''} ${server.node.name} ${server.owner.username ?? server.owner.email} ${primaryPort(server.Ports)}`.toLowerCase()}
                       >
+                        {admin && (
+                          <td class="server-check-col">
+                            <input
+                              type="checkbox"
+                              class="server-row-check"
+                              name="uuids"
+                              value={server.UUID}
+                              form="server-bulk-form"
+                              aria-label={`Select ${server.name}`}
+                            />
+                          </td>
+                        )}
                         <td>
                           <strong><a href={`/server/${server.UUID}/`}>{server.name}</a></strong>
                           <span class="cell-sub">{server.description || 'No description'}</span>
@@ -173,6 +259,22 @@ export function ServersPage({
             </div>
             <p id="serverNoResults" class="muted small image-no-results">No servers match your search.</p>
           </section>
+
+          {admin && (
+            <>
+              <div id="server-bulk-bar" class="file-select-bar" hidden>
+                <span id="server-bulk-count" class="small">0 servers selected</span>
+                <div class="file-select-actions">
+                  <button type="button" class="button button-small" data-bulk-action="suspend" title="Prevent selected servers from starting">Suspend</button>
+                  <button type="button" class="button button-small" data-bulk-action="unsuspend" title="Allow selected servers to start again">Unsuspend</button>
+                  <button type="button" class="button button-small button-danger" data-bulk-action="delete" title="Delete selected servers">Delete</button>
+                </div>
+              </div>
+              <form id="server-bulk-form" method="post" action="/admin/servers/bulk" hidden>
+                <input type="hidden" id="server-bulk-action" name="action" value="" />
+              </form>
+            </>
+          )}
 
           {websites.length > 0 && (
             <section class="card table-card section-spacing">
@@ -222,6 +324,7 @@ export function ServersPage({
         </>
       )}
       <script dangerouslySetInnerHTML={{ __html: FILTER_SCRIPT }} />
+      {admin && <script dangerouslySetInnerHTML={{ __html: BULK_SCRIPT }} />}
     </Layout>
   );
 }
