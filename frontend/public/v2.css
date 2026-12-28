@@ -1348,23 +1348,52 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
   font-size: 0.9rem;
 }
 
-/* Global footer credit */
+/* Global footer credit: pinned to the bottom, centered, soft dark gray */
+#colcont {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+#page-content {
+  flex: 1 0 auto;
+}
 .panel-footer {
+  flex-shrink: 0;
+  margin-top: auto;
   padding: 16px 24px 24px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
   text-align: center;
   font-size: 0.75rem;
-  color: var(--theme-text-muted, var(--panel-text-muted));
+  letter-spacing: 0.01em;
+  color: #8b9098;
+}
+.dark .panel-footer {
+  color: #b0b4bb;
 }
 .panel-footer a {
   color: inherit;
   font-weight: 500;
   text-decoration: none;
+  transition: color 0.15s ease;
 }
 .panel-footer a:hover {
-  color: var(--theme-text, var(--panel-text));
+  color: #c9ccd1;
   text-decoration: underline;
 }
+.dark .panel-footer a:hover {
+  color: #d8dbe0;
+}
+.auth-panel {
+  padding-bottom: 72px;
+}
 .auth-panel .panel-footer {
-  padding: 24px 0 0;
-  text-align: left;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 20px;
+  margin-top: 0;
+  padding: 0 16px;
+  text-align: center;
 }

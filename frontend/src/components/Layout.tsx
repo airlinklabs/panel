@@ -298,11 +298,9 @@ function AuthenticatedShell({
         </div>
         <div id="page-content" class="flex-1 p-6 overflow-y-auto pt-24">{children}</div>
         <footer class="panel-footer">
-          Built by{' '}
           <a href="https://github.com/airlinklabs/panel" target="_blank" rel="noopener noreferrer">
-            Airlink
+            Built by Airlink on GitHub
           </a>
-          {' '}on GitHub
         </footer>
       </div>
     </>
@@ -326,11 +324,9 @@ function GuestShell({
         <h1 class="sr-only">{title}</h1>
         {children}
         <footer class="panel-footer">
-          Built by{' '}
           <a href="https://github.com/airlinklabs/panel" target="_blank" rel="noopener noreferrer">
-            Airlink
+            Built by Airlink on GitHub
           </a>
-          {' '}on GitHub
         </footer>
       </div>
       <div class="auth-image" aria-hidden="true" />
