@@ -37,7 +37,6 @@ export function DashboardPage({
   const actions = [
     ...(user.isAdmin ? [{ label: 'Create folder', button: true, id: 'create-folder-btn', primary: false }] : []),
     ...(canCreateServer ? [{ label: 'New server', href: '/servers/create', primary: true }] : []),
-    { label: 'Servers', href: '/servers', primary: !canCreateServer },
     ...(user.isAdmin ? [{ label: 'Admin area', href: '/admin' }] : []),
   ];
 

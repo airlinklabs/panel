@@ -28,13 +28,34 @@ apiV1Routes.get('/api/v1/users/:id', requireApiKey('airlink.api.users.read'), as
   return c.json({ data: user });
 });
 
-apiV1Routes.get('/api/v1/servers', requireApiKey('airlink.api.servers.read'), async (c) =>
-  c.json({ data: await prisma.server.findMany({ select: serverSelect }) }),
-);
+/** API keys act as their owner: non-admin keys only see the owner's servers. */
+async function keyActor(c: { get: (key: 'apiKey') => { userId: number | null } | null }) {
+  const key = c.get('apiKey');
+  if (!key || key.userId === null) return null;
+  const owner = await prisma.users.findUnique({
+    where: { id: key.userId },
+    select: { id: true, isAdmin: true },
+  });
+  return owner ?? null;
+}
+
+apiV1Routes.get('/api/v1/servers', requireApiKey('airlink.api.servers.read'), async (c) => {
+  const actor = await keyActor(c);
+  if (!actor) return c.json({ error: 'API key has no valid owner user', code: 'API_KEY_OWNER_MISSING' }, 401);
+  const servers = await prisma.server.findMany({
+    where: actor.isAdmin ? {} : { ownerId: actor.id },
+    select: serverSelect,
+  });
+  return c.json({ data: servers });
+});
 
 apiV1Routes.get('/api/v1/servers/:uuid', requireApiKey('airlink.api.servers.read'), async (c) => {
-  const server = await prisma.server.findUnique({
-    where: { UUID: c.req.param('uuid') },
+  const actor = await keyActor(c);
+  if (!actor) return c.json({ error: 'API key has no valid owner user', code: 'API_KEY_OWNER_MISSING' }, 401);
+  const server = await prisma.server.findFirst({
+    where: actor.isAdmin
+      ? { UUID: c.req.param('uuid') }
+      : { UUID: c.req.param('uuid'), ownerId: actor.id },
     select: serverSelect,
   });
   if (!server) throw notFoundError('SERVER_NOT_FOUND');

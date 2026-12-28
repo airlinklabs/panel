@@ -20,6 +20,9 @@ const THEME_BOOTSTRAP = `(function(){var s;try{s=localStorage.getItem('theme')}c
 var d=s==='dark'||(!s&&window.matchMedia('(prefers-color-scheme: dark)').matches);
 document.documentElement.classList.toggle('dark',d);})();`;
 
+/** Drop the floating file window state when the user leaves the server pages. */
+const EDITOR_STATE_CLEANUP = `(function(){try{if(window.location.pathname.indexOf('/server/')!==0)sessionStorage.removeItem('airlink:editorWindow');}catch(e){}})();`;
+
 const THEME_TOGGLE = `(function(){
 var root=document.documentElement;
 function sheets(){return {light:document.getElementById('light-theme-css'),dark:document.getElementById('dark-theme-css')};}
@@ -188,13 +191,7 @@ function AuthenticatedShell({
   children?: Child;
 }) {
   const mainItems: NavItem[] = [
-    { href: '/dashboard', label: 'Dashboard', icon: 'dashboard', active: path === '/dashboard' },
-    {
-      href: '/servers',
-      label: 'Servers',
-      icon: 'servers',
-      active: isActive(path, '/servers') || path.startsWith('/server/'),
-    },
+    { href: '/dashboard', label: 'Dashboard', icon: 'dashboard', active: path === '/dashboard' || path.startsWith('/server/') },
     { href: '/account', label: 'Account', icon: 'account', active: isActive(path, '/account') },
     { href: '/docs', label: 'API docs', icon: 'docs', active: isActive(path, '/docs') },
   ];
@@ -366,6 +363,7 @@ export function Layout({ title, user, settings = defaultPanelSettings, path = '/
 
         {/* The light/dark switch lives on the account (profile) page. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_TOGGLE }} />
+        <script dangerouslySetInnerHTML={{ __html: EDITOR_STATE_CLEANUP }} />
       </body>
     </html>
   );

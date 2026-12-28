@@ -80,6 +80,11 @@ const CONSOLE_SCRIPT = `(function () {
   var MAX_POINTS = 20;
   var history = [];
   var historyIndex = 0;
+  var pageLeft = false;
+  var sockets = [];
+  var retryTimers = [];
+  var pollTimer = null;
+  var chartTimer = null;
 
   function write(text) {
     if (!out) return;
@@ -128,7 +133,9 @@ const CONSOLE_SCRIPT = `(function () {
   function connect(kind, onMessage) {
     var attempts = 0;
     function open() {
+      if (pageLeft) return;
       var socket = new WebSocket(socketUrl(kind));
+      sockets.push(socket);
       socket.onopen = function () {
         attempts = 0;
         // Console connected silently.
@@ -144,11 +151,12 @@ const CONSOLE_SCRIPT = `(function () {
         onMessage(value);
       };
       socket.onclose = function () {
+        if (pageLeft) return;
         // Reconnecting silently.
         attempts += 1;
         if (attempts <= 10) {
           var delay = Math.min(30000, 2000 * Math.pow(1.5, attempts - 1));
-          setTimeout(open, delay);
+          retryTimers.push(setTimeout(open, delay));
         }
       };
     }
@@ -246,7 +254,7 @@ const CONSOLE_SCRIPT = `(function () {
   // Wait for Chart.js to load
   function tryInitCharts() {
     if (typeof Chart !== 'undefined') { initCharts(); }
-    else { setTimeout(tryInitCharts, 200); }
+    else { chartTimer = setTimeout(tryInitCharts, 200); }
   }
   tryInitCharts();
 
@@ -260,7 +268,7 @@ const CONSOLE_SCRIPT = `(function () {
       .catch(function () {});
   }
   pollStats();
-  setInterval(pollStats, 10000);
+  pollTimer = setInterval(pollStats, 10000);
 
   if (form) form.addEventListener('submit', function (event) {
     event.preventDefault();
@@ -326,6 +334,21 @@ const CONSOLE_SCRIPT = `(function () {
       });
     });
   });
+
+  function onConsoleLeave() {
+    window.removeEventListener('airlink:page-leave', onConsoleLeave);
+    pageLeft = true;
+    sockets.forEach(function (socket) { try { socket.close(); } catch (e) {} });
+    sockets = [];
+    retryTimers.forEach(function (timer) { clearTimeout(timer); });
+    retryTimers = [];
+    if (pollTimer) clearInterval(pollTimer);
+    if (chartTimer) clearTimeout(chartTimer);
+    [ramChart, cpuChart, diskChart, statusChart].forEach(function (chart) {
+      if (chart && typeof chart.destroy === 'function') { try { chart.destroy(); } catch (e) {} }
+    });
+  }
+  window.addEventListener('airlink:page-leave', onConsoleLeave);
 })();`;
 
 const FILES_SCRIPT = `(function () {
@@ -428,8 +451,9 @@ const FILES_SCRIPT = `(function () {
           path = target;
           load();
         } else {
-          // Open file in editor
-          window.location.href = '/server/' + encodeURIComponent(UUID) + '/files/edit/' + encodePath(target);
+          // Open file in the floating editor window.
+          if (window.__airlinkOpenFile) window.__airlinkOpenFile(target);
+          else window.location.href = '/server/' + encodeURIComponent(UUID) + '/files/edit/' + encodePath(target);
         }
       });
     });
@@ -469,7 +493,8 @@ const FILES_SCRIPT = `(function () {
               var action = btn.getAttribute('data-action');
               var target = item.getAttribute('data-open');
               if (action === 'edit') {
-                window.location.href = '/server/' + encodeURIComponent(UUID) + '/files/edit/' + encodePath(target);
+                if (window.__airlinkOpenFile) window.__airlinkOpenFile(target);
+                else window.location.href = '/server/' + encodeURIComponent(UUID) + '/files/edit/' + encodePath(target);
               } else if (action === 'download') {
                 window.location.href = API + '/api/servers/' + encodeURIComponent(UUID) + '/files/download?path=' + encodeURIComponent(target);
               } else if (action === 'rename') {
@@ -545,6 +570,13 @@ const FILES_SCRIPT = `(function () {
     upload.value = '';
   });
   load();
+  function refreshFromWindow() { load(); }
+  function onFilesLeave() {
+    window.removeEventListener('airlink:files-changed', refreshFromWindow);
+    window.removeEventListener('airlink:page-leave', onFilesLeave);
+  }
+  window.addEventListener('airlink:files-changed', refreshFromWindow);
+  window.addEventListener('airlink:page-leave', onFilesLeave);
 })();`;
 
 const EDITOR_SCRIPT = `(function () {
@@ -629,6 +661,626 @@ const EDITOR_SCRIPT = `(function () {
     });
   }
 })();`;
+
+/**
+ * Client shell for the server workspace:
+ * - Opens files in a draggable, resizable, full-screenable floating window.
+ * - Switches server tabs with fetch + DOM swap so the window stays open.
+ * - Keeps the window state across reloads on the same server, and clears it
+ *   when the user leaves the server pages.
+ */
+function serverShellScript(uuid: string): string {
+  const apiBase = JSON.stringify(config.apiBaseUrl);
+  const uuidJson = JSON.stringify(uuid);
+  return `(function () {
+  if (window.__airlinkServerShell) return;
+  var API = ${apiBase};
+  var UUID = ${uuidJson};
+  if (!API || !UUID) return;
+
+  var STORAGE_KEY = 'airlink:editorWindow';
+  var TABS = ['console', 'files', 'worlds', 'startup', 'backups', 'sftp', 'settings'];
+  var state = null;
+  var zIndex = 1000;
+  var persistTimer = null;
+  var monacoCallbacks = [];
+  var monacoLoading = false;
+  var monacoFailed = false;
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function isServerPath(pathname) {
+    var prefix = '/server/' + UUID;
+    if (pathname === prefix || pathname === prefix + '/') return true;
+    if (pathname.indexOf(prefix + '/') !== 0) return false;
+    var rest = pathname.slice(prefix.length + 1);
+    var parts = rest.split('/');
+    if (parts.length === 1) return TABS.indexOf(parts[0]) !== -1;
+    if (parts.length === 2) return parts[1] === '' && TABS.indexOf(parts[0]) !== -1;
+    return false;
+  }
+
+  // ── Persist the open window across reloads on this server ───────────────
+  function getContent() {
+    if (!state) return '';
+    if (state.editor && state.monacoReady) {
+      try { return state.editor.getValue(); } catch (e) { return state.content || ''; }
+    }
+    if (state.useTextarea && state.textarea) return state.textarea.value;
+    return state.content || '';
+  }
+
+  function persist() {
+    try {
+      if (!state || !state.el) {
+        sessionStorage.removeItem(STORAGE_KEY);
+        return;
+      }
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+        uuid: UUID,
+        path: state.path,
+        content: getContent(),
+        dirty: !!state.dirty,
+        rect: state.rect,
+        fullscreen: !!state.fullscreen,
+        minimized: !!state.minimized
+      }));
+    } catch (e) { /* storage can be blocked */ }
+  }
+
+  function schedulePersist() {
+    if (persistTimer) clearTimeout(persistTimer);
+    persistTimer = setTimeout(function () { persistTimer = null; persist(); }, 400);
+  }
+
+  // ── Monaco loader (shared by every file opened in the window) ────────────
+  function ensureMonaco(callback) {
+    if (window.monaco && window.monaco.editor) { callback(false); return; }
+    if (monacoFailed) { callback(true); return; }
+    monacoCallbacks.push(callback);
+    if (monacoLoading) return;
+    monacoLoading = true;
+    var settled = false;
+    function finish(ok) {
+      if (settled) return;
+      settled = true;
+      monacoLoading = false;
+      if (!ok) monacoFailed = true;
+      var callbacks = monacoCallbacks.slice();
+      monacoCallbacks = [];
+      callbacks.forEach(function (fn) { try { fn(!ok); } catch (e) { /* ignore */ } });
+    }
+    function loadMain() {
+      try {
+        window.require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs' } });
+        window.require(['vs/editor/editor.main'], function () { finish(true); });
+      } catch (e) { finish(false); }
+    }
+    if (window.require && window.require.config) { loadMain(); return; }
+    var script = document.createElement('script');
+    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js';
+    script.onload = loadMain;
+    script.onerror = function () { finish(false); };
+    document.head.appendChild(script);
+    setTimeout(function () { if (!settled) finish(false); }, 12000);
+  }
+
+  function languageFor(filePath) {
+    var ext = (filePath.split('.').pop() || '').toLowerCase();
+    var map = {
+      'js': 'javascript', 'ts': 'typescript', 'jsx': 'javascript', 'tsx': 'typescript',
+      'json': 'json', 'xml': 'xml', 'html': 'html', 'css': 'css', 'scss': 'scss',
+      'md': 'markdown', 'py': 'python', 'java': 'java', 'c': 'c', 'cpp': 'cpp',
+      'cs': 'csharp', 'go': 'go', 'rs': 'rust', 'php': 'php', 'rb': 'ruby',
+      'sh': 'shell', 'bash': 'shell', 'yaml': 'yaml', 'yml': 'yaml',
+      'sql': 'sql', 'ini': 'ini', 'properties': 'ini', 'toml': 'ini',
+      'dockerfile': 'dockerfile', 'conf': 'ini', 'cfg': 'ini',
+      'lua': 'lua', 'r': 'r', 'kt': 'kotlin', 'swift': 'swift'
+    };
+    return map[ext] || 'plaintext';
+  }
+
+  // ── Floating window ───────────────────────────────────────────────────────
+  function setStatus(text) {
+    if (state && state.statusEl) state.statusEl.textContent = text || '';
+  }
+
+  function bringToFront() {
+    if (!state) return;
+    zIndex += 1;
+    state.el.style.zIndex = String(zIndex);
+  }
+
+  function updateRect() {
+    if (!state) return;
+    state.el.style.left = state.rect.x + 'px';
+    state.el.style.top = state.rect.y + 'px';
+    state.el.style.width = state.rect.width + 'px';
+    state.el.style.height = state.rect.height + 'px';
+  }
+
+  function updateChrome() {
+    if (!state) return;
+    var name = state.path.split('/').pop() || 'file';
+    state.nameEl.textContent = name + (state.dirty && !state.useTextarea ? ' \u2022' : (state.dirty ? ' \u2022' : ''));
+    state.pathEl.textContent = state.path;
+    state.el.classList.toggle('is-dirty', !!state.dirty);
+    if (state.dirty) {
+      setStatus('Unsaved changes');
+    } else if (state.statusEl.textContent === 'Unsaved changes') {
+      setStatus('');
+    }
+  }
+
+  function applyWindowState() {
+    if (!state) return;
+    state.el.classList.toggle('is-fullscreen', !!state.fullscreen);
+    state.el.classList.toggle('is-minimized', !!state.minimized);
+    updateRect();
+    if (state.editor) {
+      setTimeout(function () {
+        if (state && state.editor) { try { state.editor.layout(); } catch (e) { /* ignore */ } }
+      }, 60);
+    }
+  }
+
+  function confirmAction(message) {
+    if (window.modal && window.modal.confirm) return window.modal.confirm(message);
+    return Promise.resolve(window.confirm(message));
+  }
+
+  function useTextarea(content) {
+    if (!state) return;
+    state.useTextarea = true;
+    state.monacoReady = false;
+    state.editorContainer.style.display = 'none';
+    state.textarea.style.display = '';
+    state.textarea.value = content;
+    state.content = content;
+    updateChrome();
+    setStatus(state.dirty ? 'Unsaved changes' : '');
+    setTimeout(function () { if (state && state.useTextarea) { try { state.textarea.focus(); } catch (e) {} } }, 20);
+  }
+
+  function loadIntoEditor(content, filePath, initialDirty) {
+    if (!state) return;
+    state.content = content;
+    state.dirty = !!initialDirty;
+    state.useTextarea = false;
+    state.textarea.style.display = 'none';
+    state.editorContainer.style.display = '';
+    if (state.editor && state.monacoReady) {
+      try {
+        state.suppressChange = true;
+        state.editor.setValue(content);
+        if (window.monaco && window.monaco.editor) {
+          window.monaco.editor.setModelLanguage(state.editor.getModel(), languageFor(filePath));
+        }
+      } catch (e) { /* keep the editor usable */ }
+      state.suppressChange = false;
+      try { state.editor.layout(); } catch (e) { /* ignore */ }
+      updateChrome();
+      setStatus(state.dirty ? 'Unsaved changes' : '');
+      return;
+    }
+    setStatus('Loading editor...');
+    ensureMonaco(function (failed) {
+      if (!state) return;
+      if (failed || !window.monaco || !window.monaco.editor) {
+        useTextarea(content);
+        return;
+      }
+      if (!state.editor) {
+        state.editor = window.monaco.editor.create(state.editorContainer, {
+          value: content,
+          language: languageFor(filePath),
+          theme: document.documentElement.classList.contains('dark') ? 'vs-dark' : 'vs',
+          automaticLayout: true,
+          minimap: { enabled: true },
+          fontSize: 13.5,
+          lineNumbers: 'on',
+          wordWrap: 'on',
+          scrollBeyondLastLine: false,
+          tabSize: 2,
+          insertSpaces: true
+        });
+        state.monacoReady = true;
+        state.editor.onDidChangeModelContent(function () {
+          if (!state || state.suppressChange) return;
+          if (!state.dirty) {
+            state.dirty = true;
+            updateChrome();
+          } else {
+            setStatus('Unsaved changes');
+          }
+          schedulePersist();
+        });
+        try { state.editor.layout(); } catch (e) { /* ignore */ }
+      } else {
+        try {
+          state.suppressChange = true;
+          state.editor.setValue(content);
+          window.monaco.editor.setModelLanguage(state.editor.getModel(), languageFor(filePath));
+        } catch (e) { /* ignore */ }
+        state.suppressChange = false;
+      }
+      state.dirty = !!initialDirty;
+      updateChrome();
+      setStatus(state.dirty ? 'Unsaved changes' : '');
+      applyWindowState();
+    });
+  }
+
+  function bindDrag(el, bar) {
+    var drag = null;
+    bar.addEventListener('pointerdown', function (e) {
+      if (!state) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      var target = e.target;
+      if (target && target.closest && target.closest('button')) return;
+      if (state.fullscreen || state.minimized) return;
+      drag = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, x: state.rect.x, y: state.rect.y };
+      try { bar.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      e.preventDefault();
+    });
+    bar.addEventListener('pointermove', function (e) {
+      if (!drag || !state || e.pointerId !== drag.pointerId) return;
+      var nx = drag.x + (e.clientX - drag.startX);
+      var ny = drag.y + (e.clientY - drag.startY);
+      state.rect.x = clamp(nx, -(state.rect.width - 120), window.innerWidth - 120);
+      state.rect.y = clamp(ny, 0, Math.max(0, window.innerHeight - 40));
+      updateRect();
+    });
+    function endDrag(e) {
+      if (!drag) return;
+      drag = null;
+      try { if (e && e.pointerId !== undefined) bar.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      persist();
+      if (state && state.editor) { try { state.editor.layout(); } catch (err) { /* ignore */ } }
+    }
+    bar.addEventListener('pointerup', endDrag);
+    bar.addEventListener('pointercancel', endDrag);
+    bar.addEventListener('dblclick', function (e) {
+      if (e.target && e.target.closest && e.target.closest('button')) return;
+      toggleFullscreen();
+    });
+  }
+
+  function bindResize(handle) {
+    var resize = null;
+    handle.addEventListener('pointerdown', function (e) {
+      if (!state) return;
+      if (state.fullscreen || state.minimized) return;
+      resize = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, width: state.rect.width, height: state.rect.height };
+      try { handle.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    handle.addEventListener('pointermove', function (e) {
+      if (!resize || !state || e.pointerId !== resize.pointerId) return;
+      var maxWidth = Math.max(360, window.innerWidth - state.rect.x);
+      var maxHeight = Math.max(220, window.innerHeight - state.rect.y);
+      state.rect.width = clamp(resize.width + (e.clientX - resize.startX), 360, maxWidth);
+      state.rect.height = clamp(resize.height + (e.clientY - resize.startY), 220, maxHeight);
+      updateRect();
+    });
+    function endResize(e) {
+      if (!resize) return;
+      resize = null;
+      try { if (e && e.pointerId !== undefined) handle.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      persist();
+      if (state && state.editor) { try { state.editor.layout(); } catch (err) { /* ignore */ } }
+    }
+    handle.addEventListener('pointerup', endResize);
+    handle.addEventListener('pointercancel', endResize);
+  }
+
+  function toggleFullscreen(force) {
+    if (!state) return;
+    state.fullscreen = typeof force === 'boolean' ? force : !state.fullscreen;
+    if (state.fullscreen) state.minimized = false;
+    applyWindowState();
+    persist();
+  }
+
+  function toggleMinimize() {
+    if (!state) return;
+    state.minimized = !state.minimized;
+    if (state.minimized) state.fullscreen = false;
+    applyWindowState();
+    persist();
+  }
+
+  function destroyWindow() {
+    if (!state) return;
+    if (state.editor) { try { state.editor.dispose(); } catch (e) { /* ignore */ } }
+    if (state.el && state.el.parentNode) state.el.parentNode.removeChild(state.el);
+    state = null;
+    try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+  }
+
+  function requestClose() {
+    if (!state) return;
+    if (state.dirty) {
+      confirmAction('Close without saving?').then(function (ok) { if (ok) destroyWindow(); });
+    } else {
+      destroyWindow();
+    }
+  }
+
+  function saveFile() {
+    if (!state) return;
+    var st = state;
+    var content = getContent();
+    st.saveBtn.disabled = true;
+    setStatus('Saving...');
+    fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/files/save', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: st.path, content: content })
+    }).then(function (response) {
+      if (!response.ok) {
+        return response.text().then(function (body) {
+          var message = 'Save failed.';
+          try {
+            var parsed = JSON.parse(body);
+            if (parsed && parsed.error) message = parsed.error;
+          } catch (e) { /* plain text error */ }
+          throw new Error(message);
+        });
+      }
+      return response.text();
+    }).then(function () {
+      if (!state || state !== st) return;
+      st.dirty = false;
+      st.content = content;
+      updateChrome();
+      setStatus('Saved.');
+      persist();
+      try { window.dispatchEvent(new CustomEvent('airlink:files-changed')); } catch (e) { /* ignore */ }
+    }).catch(function (error) {
+      if (!state || state !== st) return;
+      setStatus(error && error.message ? error.message : 'Save failed.');
+    }).then(function () {
+      if (state && state === st) st.saveBtn.disabled = false;
+    });
+  }
+
+  function openFileWindow(filePath, content, options) {
+    options = options || {};
+    if (state && state.el && document.body.contains(state.el)) {
+      state.path = filePath;
+      state.minimized = false;
+      loadIntoEditor(content, filePath, !!options.dirty);
+      applyWindowState();
+      bringToFront();
+      persist();
+      return;
+    }
+
+    var defaultWidth = Math.min(780, Math.max(360, window.innerWidth - 40));
+    var defaultHeight = Math.min(580, Math.max(240, window.innerHeight - 120));
+    var savedRect = options.rect && typeof options.rect.x === 'number'
+      ? options.rect
+      : { x: Math.max(16, Math.floor((window.innerWidth - defaultWidth) / 2)), y: 72, width: defaultWidth, height: defaultHeight };
+    var rect = {
+      x: clamp(savedRect.x, -(savedRect.width - 120), window.innerWidth - 120),
+      y: clamp(savedRect.y, 0, Math.max(0, window.innerHeight - 40)),
+      width: clamp(savedRect.width, 360, Math.max(360, window.innerWidth)),
+      height: clamp(savedRect.height, 220, Math.max(220, window.innerHeight))
+    };
+
+    var el = document.createElement('div');
+    el.className = 'file-window';
+    el.id = 'airlink-file-window';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', 'File editor');
+    el.innerHTML =
+      '<div class="file-window-bar" data-drag-handle>' +
+        '<div class="file-window-lights">' +
+          '<button type="button" class="file-window-light close" data-win="close" title="Close" aria-label="Close"></button>' +
+          '<button type="button" class="file-window-light min" data-win="min" title="Minimize" aria-label="Minimize"></button>' +
+          '<button type="button" class="file-window-light full" data-win="full" title="Full screen" aria-label="Full screen"></button>' +
+        '</div>' +
+        '<div class="file-window-title"><span class="file-window-name"></span><span class="file-window-path"></span></div>' +
+        '<div class="file-window-bar-spacer"></div>' +
+      '</div>' +
+      '<div class="file-window-body">' +
+        '<div class="file-window-editor"></div>' +
+        '<textarea class="file-window-textarea mono" spellcheck="false" style="display:none"></textarea>' +
+      '</div>' +
+      '<div class="file-window-footer">' +
+        '<span class="file-window-status muted small"></span>' +
+        '<button type="button" class="button button-primary button-small file-window-save">Save</button>' +
+      '</div>' +
+      '<div class="file-window-resize" data-resize-handle title="Drag to resize"></div>';
+    document.body.appendChild(el);
+
+    var bar = el.querySelector('.file-window-bar');
+    var textarea = el.querySelector('.file-window-textarea');
+    state = {
+      el: el,
+      bar: bar,
+      nameEl: el.querySelector('.file-window-name'),
+      pathEl: el.querySelector('.file-window-path'),
+      editorContainer: el.querySelector('.file-window-editor'),
+      textarea: textarea,
+      saveBtn: el.querySelector('.file-window-save'),
+      statusEl: el.querySelector('.file-window-status'),
+      editor: null,
+      monacoReady: false,
+      suppressChange: false,
+      useTextarea: false,
+      path: filePath,
+      content: content,
+      dirty: !!options.dirty,
+      rect: rect,
+      fullscreen: !!options.fullscreen,
+      minimized: !!options.minimized
+    };
+
+    el.querySelector('[data-win="close"]').addEventListener('click', function (e) { e.stopPropagation(); requestClose(); });
+    el.querySelector('[data-win="min"]').addEventListener('click', function (e) { e.stopPropagation(); toggleMinimize(); });
+    el.querySelector('[data-win="full"]').addEventListener('click', function (e) { e.stopPropagation(); toggleFullscreen(); });
+    state.saveBtn.addEventListener('click', saveFile);
+    textarea.addEventListener('input', function () {
+      if (!state) return;
+      state.content = textarea.value;
+      if (!state.dirty) {
+        state.dirty = true;
+        updateChrome();
+      } else {
+        setStatus('Unsaved changes');
+      }
+      schedulePersist();
+    });
+    bindDrag(el, bar);
+    bindResize(el.querySelector('.file-window-resize'));
+
+    el.addEventListener('pointerdown', bringToFront);
+    applyWindowState();
+    updateChrome();
+    loadIntoEditor(content, filePath, !!options.dirty);
+    bringToFront();
+    persist();
+  }
+
+  window.__airlinkOpenFile = function (filePath) {
+    if (!filePath) return;
+    if (state && state.el && state.path === filePath) {
+      if (state.minimized) toggleMinimize();
+      bringToFront();
+      return;
+    }
+    function load() {
+      fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/files/content?path=' + encodeURIComponent(filePath), { credentials: 'include' })
+        .then(function (response) {
+          if (!response.ok) {
+            return response.text().then(function (body) {
+              var message = 'Could not read the file.';
+              try {
+                var parsed = JSON.parse(body);
+                if (parsed && parsed.error) message = parsed.error;
+              } catch (e) { /* plain text error */ }
+              throw new Error(message);
+            });
+          }
+          return response.text();
+        })
+        .then(function (content) { openFileWindow(filePath, content, {}); })
+        .catch(function (error) {
+          var message = error && error.message ? error.message : 'Could not read the file.';
+          if (window.modal && window.modal.alert) window.modal.alert(message);
+          else window.alert(message);
+        });
+    }
+    if (state && state.dirty) {
+      confirmAction('Discard unsaved changes in ' + (state.path.split('/').pop() || 'this file') + '?').then(function (ok) { if (ok) load(); });
+    } else {
+      load();
+    }
+  };
+
+  // ── In-page navigation between the tabs of this server ───────────────────
+  var navSeq = 0;
+
+  function executeScripts(container) {
+    var scripts = Array.prototype.slice.call(container.querySelectorAll('script'));
+    scripts.forEach(function (old) {
+      var script = document.createElement('script');
+      for (var i = 0; i < old.attributes.length; i++) {
+        var attr = old.attributes[i];
+        if (attr.name === 'src') script.src = attr.value;
+        else script.setAttribute(attr.name, attr.value);
+      }
+      if (!old.src) script.textContent = old.textContent;
+      old.parentNode.replaceChild(script, old);
+    });
+  }
+
+  function loadPage(url, fromHistory) {
+    var seq = ++navSeq;
+    fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Airlink-Partial': '1' } })
+      .then(function (response) {
+        if (!response.ok) throw new Error('load failed');
+        var type = response.headers.get('content-type') || '';
+        if (type.indexOf('text/html') === -1) throw new Error('not html');
+        return response.text();
+      })
+      .then(function (html) {
+        if (seq !== navSeq) return;
+        var parsed = new DOMParser().parseFromString(html, 'text/html');
+        var next = parsed.getElementById('page-content');
+        var current = document.getElementById('page-content');
+        if (!next || !current) throw new Error('page content missing');
+        window.dispatchEvent(new CustomEvent('airlink:page-leave'));
+        current.innerHTML = next.innerHTML;
+        if (parsed.title) document.title = parsed.title;
+        executeScripts(current);
+        current.classList.remove('page-swap-enter');
+        void current.offsetWidth;
+        current.classList.add('page-swap-enter');
+        window.setTimeout(function () { current.classList.remove('page-swap-enter'); }, 250);
+        if (!fromHistory) history.pushState({}, '', url);
+        window.scrollTo(0, 0);
+      })
+      .catch(function () { window.location.href = url; });
+  }
+
+  document.addEventListener('click', function (event) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+    if (!link) return;
+    if (link.target && link.target !== '_self') return;
+    if (link.hasAttribute('download')) return;
+    var href = link.getAttribute('href') || '';
+    if (!href || href.charAt(0) === '#') return;
+    var url;
+    try { url = new URL(link.href, window.location.href); } catch (e) { return; }
+    if (url.origin !== window.location.origin) return;
+    if (!isServerPath(url.pathname)) return;
+    event.preventDefault();
+    var next = url.pathname + url.search + url.hash;
+    var here = window.location.pathname + window.location.search + window.location.hash;
+    if (next === here) return;
+    loadPage(next, false);
+  });
+
+  window.addEventListener('popstate', function () {
+    if (isServerPath(window.location.pathname)) {
+      loadPage(window.location.pathname + window.location.search + window.location.hash, true);
+    } else {
+      window.location.reload();
+    }
+  });
+
+  window.addEventListener('pagehide', persist);
+  window.addEventListener('beforeunload', persist);
+
+  window.__airlinkServerShell = { uuid: UUID };
+
+  // Restore an editor window that was open before a reload on this server.
+  try {
+    var raw = sessionStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      var saved = JSON.parse(raw);
+      if (saved && saved.uuid === UUID && saved.path) {
+        openFileWindow(saved.path, saved.content || '', {
+          dirty: !!saved.dirty,
+          rect: saved.rect,
+          fullscreen: !!saved.fullscreen,
+          minimized: !!saved.minimized
+        });
+      } else {
+        sessionStorage.removeItem(STORAGE_KEY);
+      }
+    }
+  } catch (e) { /* storage can be blocked */ }
+})();`;
+}
 
 function ServerTabs({ uuid, active }: { uuid: string; active: ServerTab }) {
   return (
@@ -1090,7 +1742,7 @@ export function ServerWorkspacePage({
         subtitle={server
           ? `${server.node.name} · ${formatBytes(server.Memory * 1024 * 1024)} memory · ${server.Cpu}% CPU`
           : 'This server does not exist or you do not have access to it.'}
-        action={{ label: 'Back to servers', href: '/servers' }}
+        action={{ label: 'Back to dashboard', href: '/dashboard' }}
       />
       <Flash message={notice} kind="success" />
       {error && <p class="flash flash-error">{error}</p>}
@@ -1107,6 +1759,7 @@ export function ServerWorkspacePage({
           {tab === 'settings' && <SettingsTab server={server} canDelete={canDelete} />}
         </>
       )}
+      {server && <script dangerouslySetInnerHTML={{ __html: serverShellScript(uuid) }} />}
     </Layout>
   );
 }

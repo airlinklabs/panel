@@ -551,13 +551,13 @@ export function createApp() {
   };
 
   app.get('/websites', async (c) => {
-    return c.redirect('/servers');
+    return c.redirect('/dashboard');
   });
 
   app.get('/websites/create', async (c) => {
     const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
     if (!user) return c.redirect('/login');
-    if (!user.isAdmin) return c.redirect('/servers');
+    if (!user.isAdmin) return c.redirect('/dashboard');
     const kindsResult = await apiJson<{ data: WebsiteKindPreset[] }>(c, '/api/websites/kinds').catch(() => null);
     const kinds = kindsResult?.ok ? (kindsResult.data?.data ?? []) : [];
     let nodes: Array<{ id: number; name: string; address: string }> = [];
@@ -581,7 +581,7 @@ export function createApp() {
   app.post('/websites/create', async (c) => {
     const user = await currentUser(c);
     if (!user) return c.redirect('/login');
-    if (!user.isAdmin) return c.redirect('/servers');
+    if (!user.isAdmin) return c.redirect('/dashboard');
     const body = await c.req.parseBody();
     const payload: Record<string, unknown> = {
       name: formValue(body.name),
@@ -856,26 +856,15 @@ export function createApp() {
     return c.html(<DocsPage user={user} settings={settings} path={c.req.path} doc={doc as never} />);
   });
 
-  // ── Servers directory + creation ──────────────────────────────────────────
-  app.get('/servers', async (c) => {
-    const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
-    if (!user) return c.redirect('/login');
-    const [serversResult, websitesResult] = await Promise.all([
-      apiList<ServerSummary>(c, '/api/servers'),
-      apiList<Website>(c, '/api/websites'),
-    ]);
-    return c.html(
-      <ServersPage
-        user={user}
-        servers={serversResult.items}
-        websites={websitesResult.items}
-        loadError={serversResult.loadError}
-        notice={c.req.query('notice')}
-        error={c.req.query('error')}
-        settings={settings}
-        path={c.req.path}
-      />,
-    );
+  // ── Server creation (the dashboard lists the user's servers) ─────────────
+  app.get('/servers', (c) => {
+    const params = new URLSearchParams();
+    const notice = c.req.query('notice');
+    const error = c.req.query('error');
+    if (notice) params.set('notice', notice);
+    if (error) params.set('error', error);
+    const query = params.toString();
+    return c.redirect(`/dashboard${query ? `?${query}` : ''}`);
   });
 
   const renderUserCreate = async (c: Context) => {
@@ -912,7 +901,7 @@ export function createApp() {
     const uuid = result.data?.data?.UUID;
     return c.redirect(uuid
       ? `/server/${encodeURIComponent(uuid)}/?created=1`
-      : '/servers?notice=Server created.');
+      : '/dashboard?notice=Server created.');
   };
 
   app.get('/servers/create', renderUserCreate);
@@ -1824,7 +1813,7 @@ export function createApp() {
     if (!result.ok) {
       return c.redirect(`/server/${encodeURIComponent(uuid)}/settings?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not delete the server.'))}`);
     }
-    return c.redirect('/servers?notice=Server deleted.');
+    return c.redirect('/dashboard?notice=Server deleted.');
   });
 
   app.post('/server/:uuid/eula', async (c) => {
