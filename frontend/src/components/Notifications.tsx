@@ -40,16 +40,54 @@ const NOTIFICATIONS_SCRIPT = `(function () {
 
   var items = {};
   var seq = 0;
+  var STORAGE_KEY = 'airlink:notifications';
+  var restoring = true;
+
+  function persist() {
+    if (restoring) return;
+    var list = [];
+    for (var id in items) {
+      var item = items[id];
+      var options = item.options || {};
+      var kind = options.kind || 'info';
+      var persistent = options.persistent !== undefined ? !!options.persistent : kind === 'pending';
+      var remaining = null;
+      if (!persistent && item.deadline) remaining = Math.max(0, item.deadline - Date.now());
+      list.push({
+        id: item.id,
+        key: item.key,
+        kind: kind,
+        title: options.title || '',
+        message: options.message || '',
+        persistent: persistent,
+        remaining: remaining,
+        actionLabel: options.action && options.action.label ? options.action.label : null
+      });
+    }
+    try {
+      if (list.length) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      else sessionStorage.removeItem(STORAGE_KEY);
+    } catch (e) { /* storage can be blocked */ }
+  }
 
   function schedule(item) {
     if (item.timer) { clearTimeout(item.timer); item.timer = null; }
     var options = item.options || {};
     var kind = options.kind || 'info';
     var persistent = options.persistent !== undefined ? !!options.persistent : kind === 'pending';
-    if (persistent) return;
+    if (persistent) { item.deadline = 0; return; }
+    if (typeof item.remaining === 'number') {
+      var remaining = item.remaining;
+      item.remaining = null;
+      if (!remaining || remaining <= 0) { dismiss(item.id); return; }
+      item.deadline = Date.now() + remaining;
+      item.timer = setTimeout(function () { dismiss(item.id); }, remaining);
+      return;
+    }
     var delay = typeof options.timeout === 'number'
       ? options.timeout
       : kind === 'success' ? 4000 : kind === 'error' ? 6000 : 4000;
+    item.deadline = delay && delay > 0 ? Date.now() + delay : 0;
     if (!delay || delay <= 0) return;
     item.timer = setTimeout(function () { dismiss(item.id); }, delay);
   }
@@ -64,6 +102,7 @@ const NOTIFICATIONS_SCRIPT = `(function () {
       el.classList.add('is-leaving');
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 220);
     }
+    persist();
     if (typeof item.onDismiss === 'function') {
       try { item.onDismiss(item.options || {}); } catch (e) { /* ignore */ }
     }
@@ -144,7 +183,8 @@ const NOTIFICATIONS_SCRIPT = `(function () {
       button.textContent = options.action.label;
       button.addEventListener('click', function (e) {
         e.stopPropagation();
-        if (typeof options.action.onClick === 'function') options.action.onClick(item.id);
+        var current = (item.options || {}).action;
+        if (current && typeof current.onClick === 'function') current.onClick(item.id);
       });
       actions.appendChild(button);
       body.appendChild(actions);
@@ -170,12 +210,19 @@ const NOTIFICATIONS_SCRIPT = `(function () {
     var id = options.id ? String(options.id) : 'toast-' + (++seq);
     var existing = items[id];
     if (existing) {
-      if (existing.timer) { clearTimeout(existing.timer); existing.timer = null; }
+      var prev = existing.options || {};
+      var same = (prev.kind || 'info') === (options.kind || 'info')
+        && (prev.title || '') === (options.title || '')
+        && (prev.message || '') === (options.message || '')
+        && ((prev.action && prev.action.label) || '') === ((options.action && options.action.label) || '');
       existing.options = options;
       existing.onDismiss = options.onDismiss;
       existing.key = options.key || existing.key;
+      if (same) { persist(); return id; }
+      if (existing.timer) { clearTimeout(existing.timer); existing.timer = null; }
       render(existing);
       schedule(existing);
+      persist();
       return id;
     }
     var item = {
@@ -185,13 +232,16 @@ const NOTIFICATIONS_SCRIPT = `(function () {
       options: options,
       onDismiss: options.onDismiss,
       timer: null,
-      dragBound: false
+      dragBound: false,
+      deadline: 0,
+      remaining: typeof options.remaining === 'number' ? options.remaining : null
     };
-    item.el.className = 'toast';
+    item.el.className = 'toast' + (options.restoring ? ' is-restored' : '');
     items[id] = item;
     render(item);
     stack.appendChild(item.el);
     schedule(item);
+    persist();
     return id;
   }
 
@@ -217,6 +267,29 @@ const NOTIFICATIONS_SCRIPT = `(function () {
     dismiss: dismiss,
     close: dismiss
   };
+
+  // Bring back the stack after a page load without replaying the entry animation.
+  try {
+    var saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '[]');
+    if (Array.isArray(saved)) {
+      saved.forEach(function (entry) {
+        if (!entry || typeof entry !== 'object' || !entry.id) return;
+        create({
+          id: entry.id,
+          key: entry.key || null,
+          kind: entry.kind || 'info',
+          title: entry.title || '',
+          message: entry.message || '',
+          persistent: !!entry.persistent,
+          remaining: typeof entry.remaining === 'number' ? entry.remaining : undefined,
+          action: entry.actionLabel ? { label: entry.actionLabel, onClick: null } : undefined,
+          restoring: true
+        });
+      });
+    }
+  } catch (e) { /* storage can be blocked */ }
+  restoring = false;
+  persist();
 
   function postJson(url, body) {
     return fetch(url, {
