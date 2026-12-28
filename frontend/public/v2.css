@@ -1311,6 +1311,34 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
 }
 
 /* Panel update card on the admin overview */
+.update-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 8px;
+}
+.update-commit {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  color: var(--theme-text, var(--panel-text));
+  background: var(--theme-bg-muted, var(--panel-bg-muted));
+}
+.update-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.update-badge.current {
+  color: var(--theme-success, var(--panel-success));
+  background: var(--theme-success-bg, rgba(22, 163, 74, 0.1));
+}
+.update-badge.behind {
+  color: var(--theme-warning, #b45309);
+  background: var(--theme-warning-bg, rgba(217, 119, 6, 0.1));
+}
 .update-card-available {
   border-color: var(--theme-border, var(--panel-border));
   box-shadow: 0 0 0 1px var(--theme-accent, var(--panel-accent)) inset;

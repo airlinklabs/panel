@@ -62,6 +62,17 @@ export function AdminOverviewPage({
           <div class="card-heading">
             <div>
               <h2>Panel updates</h2>
+              <div class="update-meta">
+                <span class="muted small">Current git commit</span>
+                <code class="mono update-commit">{update.current || 'unknown'}</code>
+                {!update.updating && !update.error && (
+                  <span class={`update-badge${update.updateAvailable ? ' behind' : ' current'}`}>
+                    {update.updateAvailable
+                      ? `${update.behind} commit${update.behind === 1 ? '' : 's'} behind`
+                      : 'Up to date'}
+                  </span>
+                )}
+              </div>
               {update.updating ? (
                 <p class="muted small">{update.lastUpdate?.message || 'Updating the panel...'}</p>
               ) : update.error ? (

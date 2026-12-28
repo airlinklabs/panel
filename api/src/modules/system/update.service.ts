@@ -126,6 +126,11 @@ export async function getUpdateInfo(force = false): Promise<PanelUpdateInfo> {
   let branch = branchResult.code === 0 ? branchResult.stdout : 'main';
   if (!branch || branch === 'HEAD') branch = 'main';
 
+  // Read the local commit id first, so the overview can still show it when
+  // GitHub cannot be reached.
+  const localResult = await run(['git', 'rev-parse', '--short', 'HEAD'], { timeoutMs: 5000 });
+  const localShort = localResult.code === 0 && localResult.stdout ? localResult.stdout : null;
+
   const fetchResult = await run(['git', 'fetch', '--quiet', 'origin', branch], { timeoutMs: 15000 });
   if (fetchResult.code !== 0) {
     const info = emptyInfo(
@@ -134,7 +139,7 @@ export async function getUpdateInfo(force = false): Promise<PanelUpdateInfo> {
         : `Could not reach GitHub. ${fetchResult.stderr || ''}`.trim(),
       true,
     );
-    return { ...info, branch };
+    return { ...info, branch, current: localShort };
   }
 
   const [currentResult, latestResult, behindResult, commitsResult, filesResult] = await Promise.all([
