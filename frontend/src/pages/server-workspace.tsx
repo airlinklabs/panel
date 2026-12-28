@@ -402,8 +402,152 @@ const FILES_SCRIPT = `(function () {
   var upload = document.getElementById('file-upload');
   var filterInput = document.getElementById('file-filter');
   var upBtn = document.getElementById('file-up');
+  var selectAll = document.getElementById('file-select-all');
+  var selectBar = document.getElementById('file-select-bar');
+  var selectCount = document.getElementById('file-select-count');
+  var selected = {};
 
   function apiPath(extra) { return API + FILES_API + extra; }
+  function makePath(name) {
+    if (path === '/' || !path) return '/' + name;
+    var base = path;
+    while (base.length > 1 && base.charAt(base.length - 1) === '/') base = base.slice(0, -1);
+    return (base === '/' ? '' : base) + '/' + name;
+  }
+  function fileCategory(entry) {
+    if (entry.type === 'directory') return 'folder';
+    var ext = String(entry.extension || '').toLowerCase();
+    var name = String(entry.name || '').toLowerCase();
+    if (ext === 'jar') return 'jar';
+    if (ext === 'yml' || ext === 'yaml') return 'yml';
+    if (ext === 'txt' || ext === 'md' || ext === 'log' || ext === 'conf' || ext === 'cfg' || ext === 'ini' || ext === 'properties' || ext === 'toml') return 'txt';
+    if (ext === 'json') return 'json';
+    if (ext === 'zip' || ext === 'tar' || ext === 'gz' || ext === 'tgz' || ext === 'rar' || ext === '7z' || ext === 'war') return 'archive';
+    if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'gif' || ext === 'webp' || ext === 'svg' || ext === 'ico' || ext === 'bmp') return 'image';
+    if (['js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'java', 'kt', 'c', 'h', 'cpp', 'hpp', 'cs', 'go', 'rs', 'rb', 'php', 'sh', 'bash', 'bat', 'cmd', 'ps1', 'lua', 'sql', 'html', 'htm', 'css', 'scss', 'vue'].indexOf(ext) !== -1) return 'code';
+    if (name === 'dockerfile' || name === 'makefile') return 'code';
+    return 'file';
+  }
+  function iconSvg(category) {
+    var base = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
+    var inner;
+    if (category === 'folder') inner = '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>';
+    else if (category === 'yml') inner = base + '<path d="M9 13l3 3 3-3M9 19h6"/>';
+    else if (category === 'txt') inner = base + '<path d="M9 13h6M9 16h6M9 19h4"/>';
+    else if (category === 'json') inner = base + '<path d="M10.5 12.5c-.8 0-1.2.4-1.2 1.2v1c0 .9-.4 1.3-1.3 1.3.9 0 1.3.4 1.3 1.3v1c0 .8.4 1.2 1.2 1.2M13.5 12.5c.8 0 1.2.4 1.2 1.2v1c0 .9.4 1.3 1.3 1.3-.9 0-1.3.4-1.3 1.3v1c0 .8-.4 1.2-1.2 1.2"/>';
+    else if (category === 'jar') inner = '<path d="M8 4h8v2l2 2v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8l2-2z"/><path d="M6 10h12M10 4v2M14 4v2"/>';
+    else if (category === 'archive') inner = '<rect x="4" y="8" width="16" height="11" rx="2"/><path d="M4 8l2-3h12l2 3M10 12h4"/>';
+    else if (category === 'image') inner = '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 18l5-5 4 4 2-2 4 4"/>';
+    else if (category === 'code') inner = base + '<path d="M10 13l-2 2 2 2M14 13l2 2-2 2"/>';
+    else inner = base;
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+  }
+  function visibleEntries() {
+    var query = filterText.toLowerCase();
+    return entries.filter(function (entry) {
+      return !query || String(entry.name).toLowerCase().indexOf(query) !== -1;
+    });
+  }
+  function clearSelection() {
+    selected = {};
+    updateSelection();
+    renderRows();
+  }
+  function updateSelection() {
+    var count = Object.keys(selected).length;
+    if (selectBar) selectBar.hidden = count === 0;
+    if (selectCount) selectCount.textContent = count + (count === 1 ? ' item selected' : ' items selected');
+    if (selectAll) {
+      var visible = visibleEntries();
+      var allSelected = visible.length > 0 && visible.every(function (item) {
+        return !!selected[makePath(item.name)];
+      });
+      selectAll.checked = allSelected;
+      selectAll.indeterminate = !allSelected && count > 0;
+    }
+  }
+  function deleteSelected() {
+    var list = Object.keys(selected);
+    if (!list.length) return;
+    askConfirm('Delete ' + list.length + (list.length === 1 ? ' selected item?' : ' selected items?')).then(function (ok) {
+      if (!ok) return;
+      var done = 0;
+      var failed = 0;
+      function next(i) {
+        if (i >= list.length) {
+          if (failed) toast('error', 'Delete finished with errors', done + ' removed, ' + failed + ' failed.');
+          else toast('success', 'Deleted', done + (done === 1 ? ' item removed.' : ' items removed.'));
+          selected = {};
+          load();
+          return;
+        }
+        request(apiPath(''), { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: list[i] }) })
+          .then(function () { done += 1; })
+          .catch(function () { failed += 1; })
+          .then(function () { next(i + 1); });
+      }
+      next(0);
+    });
+  }
+  function archiveSelected() {
+    var list = Object.keys(selected);
+    if (!list.length) return;
+    askPrompt('Archive name', 'archive').then(function (name) {
+      if (name === null || name === undefined) return;
+      name = String(name).trim();
+      if (!name) return;
+      if (name.toLowerCase().slice(-4) === '.zip') name = name.slice(0, -4);
+      request(apiPath('/zip'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zipname: name, paths: list }),
+      })
+        .then(function () {
+          toast('success', 'Archive created', name + '.zip is in this folder.');
+          selected = {};
+          load();
+        })
+        .catch(function (error) { toast('error', 'Archive failed', error.message); });
+    });
+  }
+  function moveSelected() {
+    var list = Object.keys(selected);
+    if (!list.length) return;
+    askPrompt('Move to folder (for example /plugins)', path).then(function (dest) {
+      if (dest === null || dest === undefined) return;
+      dest = String(dest).trim();
+      if (!dest) return;
+      if (dest.charAt(0) !== '/') dest = '/' + dest;
+      while (dest.length > 1 && dest.charAt(dest.length - 1) === '/') dest = dest.slice(0, -1);
+      if (dest === path) {
+        toast('error', 'Move failed', 'The selected items are already in this folder.');
+        return;
+      }
+      var done = 0;
+      var failed = 0;
+      function next(i) {
+        if (i >= list.length) {
+          if (failed) toast('error', 'Move finished with errors', done + ' moved, ' + failed + ' failed.');
+          else toast('success', 'Moved', done + (done === 1 ? ' item moved to ' : ' items moved to ') + dest + '.');
+          selected = {};
+          load();
+          return;
+        }
+        var item = list[i];
+        var name = item.split('/').pop();
+        var newPath = (dest === '/' ? '' : dest.slice(1)) + '/' + name;
+        request(apiPath('/rename'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: item, newName: name, newPath: newPath }),
+        })
+          .then(function () { done += 1; })
+          .catch(function () { failed += 1; })
+          .then(function () { next(i + 1); });
+      }
+      next(0);
+    });
+  }
   function fileUrl(target) { return EDIT_BASE + '/' + target.split('/').filter(Boolean).map(encodeURIComponent).join('/'); }
   function toast(kind, title, text) {
     if (window.notifications && window.notifications.push) {
@@ -448,7 +592,7 @@ const FILES_SCRIPT = `(function () {
     return '/' + parts.join('/');
   }
   function openEntry(target, isFolder) {
-    if (isFolder) { path = target; load(); return; }
+    if (isFolder) { selected = {}; path = target; load(); return; }
     if (window.__airlinkOpenFile) window.__airlinkOpenFile(target);
     else window.location.href = fileUrl(target);
   }
@@ -467,7 +611,7 @@ const FILES_SCRIPT = `(function () {
     var current = '';
     var home = document.createElement('button');
     home.type = 'button'; home.className = 'link-button'; home.textContent = '/';
-    home.addEventListener('click', function () { if (path !== '/') { path = '/'; load(); } });
+    home.addEventListener('click', function () { if (path !== '/') { selected = {}; path = '/'; load(); } });
     crumbs.appendChild(home);
     parts.forEach(function (part) {
       current += '/' + part;
@@ -478,7 +622,7 @@ const FILES_SCRIPT = `(function () {
         crumbs.appendChild(sep);
         var button = document.createElement('button');
         button.type = 'button'; button.className = 'link-button'; button.textContent = part;
-        button.addEventListener('click', function () { if (path !== target) { path = target; load(); } });
+        button.addEventListener('click', function () { if (path !== target) { selected = {}; path = target; load(); } });
         crumbs.appendChild(button);
       })(current);
     });
@@ -524,20 +668,18 @@ const FILES_SCRIPT = `(function () {
   function renderRows() {
     if (!body) return;
     body.textContent = '';
-    var query = filterText.toLowerCase();
-    var visible = entries.filter(function (entry) {
-      return !query || String(entry.name).toLowerCase().indexOf(query) !== -1;
-    });
+    var visible = visibleEntries();
     if (!visible.length) {
       var empty = document.createElement('div');
       empty.className = 'file-explorer-empty';
       empty.textContent = entries.length ? 'No files match the filter.' : 'This folder is empty. Drop files here to upload them.';
       body.appendChild(empty);
+      updateSelection();
       return;
     }
     visible.forEach(function (entry) {
       var isFolder = entry.type === 'directory';
-      var target = (path === '/' ? '' : path.replace(/\\/$/, '')) + '/' + entry.name;
+      var target = makePath(entry.name);
       var row = document.createElement('div');
       row.className = 'file-row' + (isFolder ? ' is-folder' : '');
       row.setAttribute('role', 'button');
@@ -545,9 +687,22 @@ const FILES_SCRIPT = `(function () {
       row.setAttribute('data-path', target);
       row.title = isFolder ? 'Open folder' : 'Open in editor';
 
+      var check = document.createElement('input');
+      check.type = 'checkbox';
+      check.className = 'file-row-check';
+      check.setAttribute('aria-label', 'Select ' + entry.name);
+      check.checked = !!selected[target];
+      check.addEventListener('click', function (e) { e.stopPropagation(); });
+      check.addEventListener('change', function () {
+        if (check.checked) selected[target] = entry;
+        else delete selected[target];
+        updateSelection();
+      });
+      row.appendChild(check);
+
       var icon = document.createElement('span');
       icon.className = 'file-row-icon';
-      icon.textContent = isFolder ? 'DIR' : String(entry.extension || 'file').toUpperCase().slice(0, 4);
+      icon.innerHTML = iconSvg(fileCategory(entry));
       row.appendChild(icon);
 
       var name = document.createElement('span');
@@ -574,7 +729,7 @@ const FILES_SCRIPT = `(function () {
       row.appendChild(more);
 
       row.addEventListener('click', function (e) {
-        if (e.target && e.target.closest && e.target.closest('.file-row-more')) return;
+        if (e.target && e.target.closest && (e.target.closest('.file-row-more') || e.target.closest('input'))) return;
         openEntry(target, isFolder);
       });
       row.addEventListener('keydown', function (e) {
@@ -586,6 +741,7 @@ const FILES_SCRIPT = `(function () {
       });
       body.appendChild(row);
     });
+    updateSelection();
   }
   function load() {
     renderCrumbs();
@@ -600,6 +756,12 @@ const FILES_SCRIPT = `(function () {
       .then(function (data) {
         var payload = data.data || {};
         entries = Array.isArray(payload.entries) ? payload.entries : [];
+        var valid = {};
+        entries.forEach(function (item) {
+          var key = makePath(item.name);
+          if (selected[key]) valid[key] = item;
+        });
+        selected = valid;
         if (payload.reachable === false) notify(payload.error || 'Daemon offline.', false);
         else notify(entries.length + (entries.length === 1 ? ' item' : ' items') + ' · right-click or use the menu for more actions.', true);
         renderRows();
@@ -609,7 +771,7 @@ const FILES_SCRIPT = `(function () {
   async function createNode(kind) {
     var name = await askPrompt(kind === 'folder' ? 'Folder name' : 'File name', '');
     if (!name) return;
-    var target = (path === '/' ? '' : path.replace(/\\/$/, '')) + '/' + name;
+    var target = makePath(name);
     var url = kind === 'folder' ? apiPath('/mkdir') : apiPath('/save');
     var payload = kind === 'folder' ? { path: target } : { path: target, content: '' };
     request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
@@ -672,8 +834,23 @@ const FILES_SCRIPT = `(function () {
   if (newFile) newFile.addEventListener('click', function () { createNode('file'); });
   if (newFolder) newFolder.addEventListener('click', function () { createNode('folder'); });
   if (refresh) refresh.addEventListener('click', load);
-  if (upBtn) upBtn.addEventListener('click', function () { if (path !== '/') { path = parentPath(); load(); } });
+  if (upBtn) upBtn.addEventListener('click', function () { if (path !== '/') { selected = {}; path = parentPath(); load(); } });
   if (filterInput) filterInput.addEventListener('input', function () { filterText = filterInput.value || ''; renderRows(); });
+  if (selectAll) selectAll.addEventListener('change', function () {
+    var visible = visibleEntries();
+    if (selectAll.checked) {
+      visible.forEach(function (entry) { selected[makePath(entry.name)] = entry; });
+    } else {
+      visible.forEach(function (entry) { delete selected[makePath(entry.name)]; });
+    }
+    renderRows();
+  });
+  var selArchive = document.getElementById('sel-archive');
+  var selMove = document.getElementById('sel-move');
+  var selDelete = document.getElementById('sel-delete');
+  if (selArchive) selArchive.addEventListener('click', archiveSelected);
+  if (selMove) selMove.addEventListener('click', moveSelected);
+  if (selDelete) selDelete.addEventListener('click', deleteSelected);
   if (upload) upload.addEventListener('change', function () {
     uploadFiles(upload.files);
     upload.value = '';
@@ -1546,6 +1723,7 @@ export function FilesTab({ files, filesApi, editBase }: { files?: ServerFiles | 
       <div class="file-explorer-toolbar">
         <div class="file-explorer-breadcrumb" id="file-breadcrumb" />
         <div class="file-explorer-actions">
+          <label class="file-select-all" title="Select all files"><input id="file-select-all" type="checkbox" aria-label="Select all files" />All</label>
           <input id="file-filter" class="file-explorer-filter" type="search" placeholder="Filter files…" autocomplete="off" aria-label="Filter files" />
           <button type="button" id="file-up" class="file-explorer-btn" title="Go to the parent folder" disabled>&larr; Up</button>
           <button type="button" id="new-folder" class="file-explorer-btn" title="New folder">+ Folder</button>
@@ -1562,6 +1740,14 @@ export function FilesTab({ files, filesApi, editBase }: { files?: ServerFiles | 
       </p>
       <div class="file-explorer-body" id="file-drop">
         <div class="file-explorer-grid" id="file-rows" />
+      </div>
+      <div id="file-select-bar" class="file-select-bar" hidden>
+        <span id="file-select-count" class="small">0 selected</span>
+        <div class="file-select-actions">
+          <button type="button" id="sel-archive" class="button button-small">Archive</button>
+          <button type="button" id="sel-move" class="button button-small">Move</button>
+          <button type="button" id="sel-delete" class="button button-small button-danger">Delete</button>
+        </div>
       </div>
       <script dangerouslySetInnerHTML={{ __html: FILES_SCRIPT }} />
     </section>

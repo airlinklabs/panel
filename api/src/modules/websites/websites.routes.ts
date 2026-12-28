@@ -26,6 +26,7 @@ import {
   websiteAction,
   websiteLogs,
   writeWebsiteFiles,
+  zipWebsiteFiles,
 } from './websites.service';
 
 /** Website hosting: sites, files, domains and HTTPS through the node daemon. */
@@ -134,6 +135,12 @@ websitesRoutes.post('/api/websites/:id/files/upload', requireAuth, async (c) => 
       body.fileContent,
     ),
   });
+});
+
+websitesRoutes.post('/api/websites/:id/files/zip', requireAuth, async (c) => {
+  const user = c.get('session')!.user!;
+  const body = jsonObject(await c.req.json().catch(() => null));
+  return c.json({ data: await zipWebsiteFiles(user, parseId(c.req.param('id')), body.paths, body.zipname) });
 });
 
 websitesRoutes.get('/api/websites/:id/files/download', requireAuth, async (c) => {

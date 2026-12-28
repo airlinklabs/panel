@@ -373,6 +373,10 @@ export class DaemonClient {
     return this.json('POST', '/websites/files/rename', { body: { id, path, newPath } });
   }
 
+  websiteFsZip(id: string, zipname: string, paths: string[]): Promise<DaemonMessage> {
+    return this.json('POST', '/websites/files/zip', { body: { id, zipname, paths } });
+  }
+
   async websiteFsDownload(id: string, path: string): Promise<{
     body: Uint8Array;
     contentType: string;

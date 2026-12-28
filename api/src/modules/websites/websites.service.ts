@@ -728,6 +728,24 @@ export async function uploadWebsiteFile(
   }
 }
 
+export async function zipWebsiteFiles(
+  user: SessionUser,
+  id: number,
+  paths: unknown,
+  zipname: unknown,
+): Promise<{ message: string }> {
+  const list = Array.isArray(paths) ? paths.map((item) => webPath(item)) : [];
+  if (list.length === 0) throw badRequest('INVALID_FILE_PATH');
+  const name = text(zipname).replace(/["\\/]/g, '_') || 'archive';
+  if (name.includes('..')) throw badRequest('INVALID_FILE_NAME');
+  const { daemon } = await websiteFileContext(user, id);
+  try {
+    return await daemon.websiteFsZip(String(id), name, list);
+  } catch (error) {
+    throw daemonFailure(error);
+  }
+}
+
 export async function websiteLogs(user: SessionUser, id: number, lines?: number): Promise<{ logs: string }> {
   const row = await requireRow(user, id);
   const website = toWebsite(row);
