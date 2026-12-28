@@ -687,6 +687,7 @@ export function WebsiteWorkspacePage({
   const tabLabel = WEBSITE_TABS.find((entry) => entry.id === tab)?.label ?? '';
   return (
     <Layout title={`${site.name} · ${tabLabel}`} user={user} settings={settings} path={path}>
+      <script dangerouslySetInnerHTML={{ __html: `window.__AIRLINK_API_BASE__=${JSON.stringify(config.apiBaseUrl)};` }} />
       <PageHeader
         title={site.name}
         subtitle={`${KIND_LABEL[site.kind]} · ${site.nodeName || 'node'} · ${site.url || (site.hostPort ? `public port ${site.hostPort}` : 'no domain yet')}`}
@@ -719,7 +720,6 @@ export function WebsiteWorkspacePage({
       {tab === 'software' && <WebsiteSoftwareTab site={site} />}
       {tab === 'settings' && <WebsiteSettingsTab site={site} />}
 
-      <script dangerouslySetInnerHTML={{ __html: `window.__AIRLINK_API_BASE__=${JSON.stringify(config.apiBaseUrl)};` }} />
       <script dangerouslySetInnerHTML={{ __html: workspaceShellScript(String(site.id), 'website') }} />
       <script dangerouslySetInnerHTML={{ __html: DETAIL_SCRIPT }} />
     </Layout>

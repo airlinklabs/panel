@@ -533,7 +533,7 @@ const FILES_SCRIPT = `(function () {
     }
     visible.forEach(function (entry) {
       var isFolder = entry.type === 'directory';
-      var target = (path === '/' ? '' : path.replace(/\/$/, '')) + '/' + entry.name;
+      var target = (path === '/' ? '' : path.replace(/\\/$/, '')) + '/' + entry.name;
       var row = document.createElement('div');
       row.className = 'file-row' + (isFolder ? ' is-folder' : '');
       row.setAttribute('role', 'button');
@@ -605,7 +605,7 @@ const FILES_SCRIPT = `(function () {
   async function createNode(kind) {
     var name = await askPrompt(kind === 'folder' ? 'Folder name' : 'File name', '');
     if (!name) return;
-    var target = (path === '/' ? '' : path.replace(/\/$/, '')) + '/' + name;
+    var target = (path === '/' ? '' : path.replace(/\\/$/, '')) + '/' + name;
     var url = kind === 'folder' ? apiPath('/mkdir') : apiPath('/save');
     var payload = kind === 'folder' ? { path: target } : { path: target, content: '' };
     request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
