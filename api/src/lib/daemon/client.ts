@@ -355,6 +355,40 @@ export class DaemonClient {
     return this.json('POST', '/websites/files/delete', { body: { id, path } });
   }
 
+  websiteFsList(id: string, path = '/', filter?: string): Promise<FsEntry[]> {
+    return this.json<FsEntry[]>('GET', '/websites/files/list', {
+      query: { id, path, filter },
+    });
+  }
+
+  websiteFsRead(id: string, path: string): Promise<string> {
+    return this.text('/websites/files/content', { id, path });
+  }
+
+  websiteFsMkdir(id: string, path: string): Promise<FsPathResult> {
+    return this.json('POST', '/websites/files/mkdir', { body: { id, path } });
+  }
+
+  websiteFsRename(id: string, path: string, newPath: string): Promise<DaemonMessage> {
+    return this.json('POST', '/websites/files/rename', { body: { id, path, newPath } });
+  }
+
+  async websiteFsDownload(id: string, path: string): Promise<{
+    body: Uint8Array;
+    contentType: string;
+    fileName: string;
+  }> {
+    const response = await this.send('GET', '/websites/files/download', { query: { id, path } });
+    if (!response.ok) throw await this.daemonError(response);
+    const disposition = response.headers.get('content-disposition') ?? '';
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    return {
+      body: new Uint8Array(await response.arrayBuffer()),
+      contentType: response.headers.get('content-type') ?? 'application/octet-stream',
+      fileName: match?.[1] ?? path.split('/').pop() ?? 'download',
+    };
+  }
+
   websiteSyncDomains(routes: DaemonProxyRoute[], email?: string): Promise<{ message: string; routes: number }> {
     return this.json('POST', '/websites/domains/sync', {
       body: { routes: routes as unknown as Record<string, unknown>[], email },

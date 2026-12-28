@@ -1230,6 +1230,8 @@ html.dark .codename-badge { color: #6ee7b7; background: rgba(16, 185, 129, 0.12)
 /* Copy button beside the console IP address */
 .ip-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
 .ip-line p { margin: 0; min-width: 0; }
+.website-console-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.website-form-label { margin: 0 0 8px; font-size: 0.9375rem; font-weight: 600; }
 
 /* Website management summary, layout and file form */
 .website-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }

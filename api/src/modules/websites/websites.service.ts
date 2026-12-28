@@ -456,23 +456,31 @@ export async function createWebsite(user: SessionUser, input: CreateWebsiteInput
 export async function updateWebsite(user: SessionUser, id: number, input: Record<string, unknown>): Promise<WebsiteDetail> {
   const row = await requireRow(user, id);
   const website = toWebsite(row);
+  const requestedKind = text(input.kind) as WebsiteKind;
+  const kind = requestedKind && WEBSITE_KINDS[requestedKind] ? requestedKind : website.kind;
+  const preset = WEBSITE_KINDS[kind];
   const name = input.name !== undefined ? text(input.name) || website.name : website.name;
-  const command = input.command !== undefined ? text(input.command) : website.command;
-  const image = input.image !== undefined ? text(input.image) || website.image : website.image;
-  const containerPort = int(input.containerPort) ?? website.containerPort;
-  const requestedHostPort = input.hostPort !== undefined ? int(input.hostPort) : undefined;
+  const command = input.command !== undefined ? text(input.command) : (kind !== website.kind ? preset.command : website.command);
+  let image = input.image !== undefined ? text(input.image) : (kind !== website.kind ? preset.image : website.image);
+  if (preset.needsContainer && !image) {
+    if (input.image !== undefined || kind !== website.kind) throw badRequest('IMAGE_REQUIRED');
+  }
+  if (!preset.needsContainer) image = '';
+  const containerPort = int(input.containerPort) ?? (kind !== website.kind ? preset.containerPort : website.containerPort);
+  const requestedHostPort = input.hostPort !== undefined && text(input.hostPort) !== '' ? int(input.hostPort) : undefined;
   if (requestedHostPort !== undefined && (requestedHostPort < 1 || requestedHostPort > 65535)) {
     throw badRequest('INVALID_HOST_PORT');
   }
-  const hostPort = requestedHostPort !== undefined ? requestedHostPort : website.hostPort;
+  const hostPort = kind === 'proxy' && requestedHostPort === undefined ? 0 : requestedHostPort !== undefined ? requestedHostPort : website.hostPort;
   const upstream = input.upstream !== undefined ? text(input.upstream) : website.upstream;
   const env = input.env !== undefined ? normalizeEnv(input.env) : website.env;
-  if (website.kind === 'proxy' && !/^https?:\/\/[^\s]+$/i.test(upstream)) {
+  if (kind === 'proxy' && !/^https?:\/\/[^\s]+$/i.test(upstream)) {
     throw badRequest('UPSTREAM_REQUIRED');
   }
   await prisma.$executeRawUnsafe(
-    `UPDATE "Website" SET "name" = ?, "command" = ?, "image" = ?, "containerPort" = ?, "hostPort" = ?, "upstream" = ?, "env" = ?, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ?`,
+    `UPDATE "Website" SET "name" = ?, "kind" = ?, "command" = ?, "image" = ?, "containerPort" = ?, "hostPort" = ?, "upstream" = ?, "env" = ?, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ?`,
     name,
+    kind,
     command,
     image,
     containerPort,
@@ -481,7 +489,7 @@ export async function updateWebsite(user: SessionUser, id: number, input: Record
     JSON.stringify(env),
     id,
   );
-  if (website.kind === 'proxy') await syncNodeProxy(website.nodeId).catch(() => null);
+  if (kind === 'proxy' || website.kind === 'proxy') await syncNodeProxy(website.nodeId).catch(() => null);
   return getWebsite(user, id);
 }
 
@@ -600,6 +608,121 @@ export async function deleteWebsiteFile(user: SessionUser, id: number, path: str
   const daemon = await websiteDaemon(node, 30_000);
   try {
     return await daemon.websiteDeleteFile(String(id), clean);
+  } catch (error) {
+    throw daemonFailure(error);
+  }
+}
+
+async function websiteFileContext(user: SessionUser, id: number, timeoutMs = 30_000) {
+  const row = await requireRow(user, id);
+  const website = toWebsite(row);
+  const node = await websiteNode(website.nodeId);
+  const daemon = await websiteDaemon(node, timeoutMs);
+  return { website, daemon };
+}
+
+/** Website file paths are relative to the website folder; never allow `..`. */
+function webPath(value: unknown): string {
+  const path = text(value).replace(/^\/+/, '');
+  if (!path || path.split('/').includes('..')) throw badRequest('INVALID_FILE_PATH', { path });
+  return path;
+}
+
+export async function listWebsiteFiles(user: SessionUser, id: number, path = '/') {
+  const clean = path || '/';
+  try {
+    const { daemon } = await websiteFileContext(user, id, 10_000);
+    return { reachable: true, path: clean, entries: await daemon.websiteFsList(String(id), clean) };
+  } catch (error) {
+    return {
+      reachable: false,
+      path: clean,
+      entries: [],
+      error: error instanceof Error ? error.message : 'The daemon is unreachable.',
+    };
+  }
+}
+
+export async function readWebsiteFile(user: SessionUser, id: number, path: unknown): Promise<string> {
+  const { daemon } = await websiteFileContext(user, id);
+  try {
+    return await daemon.websiteFsRead(String(id), webPath(path));
+  } catch (error) {
+    throw daemonFailure(error);
+  }
+}
+
+export async function saveWebsiteFile(
+  user: SessionUser,
+  id: number,
+  path: unknown,
+  content: string,
+): Promise<{ message: string; files: string[] }> {
+  const { daemon } = await websiteFileContext(user, id);
+  try {
+    return await daemon.websiteWriteFiles(String(id), [{ path: webPath(path), content, encoding: 'utf8' }]);
+  } catch (error) {
+    throw daemonFailure(error);
+  }
+}
+
+export async function mkdirWebsiteFile(user: SessionUser, id: number, path: unknown) {
+  const { daemon } = await websiteFileContext(user, id);
+  try {
+    return await daemon.websiteFsMkdir(String(id), webPath(path));
+  } catch (error) {
+    throw daemonFailure(error);
+  }
+}
+
+export async function renameWebsiteFile(user: SessionUser, id: number, path: unknown, newPathOrName: unknown) {
+  const from = webPath(path);
+  let to = text(newPathOrName).replace(/^\/+/, '');
+  if (!to) throw badRequest('INVALID_FILE_PATH');
+  if (!to.includes('/')) {
+    const parts = from.split('/');
+    parts.pop();
+    parts.push(to);
+    to = parts.join('/');
+  }
+  if (to.split('/').includes('..')) throw badRequest('INVALID_FILE_PATH');
+  const { daemon } = await websiteFileContext(user, id);
+  try {
+    return await daemon.websiteFsRename(String(id), from, to);
+  } catch (error) {
+    throw daemonFailure(error);
+  }
+}
+
+export async function downloadWebsiteFile(user: SessionUser, id: number, path: unknown) {
+  const { daemon } = await websiteFileContext(user, id);
+  try {
+    return await daemon.websiteFsDownload(String(id), webPath(path));
+  } catch (error) {
+    throw daemonFailure(error);
+  }
+}
+
+export async function uploadWebsiteFile(
+  user: SessionUser,
+  id: number,
+  dir: unknown,
+  fileName: string,
+  fileContent: unknown,
+) {
+  const name = fileName.trim();
+  if (!name || name.includes('/') || name.includes('..')) throw badRequest('INVALID_FILE_NAME');
+  const baseDir = text(dir).replace(/^\/+/, '').replace(/\/+$/, '');
+  const target = webPath(baseDir ? `${baseDir}/${name}` : name);
+  let content = typeof fileContent === 'string' ? fileContent : '';
+  let encoding: 'utf8' | 'base64' = 'utf8';
+  if (content.includes(';base64,')) {
+    content = content.slice(content.indexOf(';base64,') + 8);
+    encoding = 'base64';
+  }
+  const { daemon } = await websiteFileContext(user, id);
+  try {
+    return await daemon.websiteWriteFiles(String(id), [{ path: target, content, encoding }]);
   } catch (error) {
     throw daemonFailure(error);
   }

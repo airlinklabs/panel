@@ -55,7 +55,7 @@ import { AdminImageImportPage } from './pages/admin-image-import';
 import { AdminImagesStorePage } from './pages/admin-images-store';
 import { CreateServerPage } from './pages/create-server';
 import { ServersPage } from './pages/servers';
-import { WebsiteCreatePage, WebsiteDetailPage, WebsitesPage } from './pages/websites';
+import { WebsiteCreatePage, WebsiteWorkspacePage, WebsitesPage, type WebsiteTab } from './pages/websites';
 import { ServerFileEditorPage, ServerWorkspacePage, type ServerTab } from './pages/server-workspace';
 import { imageJson, loadCommunityImages } from './images/community-images';
 import { ErrorPage, ForbiddenPage, NotFoundPage } from './pages/misc';
@@ -617,33 +617,50 @@ export function createApp() {
     return c.redirect(`/websites/${createdId}?notice=${encodeURIComponent('Website created and deployed.')}`);
   });
 
-  app.get('/websites/:id', async (c) => {
+  async function renderWebsiteWorkspace(c: Context, tab: WebsiteTab) {
     const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
     if (!user) return c.redirect('/login');
-    const id = c.req.param('id');
+    const id = c.req.param('id') ?? '';
     if (!/^\d+$/.test(id)) return c.redirect('/websites');
     const result = await apiJson<{ data?: Website }>(c, `/api/websites/${id}`).catch(() => null);
     const site = result?.ok ? (result.data?.data ?? null) : null;
     if (!site) return c.redirect(`/websites?error=${encodeURIComponent('Website not found.')}`);
     let logs = '';
     let logsError = '';
-    if (site.kind !== 'proxy') {
+    let files: ServerFiles | null = null;
+    if (site.kind !== 'proxy' && tab === 'console') {
       const logResult = await apiJson<{ data?: { logs?: string } }>(c, `/api/websites/${id}/logs?lines=200`).catch(() => null);
       if (logResult?.ok) logs = logResult.data?.data?.logs ?? '';
       else logsError = apiErrorMessage(logResult?.data, 'Could not load logs. Is the node daemon online?');
     }
+    if (tab === 'files') {
+      const path = c.req.query('path') || '/';
+      const fileResult = await apiJson<{ data: ServerFiles }>(c, `/api/websites/${id}/files?path=${encodeURIComponent(path)}`).catch(() => null);
+      if (fileResult?.ok) files = fileResult.data?.data ?? null;
+      else files = { reachable: false, path, entries: [], error: 'Could not load files. Is the node daemon online?' };
+    }
     return c.html(
-      <WebsiteDetailPage
+      <WebsiteWorkspacePage
         user={user}
         site={site}
+        tab={tab}
         logs={logs}
         logsError={logsError}
+        files={files}
         settings={settings}
         path={c.req.path}
         notice={c.req.query('notice')}
         error={c.req.query('error')}
       />,
     );
+  }
+
+  app.get('/websites/:id', async (c) => renderWebsiteWorkspace(c, 'console'));
+  app.get('/websites/:id/:tab', async (c) => {
+    const requested = c.req.param('tab');
+    const tabs = ['console', 'files', 'domains', 'software', 'settings'];
+    if (!tabs.includes(requested)) return c.notFound();
+    return renderWebsiteWorkspace(c, requested as WebsiteTab);
   });
 
   app.post('/websites/:id/action', async (c) => {
@@ -670,11 +687,9 @@ export function createApp() {
     if (!user) return c.redirect('/login');
     const id = c.req.param('id');
     const body = await c.req.parseBody();
-    const payload: Record<string, unknown> = {
-      name: formValue(body.name),
-      env: envLines(body.env),
-    };
-    for (const key of ['image', 'command', 'upstream', 'containerPort', 'hostPort']) {
+    const payload: Record<string, unknown> = { name: formValue(body.name) };
+    if ('env' in body) payload.env = envLines(body.env);
+    for (const key of ['kind', 'image', 'command', 'upstream', 'containerPort', 'hostPort']) {
       if (key in body) payload[key] = formValue(body[key]);
     }
     const result = await apiJson<{ data?: Website }>(c, `/api/websites/${id}`, {
@@ -682,9 +697,34 @@ export function createApp() {
       body: JSON.stringify(payload),
     });
     if (!result.ok) {
-      return c.redirect(`/websites/${id}?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not save the website settings.'))}`);
+      return c.redirect(`/websites/${id}/settings?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not save the website settings.'))}`);
     }
-    return c.redirect(`/websites/${id}?notice=${encodeURIComponent('Settings saved.')}`);
+    return c.redirect(`/websites/${id}/settings?notice=${encodeURIComponent('Settings saved.')}`);
+  });
+
+  app.post('/websites/:id/software', async (c) => {
+    const user = await currentUser(c);
+    if (!user) return c.redirect('/login');
+    const id = c.req.param('id');
+    const body = await c.req.parseBody();
+    const kind = formValue(body.kind);
+    const payload: Record<string, unknown> = {
+      image: formValue(body.image),
+      command: formValue(body.command),
+      env: envLines(body.env),
+    };
+    if (kind) payload.kind = kind;
+    for (const key of ['upstream', 'containerPort', 'hostPort']) {
+      payload[key] = formValue(body[key]);
+    }
+    const result = await apiJson<{ data?: Website }>(c, `/api/websites/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (!result.ok) {
+      return c.redirect(`/websites/${id}/software?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not save the website software.'))}`);
+    }
+    return c.redirect(`/websites/${id}/software?notice=${encodeURIComponent('Software saved. Deploy the website to apply changes.')}`);
   });
 
   app.post('/websites/:id/files', async (c) => {

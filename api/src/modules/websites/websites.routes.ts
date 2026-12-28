@@ -10,12 +10,19 @@ import {
   deleteWebsite,
   deleteWebsiteFile,
   deployWebsite,
+  downloadWebsiteFile,
   getWebsite,
+  listWebsiteFiles,
   listWebsites,
+  mkdirWebsiteFile,
+  readWebsiteFile,
   removeDomain,
+  renameWebsiteFile,
+  saveWebsiteFile,
   siteKinds,
   syncNodeProxy,
   updateWebsite,
+  uploadWebsiteFile,
   websiteAction,
   websiteLogs,
   writeWebsiteFiles,
@@ -81,6 +88,62 @@ websitesRoutes.delete('/api/websites/:id/files', requireAuth, async (c) => {
   const user = c.get('session')!.user!;
   const body = jsonObject(await c.req.json().catch(() => null));
   return c.json({ data: await deleteWebsiteFile(user, parseId(c.req.param('id')), String(body.path ?? '')) });
+});
+
+/** File manager endpoints: same shape as /api/servers/:uuid/files. */
+websitesRoutes.get('/api/websites/:id/files', requireAuth, async (c) => {
+  const user = c.get('session')!.user!;
+  return c.json({ data: await listWebsiteFiles(user, parseId(c.req.param('id')), c.req.query('path') || '/') });
+});
+
+websitesRoutes.get('/api/websites/:id/files/content', requireAuth, async (c) => {
+  const user = c.get('session')!.user!;
+  return c.text(await readWebsiteFile(user, parseId(c.req.param('id')), c.req.query('path')));
+});
+
+websitesRoutes.post('/api/websites/:id/files/save', requireAuth, async (c) => {
+  const user = c.get('session')!.user!;
+  const body = jsonObject(await c.req.json().catch(() => null));
+  const content = typeof body.content === 'string' ? body.content : '';
+  return c.json({ data: await saveWebsiteFile(user, parseId(c.req.param('id')), body.path, content) });
+});
+
+websitesRoutes.post('/api/websites/:id/files/mkdir', requireAuth, async (c) => {
+  const user = c.get('session')!.user!;
+  const body = jsonObject(await c.req.json().catch(() => null));
+  return c.json({ data: await mkdirWebsiteFile(user, parseId(c.req.param('id')), body.path) });
+});
+
+websitesRoutes.post('/api/websites/:id/files/rename', requireAuth, async (c) => {
+  const user = c.get('session')!.user!;
+  const body = jsonObject(await c.req.json().catch(() => null));
+  return c.json({
+    data: await renameWebsiteFile(user, parseId(c.req.param('id')), body.path, body.newPath ?? body.newName),
+  });
+});
+
+websitesRoutes.post('/api/websites/:id/files/upload', requireAuth, async (c) => {
+  const user = c.get('session')!.user!;
+  const body = jsonObject(await c.req.json().catch(() => null));
+  return c.json({
+    data: await uploadWebsiteFile(
+      user,
+      parseId(c.req.param('id')),
+      body.path,
+      typeof body.fileName === 'string' ? body.fileName : '',
+      body.fileContent,
+    ),
+  });
+});
+
+websitesRoutes.get('/api/websites/:id/files/download', requireAuth, async (c) => {
+  const user = c.get('session')!.user!;
+  const file = await downloadWebsiteFile(user, parseId(c.req.param('id')), c.req.query('path'));
+  return c.body(new Uint8Array(file.body), 200, {
+    'Content-Type': file.contentType,
+    'Content-Disposition': `attachment; filename="${file.fileName.replace(/["\r\n]/g, '_')}"`,
+    'Cache-Control': 'no-store',
+  });
 });
 
 websitesRoutes.get('/api/websites/:id/logs', requireAuth, async (c) => {

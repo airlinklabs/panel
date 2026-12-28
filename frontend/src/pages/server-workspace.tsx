@@ -381,11 +381,12 @@ const CONSOLE_SCRIPT = `(function () {
 })();`;
 
 const FILES_SCRIPT = `(function () {
-  var API = window.__AIRLINK_API_BASE__;
-  var UUID = window.__AIRLINK_SERVER_UUID__;
-  if (!API || !UUID) return;
+  var API = window.__AIRLINK_API_BASE__ || '';
   var root = document.getElementById('file-manager');
   if (!root) return;
+  var FILES_API = root.getAttribute('data-files-api') || '';
+  var EDIT_BASE = root.getAttribute('data-edit-base') || '';
+  if (!FILES_API || !EDIT_BASE) return;
   var path = '/';
   var entries = [];
   var filterText = '';
@@ -398,8 +399,8 @@ const FILES_SCRIPT = `(function () {
   var filterInput = document.getElementById('file-filter');
   var upBtn = document.getElementById('file-up');
 
-  function apiPath(extra) { return API + '/api/servers/' + encodeURIComponent(UUID) + '/files' + extra; }
-  function fileUrl(target) { return '/server/' + encodeURIComponent(UUID) + '/files/edit/' + target.split('/').filter(Boolean).map(encodeURIComponent).join('/'); }
+  function apiPath(extra) { return API + FILES_API + extra; }
+  function fileUrl(target) { return EDIT_BASE + '/' + target.split('/').filter(Boolean).map(encodeURIComponent).join('/'); }
   function toast(kind, title, text) {
     if (window.notifications && window.notifications.push) {
       window.notifications.push({ kind: kind, title: title, message: text });
@@ -482,7 +483,11 @@ const FILES_SCRIPT = `(function () {
   function renameEntry(target, name) {
     askPrompt('New name', name).then(function (newName) {
       if (!newName || newName === name) return;
-      request(apiPath('/rename'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: target, newName: newName }) })
+      var parts = target.split('/');
+      parts.pop();
+      parts.push(newName);
+      var newPath = '/' + parts.filter(Boolean).join('/');
+      request(apiPath('/rename'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: target, newName: newName, newPath: newPath }) })
         .then(function () { toast('success', 'Renamed', name + ' is now ' + newName + '.'); load(); })
         .catch(function (error) { toast('error', 'Rename failed', error.message); });
     });
@@ -503,7 +508,7 @@ const FILES_SCRIPT = `(function () {
     } else {
       items.push({ label: 'Edit', onSelect: function () { openEntry(target, false); } });
       items.push({ label: 'Download', onSelect: function () {
-        window.location.href = API + '/api/servers/' + encodeURIComponent(UUID) + '/files/download?path=' + encodeURIComponent(target);
+        window.location.href = API + FILES_API + '/download?path=' + encodeURIComponent(target);
       } });
     }
     items.push({ label: 'Copy path', onSelect: function () { copyPath(target); } });
@@ -780,17 +785,25 @@ const EDITOR_SCRIPT = `(function () {
  * - Keeps the window state across reloads on the same server, and clears it
  *   when the user leaves the server pages.
  */
-function serverShellScript(uuid: string): string {
+export function workspaceShellScript(id: string, kind: 'server' | 'website' = 'server'): string {
   const apiBase = JSON.stringify(config.apiBaseUrl);
-  const uuidJson = JSON.stringify(uuid);
+  const idJson = JSON.stringify(id);
+  const kindJson = JSON.stringify(kind);
   return `(function () {
   if (window.__airlinkServerShell) return;
   var API = ${apiBase};
-  var UUID = ${uuidJson};
+  var UUID = ${idJson};
+  var KIND = ${kindJson};
   if (!API || !UUID) return;
 
-  var STORAGE_KEY = 'airlink:editorWindow';
-  var TABS = ['console', 'files', 'worlds', 'startup', 'backups', 'sftp', 'settings'];
+  var STORAGE_KEY = KIND === 'website' ? 'airlink:websiteEditorWindow' : 'airlink:editorWindow';
+  var TABS = KIND === 'website'
+    ? ['console', 'files', 'domains', 'software', 'settings']
+    : ['console', 'files', 'worlds', 'startup', 'backups', 'sftp', 'settings'];
+  var FILE_API = API + (KIND === 'website'
+    ? '/api/websites/' + encodeURIComponent(UUID) + '/files'
+    : '/api/servers/' + encodeURIComponent(UUID) + '/files');
+  var PATH_PREFIX = (KIND === 'website' ? '/websites/' : '/server/') + UUID;
   var state = null;
   var zIndex = 1000;
   var persistTimer = null;
@@ -803,7 +816,7 @@ function serverShellScript(uuid: string): string {
   }
 
   function isServerPath(pathname) {
-    var prefix = '/server/' + UUID;
+    var prefix = PATH_PREFIX;
     if (pathname === prefix || pathname === prefix + '/') return true;
     if (pathname.indexOf(prefix + '/') !== 0) return false;
     var rest = pathname.slice(prefix.length + 1);
@@ -1127,7 +1140,7 @@ function serverShellScript(uuid: string): string {
     var content = getContent();
     st.saveBtn.disabled = true;
     setStatus('Saving...');
-    fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/files/save', {
+    fetch(FILE_API + '/save', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -1267,7 +1280,7 @@ function serverShellScript(uuid: string): string {
       return;
     }
     function load() {
-      fetch(API + '/api/servers/' + encodeURIComponent(UUID) + '/files/content?path=' + encodeURIComponent(filePath), { credentials: 'include' })
+      fetch(FILE_API + '/content?path=' + encodeURIComponent(filePath), { credentials: 'include' })
         .then(function (response) {
           if (!response.ok) {
             return response.text().then(function (body) {
@@ -1371,7 +1384,7 @@ function serverShellScript(uuid: string): string {
   window.addEventListener('pagehide', persist);
   window.addEventListener('beforeunload', persist);
 
-  window.__airlinkServerShell = { uuid: UUID };
+  window.__airlinkServerShell = { uuid: UUID, kind: KIND };
 
   // Restore an editor window that was open before a reload on this server.
   try {
@@ -1511,9 +1524,9 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
 }
 
 
-function FilesTab({ files }: { files?: ServerFiles | null }) {
+export function FilesTab({ files, filesApi, editBase }: { files?: ServerFiles | null; filesApi: string; editBase: string }) {
   return (
-    <section class="file-explorer" id="file-manager">
+    <section class="file-explorer" id="file-manager" data-files-api={filesApi} data-edit-base={editBase}>
       <div class="file-explorer-toolbar">
         <div class="file-explorer-breadcrumb" id="file-breadcrumb" />
         <div class="file-explorer-actions">
@@ -1976,7 +1989,13 @@ export function ServerWorkspacePage({
           <script dangerouslySetInnerHTML={{ __html: globals(uuid) }} />
           <ServerTabs uuid={uuid} active={tab} />
           {tab === 'console' && <ConsoleTab server={server} status={status} />}
-          {tab === 'files' && <FilesTab files={files} />}
+          {tab === 'files' && (
+            <FilesTab
+              files={files}
+              filesApi={`/api/servers/${encodeURIComponent(uuid)}/files`}
+              editBase={`/server/${encodeURIComponent(uuid)}/files/edit`}
+            />
+          )}
           {tab === 'worlds' && <WorldsTab server={server} worlds={worlds} />}
           {tab === 'startup' && <StartupTab server={server} startup={startup} canEdit={user.isAdmin} />}
           {tab === 'backups' && <BackupsTab server={server} backups={backups} />}
@@ -1984,7 +2003,7 @@ export function ServerWorkspacePage({
           {tab === 'settings' && <SettingsTab server={server} canDelete={canDelete} />}
         </>
       )}
-      {server && <script dangerouslySetInnerHTML={{ __html: serverShellScript(uuid) }} />}
+      {server && <script dangerouslySetInnerHTML={{ __html: workspaceShellScript(uuid, 'server') }} />}
     </Layout>
   );
 }

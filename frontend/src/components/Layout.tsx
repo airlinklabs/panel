@@ -23,7 +23,7 @@ var d=s==='dark'||(!s&&window.matchMedia('(prefers-color-scheme: dark)').matches
 document.documentElement.classList.toggle('dark',d);})();`;
 
 /** Drop the floating file window state when the user leaves the server pages. */
-const EDITOR_STATE_CLEANUP = `(function(){try{if(window.location.pathname.indexOf('/server/')!==0)sessionStorage.removeItem('airlink:editorWindow');}catch(e){}})();`;
+const EDITOR_STATE_CLEANUP = `(function(){try{var p=window.location.pathname;if(p.indexOf('/server/')!==0)sessionStorage.removeItem('airlink:editorWindow');if(p.indexOf('/websites/')!==0)sessionStorage.removeItem('airlink:websiteEditorWindow');}catch(e){}})();`;
 
 const THEME_TOGGLE = `(function(){
 var root=document.documentElement;
