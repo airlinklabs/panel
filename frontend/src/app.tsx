@@ -1006,9 +1006,20 @@ export function createApp() {
     if (!user) return c.redirect('/login');
     if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
 
+    const developerResult = await apiJson<{ settings: { developerMode: boolean } }>(
+      c,
+      '/api/settings/developer',
+    ).catch(() => null);
+    const developerMode = developerResult?.ok ? developerResult.data?.settings?.developerMode === true : false;
+
     const rawTab = c.req.query('tab');
     const tab: SettingsTab =
-      rawTab === 'security' || rawTab === 'appearance' || rawTab === 'danger' ? rawTab : 'general';
+      rawTab === 'security' ||
+      rawTab === 'appearance' ||
+      rawTab === 'danger' ||
+      (rawTab === 'developer' && developerMode)
+        ? rawTab
+        : 'general';
 
     const creation = tab === 'general' ? await creationSettings(c) : null;
     const securityResult = tab === 'security'
@@ -1025,6 +1036,7 @@ export function createApp() {
         path={c.req.path}
         tab={tab}
         creationSettings={creation}
+        developerMode={developerMode}
         security={securityResult?.ok ? (securityResult.data?.settings ?? null) : null}
         themes={themes}
         community={community}
@@ -1039,6 +1051,16 @@ export function createApp() {
     if (!user) return c.redirect('/login');
     if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
     const body = await c.req.parseBody();
+    if (formValue(body.action) === 'developer-mode') {
+      const result = await apiJson<{ error?: string }>(c, '/api/settings/developer', {
+        method: 'PUT',
+        body: JSON.stringify({ developerMode: formBool(body.developerMode) }),
+      });
+      if (!result.ok) {
+        return c.redirect(`/admin/settings?tab=general&error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not save developer mode.'))}`);
+      }
+      return c.redirect('/admin/settings?tab=general&notice=Developer mode saved.');
+    }
     if (formValue(body.action) !== 'server-creation') {
       return c.redirect('/admin/settings?tab=general&error=Unknown admin action.');
     }

@@ -30,6 +30,7 @@ import { serversExtrasRoutes } from './modules/servers/servers.extras.routes';
 import { serversRoutes } from './modules/servers/servers.routes';
 import { setupRoutes } from './modules/setup/setup.routes';
 import { settingsRoutes } from './modules/settings/settings.routes';
+import { developerRoutes } from './modules/settings/developer.routes';
 import { systemRoutes } from './modules/system/system.routes';
 import { usersRoutes } from './modules/users/users.routes';
 import { websitesRoutes } from './modules/websites/websites.routes';
@@ -93,6 +94,7 @@ export function createApp() {
 
   app.route('/', healthRoutes);
   app.route('/', settingsRoutes);
+  app.route('/', developerRoutes);
   app.route('/', systemRoutes);
   app.route('/', authRoutes);
   app.route('/', setupRoutes);

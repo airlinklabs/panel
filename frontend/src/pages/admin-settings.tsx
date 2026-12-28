@@ -1,6 +1,7 @@
 import { Flash } from '../components/Flash';
 import { Layout } from '../components/Layout';
 import { PageHeader } from '../components/PageHeader';
+import { AdminDeveloperSection } from './admin-developer';
 import { AdminSecuritySections } from './admin-security';
 import { AdminThemesSections } from './admin-themes';
 import type { CommunityResult, ThemeListItem } from '../themes/types';
@@ -11,12 +12,13 @@ import type {
   SessionUser,
 } from '../lib/types';
 
-export type SettingsTab = 'general' | 'security' | 'appearance' | 'danger';
+export type SettingsTab = 'general' | 'security' | 'appearance' | 'developer' | 'danger';
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'general', label: 'General' },
   { id: 'security', label: 'Security' },
   { id: 'appearance', label: 'Appearance' },
+  { id: 'developer', label: 'Developer' },
   { id: 'danger', label: 'Danger zone' },
 ];
 
@@ -28,6 +30,7 @@ type AdminSettingsProps = {
   notice?: string;
   error?: string;
   creationSettings?: ServerCreationSettings | null;
+  developerMode?: boolean;
   security?: SecuritySettings | null;
   themes?: ThemeListItem[] | null;
   community?: CommunityResult | null;
@@ -45,10 +48,12 @@ export function AdminSettingsPage({
   notice,
   error,
   creationSettings,
+  developerMode,
   security,
   themes,
   community,
 }: AdminSettingsProps) {
+  const tabs = TABS.filter((item) => item.id !== 'developer' || developerMode);
   return (
     <Layout title="Settings" user={user} settings={settings} path={path}>
       <PageHeader
@@ -60,7 +65,7 @@ export function AdminSettingsPage({
       <Flash message={error} />
 
       <nav class="admin-tabs settings-tabs" aria-label="Settings sections">
-        {TABS.map((item) => (
+        {tabs.map((item) => (
           <a
             key={item.id}
             href={`/admin/settings?tab=${item.id}`}
@@ -144,6 +149,29 @@ export function AdminSettingsPage({
         </section>
 
         <section class="card section-spacing">
+          <h2>Developer mode</h2>
+          <p class="muted">
+            Enables the Developer tab in these settings with experiments such as the thumbnail generator.
+            This is for development only.
+          </p>
+          <form method="post" action="/admin/settings" class="section-spacing">
+            <input type="hidden" name="action" value="developer-mode" />
+            <label class="checkbox-row">
+              <input
+                name="developerMode"
+                type="checkbox"
+                value="true"
+                checked={developerMode ?? false}
+              />
+              <span><strong>Enable developer mode</strong> Shows the Developer tab with extra tools.</span>
+            </label>
+            <div class="form-actions section-spacing">
+              <button type="submit" class="button button-primary">Save developer mode</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card section-spacing">
           <h2>Restart panel services</h2>
           <p class="muted">
             Restart the API or the frontend process. The panel is unreachable for a few seconds and the page
@@ -185,6 +213,8 @@ export function AdminSettingsPage({
           ? <AdminThemesSections settings={settings} themes={themes} community={community} />
           : <p class="flash flash-error">Could not load theme settings from the API.</p>
       )}
+
+      {tab === 'developer' && developerMode && <AdminDeveloperSection />}
 
       {tab === 'danger' && (
         <section class="card section-spacing danger-zone">

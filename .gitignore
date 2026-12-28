@@ -19,3 +19,6 @@ logs/
 # Runtime daemon clone + built binaries served to nodes
 daemon-src/
 downloads/
+
+# Runtime developer settings (developer mode toggle)
+api/storage/
