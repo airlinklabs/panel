@@ -1899,7 +1899,7 @@ export function createApp() {
     if (!result.ok) {
       return c.redirect(`${base}?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not write eula.txt.'))}`);
     }
-    return c.redirect(`${base}?notice=Minecraft EULA accepted.`);
+    return c.redirect(`/server/${encodeURIComponent(uuid)}/?notice=${encodeURIComponent('Minecraft EULA accepted. Start the server again.')}`);
   });
 
   app.post('/server/:uuid/reinstall', async (c) => {

@@ -76,6 +76,7 @@ const CONSOLE_SCRIPT = `(function () {
   var memEl = document.getElementById('server-memory');
   var diskEl = document.getElementById('server-disk');
   var banner = document.getElementById('server-banner');
+  var eulaPrompt = document.getElementById('eula-prompt');
   var ramChart, cpuChart, diskChart, statusChart;
   var chartData = { ram: [], cpu: [], disk: [], status: [] };
   var MAX_POINTS = 20;
@@ -113,6 +114,9 @@ const CONSOLE_SCRIPT = `(function () {
       }
       line.textContent = clean;
       var lower = clean.toLowerCase();
+      if (eulaPrompt && lower.indexOf('eula') !== -1 && (lower.indexOf('agree') !== -1 || lower.indexOf('eula=false') !== -1 || lower.indexOf('accept') !== -1)) {
+        eulaPrompt.hidden = false;
+      }
       // Remove any previously added color classes to avoid conflicts
       line.className = '';
       if (lower.indexOf('error') !== -1 || lower.indexOf('exception') !== -1 || lower.indexOf('failed') !== -1) {
@@ -1450,6 +1454,18 @@ function ConsoleTab({ server, status }: { server: ServerSummary; status?: Server
           <p id="server-banner" class="server-banner" hidden={!(server.Installing || status?.state === 'installing')}>
             Installation is in progress. This page will show lifecycle messages when the daemon is online.
           </p>
+          <div id="eula-prompt" class="eula-prompt" hidden>
+            <div>
+              <strong>Accept the Minecraft EULA to start this server</strong>
+              <p class="muted small">
+                The server stopped because the Minecraft EULA is not accepted yet. Accepting writes
+                <span class="mono">eula=true</span> to <span class="mono">eula.txt</span>. Start the server again after you accept.
+              </p>
+            </div>
+            <form method="post" action={`/server/${encodeURIComponent(server.UUID)}/eula`} class="inline-form">
+              <button type="submit" class="button button-primary button-small">Accept EULA</button>
+            </form>
+          </div>
           <section class="console-card flex-1">
             <div id="console-output" class="console-output mono" aria-live="polite" />
             <form id="console-command-form" class="console-form">
@@ -1912,12 +1928,12 @@ function SettingsTab({ server, canDelete }: { server: ServerSummary; canDelete: 
         <div class="card-heading">
           <div>
             <h2>Maintenance</h2>
-            <p class="muted small">Accept the Minecraft EULA or reinstall the server from its image.</p>
+            <p class="muted small">Accept the Minecraft EULA for Minecraft servers, or reinstall the server from its image.</p>
           </div>
         </div>
         <div class="form-actions">
           <form method="post" action={`${base}/eula`} class="inline-form">
-            <button type="submit" class="button button-small">Accept Minecraft EULA</button>
+            <button type="submit" class="button button-small">Write eula.txt (accept Minecraft EULA)</button>
           </form>
           <form
             method="post"
