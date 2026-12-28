@@ -209,6 +209,7 @@ function AuthenticatedShell({
     },
     { href: '/admin/users', label: 'Users', icon: 'users', active: isActive(path, '/admin/users') },
     { href: '/admin/nodes', label: 'Nodes', icon: 'nodes', active: isActive(path, '/admin/nodes') },
+    { href: '/admin/qemu', label: 'Virtualization', icon: 'nodes', active: path.startsWith('/admin/qemu') },
     { href: '/admin/images', label: 'Images', icon: 'images', active: path.startsWith('/admin/images') },
     { href: '/admin/api-keys', label: 'API keys', icon: 'key', active: path.startsWith('/admin/api-keys') },
     {

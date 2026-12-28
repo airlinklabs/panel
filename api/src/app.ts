@@ -23,6 +23,7 @@ import { healthRoutes } from './modules/health/health.routes';
 import { imagesRoutes } from './modules/images/images.routes';
 import { installRoutes } from './modules/install/install.routes';
 import { nodesRoutes } from './modules/nodes/nodes.routes';
+import { qemuRoutes } from './modules/nodes/qemu.routes';
 import { platformRoutes } from './modules/platform/mcp.routes';
 import { searchRoutes } from './modules/search/search.routes';
 import { serversExtrasRoutes } from './modules/servers/servers.extras.routes';
@@ -97,6 +98,7 @@ export function createApp() {
   app.route('/', setupRoutes);
   app.route('/', usersRoutes);
   app.route('/', nodesRoutes);
+  app.route('/', qemuRoutes);
   app.route('/', installRoutes);
   app.route('/', imagesRoutes);
   app.route('/', serversRoutes);

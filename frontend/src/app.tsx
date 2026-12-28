@@ -48,6 +48,7 @@ import { AdminUsersPage, AdminUserDetailPage } from './pages/admin-users';
 import { AdminUserFormPage } from './pages/admin-user-form';
 import { AdminServerEditPage } from './pages/admin-server-edit';
 import { AdminNodesPage } from './pages/admin-nodes';
+import { AdminQemuPage } from './pages/admin-qemu';
 import { AdminNodeFormPage } from './pages/admin-node-form';
 import { AdminImagesPage } from './pages/admin-images';
 import { AdminImageFormPage } from './pages/admin-image-form';
@@ -1229,6 +1230,14 @@ export function createApp() {
       return c.redirect(`/admin/users?error=${encodeURIComponent(apiErrorMessage(result.data, 'Could not delete the user.'))}`);
     }
     return c.redirect('/admin/users?notice=User deleted.');
+  });
+
+  // ── Admin virtualization (experimental QEMU nodes) ────────────────────────
+  app.get('/admin/qemu', async (c) => {
+    const [user, settings] = await Promise.all([currentUser(c), panelSettings(c)]);
+    if (!user) return c.redirect('/login');
+    if (!user.isAdmin) return c.html(<ForbiddenPage user={user} settings={settings} path={c.req.path} />, 403);
+    return c.html(<AdminQemuPage user={user} settings={settings} path={c.req.path} />);
   });
 
   // ── Admin nodes ───────────────────────────────────────────────────────────

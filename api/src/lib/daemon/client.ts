@@ -398,6 +398,17 @@ export class DaemonClient {
       body: { routes: routes as unknown as Record<string, unknown>[], email },
     });
   }
+
+  // ── Experimental QEMU node support ───────────────────────────────────────
+
+  /** Calls an experimental QEMU endpoint (`/qemu/...`) on the node. */
+  qemu<T = unknown>(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    body?: Record<string, unknown>,
+  ): Promise<T> {
+    return this.json<T>(method, `/qemu${path}`, { body });
+  }
 }
 
 /** Kept for callers that do not need a client instance (HMAC math tests, etc.). */
