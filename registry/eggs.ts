@@ -249,6 +249,138 @@ chmod +x bedrock_server`),
       tags: ['minecraft', 'bedrock'],
     },
   },
+  soulshale: {
+    version: '1.0.0',
+    spec: {
+      name: 'Soulshale',
+      description:
+        'A Minecraft: Java Edition server written in Rust that plays like Vanilla. Fast with many players, light on memory and in beta.',
+      // Reads eula.txt from the panel prompt as well as the variable, as Soulshale itself only checks SOULSHALE_EULA.
+      startup:
+        'env SOULSHALE_SERVER_PORT={{SERVER_PORT}} SOULSHALE_BEDROCK__PORT=${SOULSHALE_BEDROCK__PORT:-{{SERVER_PORT}}} ' +
+        'SOULSHALE_EULA="$(v=false; [ "${SOULSHALE_EULA:-}" = true ] && v=true; ' +
+        'if [ "$v" = false ] && [ -f eula.txt ]; then while IFS=\'=\' read -r k val; do ' +
+        '[ "$k" = eula ] && [ "$val" = true ] && { v=true; break; }; done < eula.txt; fi; echo "$v")" ' +
+        '/soulshale run --dir /home/container',
+      images: [
+        { name: 'Latest Minecraft', ref: 'thoenehannes/soulshale:latest' },
+        { name: 'Minecraft 26.4.1 - Beta', ref: 'thoenehannes/soulshale:mc26.4.1-beta' },
+        { name: 'Minecraft 26.4 - Beta', ref: 'thoenehannes/soulshale:mc26.4-beta' },
+        { name: 'Latest Minecraft - Beta', ref: 'thoenehannes/soulshale:beta' },
+      ],
+      stop: { type: 'command', value: 'stop' },
+      done: [')! For help, type '],
+      variables: [
+        v(
+          'SOULSHALE_EULA',
+          'Accept the Minecraft EULA',
+          'false',
+          'required|string|in:true,false',
+          'Switch on to accept the Minecraft EULA (https://aka.ms/MinecraftEULA). The panel EULA prompt accepts it too, and the server only starts after acceptance.',
+        ),
+        v(
+          'SOULSHALE_PROFILE',
+          'Server Type (Profile)',
+          'default',
+          'required|string|in:default,vanilla,balanced,spigot,performance,crowd',
+          'How the server plays. default: the type saved on the server (balanced on a new server). balanced: faster than Vanilla without changing anything players notice. vanilla: as close to the official Minecraft server as possible. performance: faster with many players, a few small differences to Vanilla. spigot: behaves like a Spigot server. crowd: performance plus crowd mode.',
+        ),
+        v(
+          'SOULSHALE_MOTD',
+          'Server Name (MOTD)',
+          '',
+          'nullable|string',
+          'The text players see below your server in their multiplayer list.',
+        ),
+        v('SOULSHALE_MAX_PLAYERS', 'Max Players', '', 'nullable|integer', 'How many players can play at the same time.'),
+        v(
+          'SOULSHALE_GAMEMODE',
+          'Game Mode',
+          'default',
+          'nullable|string|in:default,survival,creative,adventure,spectator',
+          'The game mode of new players.',
+        ),
+        v(
+          'SOULSHALE_DIFFICULTY',
+          'Difficulty',
+          'default',
+          'nullable|string|in:default,peaceful,easy,normal,hard',
+          'How hard the game is.',
+        ),
+        v(
+          'SOULSHALE_HARDCORE',
+          'Hardcore',
+          'default',
+          'nullable|string|in:default,true,false',
+          'Switch on for hardcore: always hard, and players have only one life.',
+        ),
+        v(
+          'SOULSHALE_WHITE_LIST',
+          'Whitelist',
+          'default',
+          'nullable|string|in:default,true,false',
+          'Switch on so that only players you add with /whitelist add <name> in the console can join.',
+        ),
+        v(
+          'SOULSHALE_ONLINE_MODE',
+          'Online Mode',
+          'default',
+          'nullable|string|in:default,true,false',
+          'Keep on: only players with a real Minecraft account can join. Switch off only if your server runs behind a proxy such as Velocity.',
+        ),
+        v(
+          'SOULSHALE_LEVEL_SEED',
+          'World Seed',
+          '',
+          'nullable|string',
+          'The seed of a new world. Leave empty for a random world. Has no effect once the world exists.',
+        ),
+        v(
+          'SOULSHALE_VIEW_DISTANCE',
+          'View Distance',
+          '',
+          'nullable|integer|between:2,32',
+          'How far players can see, in chunks (2 to 32). 10 is the Minecraft default; lower values save memory and CPU.',
+        ),
+        v(
+          'SOULSHALE_STORAGE__WORLD_FORMAT',
+          'World Format',
+          'default',
+          'nullable|string|in:default,soulshale,anvil',
+          'How the world is saved for new worlds. soulshale: smaller and faster (recommended). anvil: the files of the official Minecraft server. An existing world keeps its format.',
+        ),
+        v(
+          'SOULSHALE_BEDROCK__ENABLED',
+          'Bedrock Players',
+          'default',
+          'nullable|string|in:default,true,false',
+          'Switch on to let players of Minecraft Bedrock Edition join. They use the same port number as Java, over UDP, unless Bedrock Port is set.',
+        ),
+        v(
+          'SOULSHALE_BEDROCK__PORT',
+          'Bedrock Port',
+          '',
+          'nullable|integer|between:1,65535',
+          'Filled with the second port allocation of the server. Leave it to use the Java port over UDP on the same number, or change it to the second allocation.',
+        ),
+      ],
+      install: {
+        image: 'ghcr.io/pterodactyl/installers:alpine',
+        entrypoint: 'ash',
+        script:
+          '#!/bin/ash\n# Soulshale needs no installation: the image holds the server, and the first start downloads\n# Mojang\'s server jar for the Vanilla data into cache/.\nmkdir -p /mnt/server\necho "Nothing to install."\n',
+      },
+      features: ['eula'],
+      tags: ['minecraft'],
+      ports: [{ name: 'Bedrock Port', variable: 'SOULSHALE_BEDROCK__PORT' }],
+      query: 'minecraft',
+      backupHooks: {
+        before: ['save-off', 'save-all flush'],
+        waitFor: 'Saved the game',
+        after: ['save-on'],
+      },
+    },
+  },
   nodejs: {
     version: '1.0.0',
     spec: {

@@ -51,6 +51,41 @@
    "versions": [
     {
      "changelog": "",
+     "version": "2.1.0",
+     "airlink": ">=3.0.0-beta.1",
+     "url": "dev.airlink.free-hosting-2.1.0.tgz",
+     "sha256": "5d46f8768e0cf8709cde5799362319628b71587b0d7b1f37ef31022613d68350",
+     "size": 49352,
+     "permissions": [
+      "database",
+      "guard:server.start",
+      "guard:vm.start",
+      "admin.servers.create",
+      "admin.servers.manage",
+      "admin.servers.delete",
+      "admin.images.read",
+      "admin.nodes.read",
+      "admin.scanner.manage",
+      "admin.vms.manage",
+      "server.console.read",
+      "server.power.start",
+      "server.power.stop",
+      "server.power.kill"
+     ]
+    }
+   ],
+   "tags": [],
+   "screenshots": [],
+   "kind": "plugin",
+   "id": "dev.airlink.free-hosting",
+   "name": "Free hosting",
+   "description": "Free servers, websites and virtual machines with fixed resources for every account. With a start page, a queue, servers that stop when nobody plays, and a search for miners and foreign programs.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
      "version": "1.0.0",
      "airlink": ">=0.1.0",
      "url": "dev.airlink.paper-1.0.0.json",
@@ -190,6 +225,28 @@
      "changelog": "",
      "version": "1.0.0",
      "airlink": ">=0.1.0",
+     "url": "dev.airlink.soulshale-1.0.0.json",
+     "sha256": "86878ed6fa45f6f7f7aa2064791565ddf7fcee3060ef7738ac967dbf7cb02b3f",
+     "size": 9011,
+     "permissions": []
+    }
+   ],
+   "tags": [
+    "minecraft"
+   ],
+   "screenshots": [],
+   "kind": "image",
+   "id": "dev.airlink.soulshale",
+   "name": "Soulshale",
+   "description": "A Minecraft: Java Edition server written in Rust that plays like Vanilla. Fast with many players, light on memory and in beta.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "1.0.0",
+     "airlink": ">=0.1.0",
      "url": "dev.airlink.nodejs-1.0.0.json",
      "sha256": "a9de992d02e9c23d933f8f35f8b4b05c88211c0a99816d233d0b1b2957e2149f",
      "size": 2618,
@@ -228,41 +285,6 @@
    "id": "dev.airlink.python",
    "name": "Python",
    "description": "Runs a program or bot written in Python. Packages from requirements.txt are installed on every start.",
-   "author": "Airlink"
-  },
-  {
-   "versions": [
-    {
-     "changelog": "",
-     "version": "2.1.0",
-     "airlink": ">=3.0.0-beta.1",
-     "url": "dev.airlink.free-hosting-2.1.0.tgz",
-     "sha256": "5d46f8768e0cf8709cde5799362319628b71587b0d7b1f37ef31022613d68350",
-     "size": 49352,
-     "permissions": [
-      "database",
-      "guard:server.start",
-      "guard:vm.start",
-      "admin.servers.create",
-      "admin.servers.manage",
-      "admin.servers.delete",
-      "admin.images.read",
-      "admin.nodes.read",
-      "admin.scanner.manage",
-      "admin.vms.manage",
-      "server.console.read",
-      "server.power.start",
-      "server.power.stop",
-      "server.power.kill"
-     ]
-    }
-   ],
-   "tags": [],
-   "screenshots": [],
-   "kind": "plugin",
-   "id": "dev.airlink.free-hosting",
-   "name": "Free hosting",
-   "description": "Free servers, websites and virtual machines with fixed resources for every account. With a start page, a queue, servers that stop when nobody plays, and a search for miners and foreign programs.",
    "author": "Airlink"
   }
  ]
