@@ -23,8 +23,19 @@ interface Panel {
   hosts: any[]
   pools: any[]
   networks: any[]
+  domains?: { id: string; name: string }[]
   images: { id: string; name: string; kind: string; username: string; minDisk: number; enabled: boolean }[]
 }
+/** The name rule for new machines, when a domain is chosen for them. */
+const nameRule = (config: VmConfig) =>
+  config.autoName && config.domainId
+    ? {
+        domainId: config.domainId,
+        pattern: config.namePattern || '{name}-free-kvm',
+        uses: [{ protocol: 'tcp' as const, port: 22 }],
+        locked: false,
+      }
+    : undefined
 /** How long a place stays reserved after a stop, so a restart does not mean waiting again. */
 const GRACE = 45_000
 
@@ -332,6 +343,7 @@ export async function vms(h: Host) {
             firewall: { denyIn: config.denyIn, blockMail: true },
             limits: allowed(),
             autoName: config.autoName,
+            ...(nameRule(config) ? { naming: nameRule(config) } : {}),
             // The queue decides how many run at once.
             shared: true,
           })
@@ -399,6 +411,7 @@ export async function vms(h: Host) {
     const p = await panel()
     return {
       config,
+      domains: p.domains ?? [],
       hosts: (await hosts()).map((x) => ({
         id: x.id,
         name: x.name,
@@ -436,6 +449,13 @@ export async function vms(h: Host) {
     const wrong = simple(b, c, vmDefaults, vmRanges)
     if (wrong) return bad(wrong)
     if ('images' in b) c.images = strings(b.images)
+    if ('domainId' in b) c.domainId = String(b.domainId ?? '').slice(0, 40)
+    if ('namePattern' in b) {
+      const pattern = String(b.namePattern ?? '').trim().toLowerCase().slice(0, 120)
+      if (pattern && !/^([a-z0-9-]|\{(n|name|node)\})+(\.([a-z0-9-]|\{(n|name|node)\})+)*$/.test(pattern))
+        return bad('namePattern')
+      c.namePattern = pattern
+    }
     if ('nodes' in b)
       c.nodes = Object.fromEntries(
         entries(b.nodes)

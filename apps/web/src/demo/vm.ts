@@ -125,6 +125,7 @@ const vm = (
     ],
     forwards: nat ? [{ id: id(), protocol: 'tcp', port: 22000, target: 22 }] : [],
     nodeAddress: '203.0.113.2',
+    ssh: { host, port: nat ? 22000 : null },
     dns: { host, domainId: domain.id, uses: [{ protocol: 'tcp', port: 22 }], locked: nat, error: null },
     firewall: { denyIn: false, denyOut: false, blockMail: true, rules: [] },
     limits: { backups: 3, forwards: 5, images: null, mail: true },
@@ -266,6 +267,7 @@ const host = (n: (typeof nodes)[number], i: number) => ({
   roles: (i ? ['images', 'backups'] : ['compute', 'images']) as ('compute' | 'images' | 'backups')[],
   talkIp: i < 2 ? `10.0.0.${i + 1}` : null,
   talkPort: 8444,
+  publicAddress: i ? '198.51.100.2' : '203.0.113.2',
   clusterId: i < 2 ? cluster : null,
   over: { cpu: 300, memory: 0, disk: 50 },
   naming:

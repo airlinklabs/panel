@@ -366,6 +366,10 @@ export interface VmConfig {
   denyIn: boolean
   mail: boolean
   autoName: boolean
+  /** Domain for the automatic names of machines. Empty: the rule of the node. */
+  domainId: string
+  /** Pattern of the automatic names: {name}, {node} and {n}. */
+  namePattern: string
   /** Minutes with a full processor until administrators hear of it. 0: never. */
   busyMinutes: number
 }
@@ -377,7 +381,7 @@ export const vmDefaults: VmConfig = {
   cpu: 0,
   network: 100,
   backups: 1,
-  forwards: 3,
+  forwards: 4,
   images: [],
   perUser: 1,
   max: 0,
@@ -388,6 +392,8 @@ export const vmDefaults: VmConfig = {
   denyIn: false,
   mail: false,
   autoName: true,
+  domainId: '',
+  namePattern: '{name}-free-kvm',
   busyMinutes: 60,
 }
 export const vmRanges = {
@@ -454,6 +460,7 @@ export interface AdminSites {
 }
 export interface AdminVms {
   config: VmConfig
+  domains: { id: string; name: string }[]
   hosts: {
     id: string
     name: string

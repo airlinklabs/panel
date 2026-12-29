@@ -13,6 +13,7 @@ import {
   vmUse,
 } from '@airlink/schemas'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import ipaddr from 'ipaddr.js'
 import { sql } from 'kysely'
 import { WebSocket } from 'ws'
 import { z } from 'zod'
@@ -114,6 +115,8 @@ const detail = summary.extend({
   ),
   forwards: z.array(z.object({ id: z.string(), protocol: z.string(), port: z.number(), target: z.number() })),
   nodeAddress: z.string().nullable(),
+  /** The way in over IPv4 when there is one: a name with an IPv4 record, or the IPv4 address. Port null: 22. */
+  ssh: z.object({ host: z.string(), port: z.number().nullable() }).nullable(),
   dns: z
     .object({
       host: z.string(),
@@ -147,6 +150,8 @@ const base = () =>
     ])
 type Row = Awaited<ReturnType<ReturnType<typeof base>['execute']>>[number]
 type Parts = Awaited<ReturnType<typeof vmParts>>
+const is4 = (s: string | null | undefined) =>
+  !!s && ipaddr.isValid(s) && ipaddr.parse(s).kind() === 'ipv4'
 function toSummary(v: Row, all: Parts): z.output<typeof summary> {
   const name = all.names.find((n) => n.vm_id === v.id)
   const online = isOnline(v.node_id)
@@ -191,7 +196,31 @@ export const createVm = z.object({
   shared: z.boolean().default(false),
   /** Give the machine a name by the rule of its node. */
   autoName: z.boolean().default(true),
+  /** A name rule of its own, for example from the plugin Free hosting. Takes the place of the rule of the node. */
+  naming: vmNaming.nullable().optional(),
 })
+/** Where SSH works over IPv4 if there is a way. A name with an IPv4 record comes first, then the address. */
+export function sshEntry(
+  nodeAddress: string | null,
+  parts: Pick<Parts, 'addresses' | 'forwards' | 'names'>,
+): { host: string; port: number | null } | null {
+  const ssh = parts.forwards.find((f) => f.protocol === 'tcp' && f.target === 22)
+  const nat = parts.addresses.some((a) => a.nat)
+  const direct = parts.addresses.filter((a) => !a.nat)
+  const v4 = direct.find((a) => is4(plain(a.ip)))
+  const name = parts.names[0]
+  const domain = name ? `${name.name}.${name.domain}` : null
+  const records = (name?.records ?? []) as { type?: string }[]
+  const named = domain && records.some((r) => r.type === 'A') ? domain : null
+  // Behind the node the ports lead over its IPv4 address, or over the name that points there.
+  if (nat && ssh && (named || is4(nodeAddress))) return { host: named ?? nodeAddress!, port: ssh.port }
+  if (v4) return { host: named ?? plain(v4.ip), port: null }
+  if (direct.length) return { host: named ?? domain ?? plain(direct[0]!.ip), port: null }
+  if (nat && ssh && (domain || nodeAddress)) return { host: (domain ?? nodeAddress)!, port: ssh.port }
+  if (domain) return { host: domain, port: null }
+  if (nat && ssh && nodeAddress) return { host: nodeAddress, port: ssh.port }
+  return null
+}
 /** Only the owner reads the password. Administrators, plugins and support in somebody's name can set a new one. */
 const readsPassword = (actor: Actor, vm: { owner_id: string }) =>
   vm.owner_id === actor.userId && actor.scopes === null && !actor.impersonatorId && actor.type !== 'plugin'
@@ -252,7 +281,13 @@ async function create(actor: Actor, b: z.output<typeof createVm>) {
   await checkRoom(b.nodeId, b, undefined, b.shared)
   const id = uuidv7()
   const cloud = image.kind === 'cloud' ? sealed(id, keep(b.cloud)) : null
-  const naming = b.autoName ? namingOf(h.naming) : null
+  const limits = limitsOf(b.limits)
+  const naming = b.naming !== undefined ? b.naming : b.autoName ? namingOf(h.naming) : null
+  if (
+    naming &&
+    !(await db.selectFrom('dns_domains').select('id').where('id', '=', naming.domainId).executeTakeFirst())
+  )
+    throw notFound('domain')
   await db.transaction().execute(async (trx) => {
     await trx
       .insertInto('vms')
@@ -294,9 +329,19 @@ async function create(actor: Actor, b: z.output<typeof createVm>) {
       families.add(a.v6)
       nat ||= a.nat
     }
-    // Behind the address of the node, SSH and whatever the name is for need a port there.
-    if (nat)
-      for (const u of naming?.uses.length ? naming.uses : [{ protocol: 'tcp' as const, port: 22 }])
+    // Behind the address of the node, SSH and whatever the name is for need a port there. The owner gets as many
+    // ports as the limits say, one of them for SSH. The others lead to the same number inside the machine.
+    if (nat) {
+      const list: { protocol: 'tcp' | 'udp'; port: number }[] = [
+        ...(naming?.uses.length ? naming.uses : [{ protocol: 'tcp' as const, port: 22 }]),
+      ]
+      while (list.length < limits.forwards) list.push({ protocol: 'tcp', port: 0 })
+      const seen = new Set<string>()
+      for (const u of list) {
+        const key = `${u.protocol}/${u.port}`
+        if (u.port && seen.has(key)) continue
+        if (u.port) seen.add(key)
+        const port = await takePort(trx, b.nodeId, u.protocol)
         await trx
           .insertInto('vm_forwards')
           .values({
@@ -304,10 +349,12 @@ async function create(actor: Actor, b: z.output<typeof createVm>) {
             vm_id: id,
             node_id: b.nodeId,
             protocol: u.protocol,
-            target: u.port,
-            port: await takePort(trx, b.nodeId, u.protocol),
+            target: u.port || port,
+            port,
           })
           .execute()
+      }
+    }
     if (naming) await giveName(trx, { id, name: b.name, node: node.name }, naming)
   })
   const cloudImage = image.kind === 'cloud'
@@ -519,6 +566,7 @@ export default function machines(app: FastifyInstance) {
         })),
         forwards: p.forwards.map(({ id, protocol, port, target }) => ({ id, protocol, port, target })),
         nodeAddress: v.node_address,
+        ssh: sshEntry(v.node_address, p),
         dns: n
           ? {
               host: `${n.name}.${n.domain}`,

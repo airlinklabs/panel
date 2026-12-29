@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises'
 import { type StorageKind, vmBackupPlan } from '@airlink/schemas'
 import ipaddr from 'ipaddr.js'
 import { bus } from '../../core/bus.ts'
@@ -717,19 +718,22 @@ export async function syncName(vmId: string) {
     .executeTakeFirstOrThrow()
   const full = `${n.name}.${d.name}`
   const direct = addresses.filter((a) => !a.nat).map((a) => plain(a.ip))
-  const wanted: DnsRecord[] = direct.map((ip) => ({
-    type: ip.includes(':') ? 'AAAA' : 'A',
-    name: full,
-    value: ip,
-  }))
-  // Machines behind the address of the node are reached through it.
-  if (!direct.some((ip) => !ip.includes(':')) && addresses.some((a) => a.nat)) {
+  const wanted: DnsRecord[] = []
+  const add = (type: DnsRecord['type'], value: string) => {
+    if (value && !wanted.some((w) => w.type === type && w.value === value))
+      wanted.push({ type, name: full, value })
+  }
+  for (const ip of direct) add(ip.includes(':') ? 'AAAA' : 'A', ip)
+  // Machines behind the address of the node are reached through its IPv4, also when they have an own IPv6 address.
+  if (addresses.some((a) => a.nat)) {
     const host = vm.node_address
-    if (host && ipaddr.isValid(host))
-      wanted.push({ type: host.includes(':') ? 'AAAA' : 'A', name: full, value: host })
-    // A name can not point to another name and to addresses at the same time.
-    else if (host && host !== 'localhost' && !wanted.length)
-      wanted.push({ type: 'CNAME', name: full, value: host })
+    if (host && ipaddr.isValid(host)) add(host.includes(':') ? 'AAAA' : 'A', host)
+    else if (host && host !== 'localhost') {
+      const v4 = await lookup(host, { family: 4 }).catch(() => null)
+      if (v4?.address) add('A', v4.address)
+      // A name can not point to another name and to addresses at the same time.
+      else if (!wanted.length) add('CNAME', host)
+    }
   }
   const old = n.records as unknown as { id: string; type: string; value: string }[]
   const keep = old.filter((o) => wanted.some((w) => w.type === o.type && w.value === o.value))

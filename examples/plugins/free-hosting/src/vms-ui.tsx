@@ -417,6 +417,29 @@ function VmsForm({ d, load }: { d: AdminVms; load: () => Promise<unknown> }) {
               label={t.vmAutoName}
               hint={t.vmAutoNameHint}
             />
+            {c.autoName && (
+              <div style={grid(260)}>
+                <Field label={t.vmDomain}>
+                  <Select
+                    value={c.domainId}
+                    onChange={(e) => set({ domainId: e.target.value })}
+                    options={[
+                      { value: '', label: t.vmDomainNone },
+                      ...(d.domains ?? []).map((x) => ({ value: x.id, label: x.name })),
+                    ]}
+                  />
+                </Field>
+                {!!c.domainId && (
+                  <Field label={t.vmNamePattern} hint={t.vmNamePatternHint}>
+                    <Input
+                      value={c.namePattern}
+                      maxLength={120}
+                      onChange={(e) => set({ namePattern: e.target.value })}
+                    />
+                  </Field>
+                )}
+              </div>
+            )}
             <div style={grid(260)}>{num('busyMinutes', t.vmBusyMinutes, t.vmBusyHint)}</div>
           </div>
         </Panel>

@@ -629,7 +629,15 @@ export function Networks() {
                             n.size === null
                               ? t('{n} in use', { n: n.used })
                               : t('{n} of {total} in use', { n: n.used, total: n.size }),
-                          ].join(' · ')}
+                            n.nat &&
+                              t('ports on {address}', {
+                                address:
+                                  d.hosts.find((h) => h.nodeId === n.nodeId)?.publicAddress ??
+                                  t('the address of the node'),
+                              }),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </p>
                       </div>
                       <Menu
@@ -740,7 +748,9 @@ function NetForm({ d, n, onClose }: { d: All; n: Net | null; onClose: () => void
   const exits = tunnels.filter((k) => !k.gatewayNodeId && k.addresses.some((a) => !a.includes(':')))
   const v6 = x.cidr.includes(':')
   const hints = {
-    nat: t('Private addresses. Machines go out with the address of the node, and single ports lead back in.'),
+    nat: t(
+      'Private addresses. Machines go out with the address of the node, and single ports lead back in. Through the tunnel of the node they appear on its public IPv4, or on the IPv4 of the panel.',
+    ),
     routed: t('Your provider sends the whole network to the address of the node.'),
     direct: t(
       'Your provider expects the addresses at the network card of the node. The node answers for them. Some providers only allow it for registered network cards.',

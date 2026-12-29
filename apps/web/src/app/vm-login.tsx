@@ -38,9 +38,12 @@ export function VmLogin({ v }: { v: VmDetail }) {
   const me = useMe()
   const [edit, setEdit] = useState(false)
   const [saved, setSaved] = useState(0)
-  const ssh = v.forwards.find((f) => f.protocol === 'tcp' && f.target === 22)
+  const forward = v.forwards.find((f) => f.protocol === 'tcp' && f.target === 22)
   const direct = v.networks.find((n) => !n.nat)
-  const host = v.host ?? (direct ? direct.ip : v.nodeAddress)
+  // An IPv4 address or a name that works over IPv4 comes first, so that everybody can sign in.
+  const entry = v.ssh
+  const host = entry?.host ?? v.host ?? (direct ? direct.ip : v.nodeAddress)
+  const port = entry ? entry.port : direct ? null : (forward?.port ?? null)
   const l = v.login
   const restart = useAction(() =>
     api.post('/vms/{vmId}/power', { path: { vmId: v.id }, body: { action: 'restart' } }),
@@ -64,8 +67,8 @@ export function VmLogin({ v }: { v: VmDetail }) {
     >
       <Definition
         items={[
-          !direct && !!v.networks.length && !!v.nodeAddress && [t('Address'), value(v.nodeAddress)],
-          !direct && !!ssh && [t('Port for SSH'), value(String(ssh.port))],
+          !!entry && [t('Address for SSH'), value(entry.host)],
+          !!port && port !== 22 && [t('Port for SSH'), value(String(port))],
           ...v.networks.map((n): [ReactNode, ReactNode] => [
             n.nat ? t('Address behind the node') : n.ip.includes(':') ? 'IPv6' : 'IPv4',
             value(n.ip),
@@ -79,9 +82,9 @@ export function VmLogin({ v }: { v: VmDetail }) {
           {t('This system was installed by hand, so the panel does not know its login.')}
         </p>
       )}
-      {l && host && (ssh || direct) && (
+      {l && host && (entry || forward || direct) && (
         <div className="mt-3">
-          <Code>{`ssh ${ssh && !direct ? `-p ${ssh.port} ` : ''}${l.username}@${host}`}</Code>
+          <Code>{`ssh ${port && port !== 22 ? `-p ${port} ` : ''}${l.username}@${host}`}</Code>
         </div>
       )}
       {l?.pending && (

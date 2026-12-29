@@ -9,6 +9,7 @@ import { capabilities, command, isOnline } from '../../core/gateway.ts'
 import { iso, router } from '../../core/http.ts'
 import { defineCron, enqueue } from '../../core/jobs.ts'
 import { type Actor, canAdmin } from '../../core/policy.ts'
+import { publicAddress } from '../../core/tunnel.ts'
 import { db } from '../../db/index.ts'
 import { addStorage, changeStorage, checkNode, removeStorage } from '../storage.ts'
 import {
@@ -163,6 +164,8 @@ const hostView = z.object({
   roles: z.array(vmRole),
   talkIp: z.string().nullable(),
   talkPort: z.number(),
+  /** Where people reach the IPv4 ports of machines behind this node: its own address, its gateway, or the panel. */
+  publicAddress: z.string().nullable(),
   clusterId: z.string().nullable(),
   over: vmOver,
   naming: vmNaming.nullable(),
@@ -300,7 +303,7 @@ export default function vmAdmin(app: FastifyInstance) {
             .selectAll('h')
             .leftJoin('node_tunnels as t', 't.node_id', 'n.id')
             .leftJoin('nodes as g', 'g.id', 't.gateway_node_id')
-            .select(['n.id', 'n.name', 't.number as tunnel', 'g.name as gateway'])
+            .select(['n.id', 'n.name', 't.number as tunnel', 'g.name as gateway', publicAddress('n').as('public_address')])
             .where('n.id', 'in', ids)
             .orderBy('n.name')
             .execute(),
@@ -344,6 +347,7 @@ export default function vmAdmin(app: FastifyInstance) {
               roles: (n.roles ?? ['compute', 'images', 'backups']) as z.infer<typeof vmRole>[],
               talkIp: n.talk_ip ? plain(n.talk_ip) : null,
               talkPort: n.talk_port ?? 8444,
+              publicAddress: n.public_address ?? null,
               clusterId: n.cluster_id,
               over,
               naming: namingOf(n.naming),

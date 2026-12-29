@@ -30262,6 +30262,7 @@ export interface operations {
                             roles: ("compute" | "images" | "backups")[];
                             talkIp: string | null;
                             talkPort: number;
+                            publicAddress: string | null;
                             clusterId: string | null;
                             over: {
                                 /** @default 300 */
@@ -31618,6 +31619,18 @@ export interface operations {
                     shared?: boolean;
                     /** @default true */
                     autoName?: boolean;
+                    naming?: {
+                        /** Format: uuid */
+                        domainId: string;
+                        pattern: string;
+                        uses?: {
+                            /** @enum {string} */
+                            protocol: "tcp" | "udp";
+                            port: number;
+                        }[];
+                        /** @default false */
+                        locked?: boolean;
+                    } | null;
                 };
             };
         };
@@ -31787,6 +31800,10 @@ export interface operations {
                             target: number;
                         }[];
                         nodeAddress: string | null;
+                        ssh: {
+                            host: string;
+                            port: number | null;
+                        } | null;
                         dns: {
                             host: string;
                             domainId: string;
