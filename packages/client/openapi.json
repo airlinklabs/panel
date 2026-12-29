@@ -20182,6 +20182,10 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+         },
+         "keyless": {
+          "default": false,
+          "type": "boolean"
          }
         },
         "required": [
@@ -20234,6 +20238,195 @@
           "path",
           "write",
           "outdated"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/desktop/connect": {
+   "post": {
+    "operationId": "postDesktopConnect",
+    "summary": "Link that connects the desktop app of this computer. It works once.",
+    "tags": [
+     "Desktop"
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/desktop/connect/claim": {
+   "post": {
+    "operationId": "postDesktopConnectClaim",
+    "summary": "The desktop app exchanges the link for its key",
+    "tags": [
+     "Desktop"
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ticket": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 100
+         },
+         "device": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+         }
+        },
+        "required": [
+         "ticket",
+         "device"
+        ]
+       }
+      }
+     }
+    },
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "key": {
+           "type": "string"
+          },
+          "keyId": {
+           "type": "string"
+          },
+          "user": {
+           "type": "string"
+          },
+          "panel": {
+           "type": "string"
+          },
+          "ca": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "key",
+          "keyId",
+          "user",
+          "panel",
+          "ca"
          ],
          "additionalProperties": false
         }

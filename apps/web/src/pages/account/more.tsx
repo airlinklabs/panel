@@ -7,6 +7,7 @@ import { Lines } from '../../app/inputs.tsx'
 import { JobTable } from '../../app/job-table.tsx'
 import { Permissions } from '../../app/permissions.tsx'
 import { useCan, useMe } from '../../app/session.tsx'
+import { canPop, connectApp } from '../../app/windows.tsx'
 import { api, refresh, useApi } from '../../lib/api.ts'
 import { ago, date } from '../../lib/format.ts'
 import { t } from '../../lib/i18n.ts'
@@ -35,6 +36,7 @@ import { DateInput } from '../../ui/date.tsx'
 export function ApiKeys() {
   const q = useApi('/account/api-keys')
   const [make, setMake] = useState(false)
+  const app = useAction(connectApp)
   const act = useAction(async (id: string) => {
     await api.delete('/account/api-keys/{id}', { path: { id } })
     await refresh('/account/api-keys')
@@ -45,9 +47,16 @@ export function ApiKeys() {
         title={t('API keys')}
         description={t('For scripts, hosting software and AI clients.')}
         actions={
-          <Button variant="primary" onClick={() => setMake(true)}>
-            {t('Create key')}
-          </Button>
+          <>
+            {canPop && !__DEMO__ && (
+              <Button busy={app.busy} onClick={() => app.run()}>
+                {t('Connect the desktop app')}
+              </Button>
+            )}
+            <Button variant="primary" onClick={() => setMake(true)}>
+              {t('Create key')}
+            </Button>
+          </>
         }
       />
       <div className="panel">

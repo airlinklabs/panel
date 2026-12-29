@@ -20,6 +20,7 @@ import { Experimental, useVmsLive, type Vm, VmBadge, VmCard, VmPower, vmHost } f
 import { api, refresh, useApi, usePages } from '../lib/api.ts'
 import { bytes, percent } from '../lib/format.ts'
 import { t } from '../lib/i18n.ts'
+import { dragLink } from '../lib/place.ts'
 import { part } from '../lib/theme.ts'
 import {
   Button,
@@ -148,8 +149,7 @@ export default function Dashboard() {
           draggable: true,
           onDragStart: (e: DragEvent<HTMLElement>) => {
             const r = e.currentTarget.getBoundingClientRect()
-            e.dataTransfer.effectAllowed = 'move'
-            e.dataTransfer.setData('text/plain', s.name)
+            dragLink(e.dataTransfer, `/servers/${s.shortId}`)
             e.dataTransfer.setDragImage(e.currentTarget, e.clientX - r.x, e.clientY - r.y)
             // Chrome ends the drag when the page changes in this moment.
             setTimeout(() => setDrag(picked.has(s.id) ? [...picked] : [s.id]))

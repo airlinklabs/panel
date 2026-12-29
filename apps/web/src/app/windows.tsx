@@ -5,7 +5,17 @@ import { api, useApi } from '../lib/api.ts'
 import { t } from '../lib/i18n.ts'
 import { go, place } from '../lib/place.ts'
 import { ServerContext } from '../pages/server/context.tsx'
-import { Button, Dialog, LinkButton, Load, Skeleton, store, toastError } from '../ui/core.tsx'
+import {
+  Button,
+  Dialog,
+  LinkButton,
+  Load,
+  Skeleton,
+  store,
+  toast,
+  toastError,
+  useAction,
+} from '../ui/core.tsx'
 import { PowerButtons, StatusBadge, useServersLive } from './servers.tsx'
 
 const Editor = lazy(() => import('../pages/server/editor.tsx'))
@@ -80,7 +90,17 @@ export function openConsole(s: { id: string; shortId: string }): boolean {
     .then((r) => go(r.url), toastError)
   return true
 }
+/** Opens the desktop app of this computer, which then connects itself. */
+export async function connectApp() {
+  go((await api.post('/desktop/connect')).url)
+  toast(t('The app opens now. If nothing happens, it is not installed on this computer.'))
+}
 export function NativeSetup({ onClose, first }: { onClose: () => void; first?: boolean }) {
+  const app = useAction(async () => {
+    await connectApp()
+    setNative(true)
+    onClose()
+  })
   return (
     <Dialog
       open
@@ -100,6 +120,12 @@ export function NativeSetup({ onClose, first }: { onClose: () => void; first?: b
         <li>{t('Open the file. If Windows warns about it, choose “More info” and “Run anyway”.')}</li>
         <li>{t('Turn it on here. The browser asks once whether it may open Airlink.')}</li>
       </ol>
+      <p className="mt-4 text-dim">
+        {t('With the Airlink app on this PC no setup is needed.')}{' '}
+        <button type="button" className="link" disabled={app.busy} onClick={() => app.run()}>
+          {t('Use the app')}
+        </button>
+      </p>
       {first && (
         <p className="mt-4 text-dim">
           {t('You can change this later under “More” in the file manager and in the console.')}

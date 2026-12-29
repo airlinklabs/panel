@@ -26,3 +26,19 @@ export function go(to: string) {
   sessionStorage.setItem('airlink.place', to)
   location.reload()
 }
+/**
+ * What is dragged is also a link, so it can be dropped into other programs, such as the desktop app. Chosen files are
+ * packed, because some systems change special characters on the way.
+ */
+export function dragLink(d: DataTransfer, to: string, files?: { root: string; names: string[] }) {
+  const url = new URL(to, location.origin)
+  if (files) {
+    if (files.root) url.searchParams.set('path', files.root)
+    const bytes = new TextEncoder().encode(JSON.stringify([files.root, ...files.names]))
+    const text = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))
+    url.searchParams.set('take', text.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''))
+  }
+  d.setData('text/uri-list', url.href)
+  d.setData('text/plain', url.href)
+  d.effectAllowed = 'copyMove'
+}

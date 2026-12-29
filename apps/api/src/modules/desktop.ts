@@ -23,6 +23,8 @@ interface Ticket {
   until: number
 }
 const tickets = new Map<string, Ticket>()
+/** Tickets with which the desktop app connects itself: whose they are and until when */
+const invites = new Map<string, { userId: string; until: number }>()
 const NAME = 'Airlink for Windows'
 const HOURS = 12
 const file = (name: string) =>
@@ -75,6 +77,55 @@ function waiting(code: string) {
   return r
 }
 
+/** The key of the desktop app for a user who agreed */
+async function admit(userId: string, device: string, ip: string) {
+  const user = await db
+    .selectFrom('users')
+    .select(['id', 'username'])
+    .where('id', '=', userId)
+    .where('suspended_at', 'is', null)
+    .executeTakeFirst()
+  if (!user) throw new ApiError(401, 'invalid_or_expired_token')
+  const name = `${APP} (${device})`
+  const key = `alk_${randomToken()}`
+  const id = uuidv7()
+  await db
+    .insertInto('api_keys')
+    .values({
+      id,
+      user_id: user.id,
+      name,
+      prefix: key.slice(0, 10),
+      key_hash: hashToken(key),
+      scopes: APP_SCOPES,
+      ip_allow: [],
+      expires_at: new Date(Date.now() + APP_DAYS * 86_400_000),
+      mcp: false,
+    })
+    .execute()
+  await audit({ type: 'user', userId: user.id, ip } as any, {
+    action: 'account.api_key.create',
+    targetType: 'api_key',
+    targetId: id,
+    changes: { name, scopes: APP_SCOPES },
+  })
+  await securityNotice(user.id, 'api_key_created', { name }, ip)
+  return { key, keyId: id, user: user.username, panel: (await getSetting('general')).name, ca: ca() || null }
+}
+const deviceName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(50)
+  .transform((s) => s.replace(/[\p{C}]/gu, ' '))
+const admitted = {
+  key: z.string(),
+  keyId: z.string(),
+  user: z.string(),
+  panel: z.string(),
+  ca: z.string().nullable(),
+}
+
 function issue(t: Omit<Ticket, 'until'>) {
   const now = Date.now()
   for (const [k, x] of tickets) if (x.until < now) tickets.delete(k)
@@ -123,7 +174,12 @@ export default function desktop(app: FastifyInstance) {
     policy: { public: 'The ticket is random, works once and ends after a minute.' },
     rate: 30,
     secret: true,
-    body: z.object({ ticket: z.string().min(20).max(100), version: z.number().int().default(1) }),
+    body: z.object({
+      ticket: z.string().min(20).max(100),
+      version: z.number().int().default(1),
+      /** The desktop app has a key of its own and only wants to know what to open. */
+      keyless: z.boolean().default(false),
+    }),
     response: z.object({
       key: z.string(),
       serverId: z.string(),
@@ -137,6 +193,8 @@ export default function desktop(app: FastifyInstance) {
       const t = tickets.get(body.ticket)
       tickets.delete(body.ticket)
       if (!t || t.until < Date.now()) throw new ApiError(401, 'invalid_token')
+      const { until: _, userId: __, ...rest } = t
+      if (body.keyless) return { key: '', ...rest, outdated: false }
       const key = `alk_${randomToken()}`
       const id = uuidv7()
       const scopes =
@@ -169,8 +227,38 @@ export default function desktop(app: FastifyInstance) {
         targetId: id,
         changes: { name: t.serverName, ...(t.path ? { path: t.path } : {}) },
       })
-      const { until: _, userId: __, ...rest } = t
       return { key, ...rest, outdated: body.version < newest() }
+    },
+  })
+  route('POST /connect', {
+    summary: 'Link that connects the desktop app of this computer. It works once.',
+    policy: { user: true, noApiKey: true, elevated: true },
+    rate: 30,
+    secret: true,
+    response: link,
+    handler: async ({ actor }) => {
+      const now = Date.now()
+      for (const [k, x] of invites) if (x.until < now) invites.delete(k)
+      const id = randomToken()
+      // Longer than for a file, because the app may ask about the certificate first.
+      invites.set(id, { userId: actor.userId, until: now + 5 * 60_000 })
+      return { url: `airlink://${config.url.host}/connect/${id}` }
+    },
+  })
+  route('POST /connect/claim', {
+    summary: 'The desktop app exchanges the link for its key',
+    policy: {
+      public: 'The ticket is random, works once, ends after minutes and was made by a signed-in user.',
+    },
+    rate: 30,
+    secret: true,
+    body: z.object({ ticket: z.string().min(20).max(100), device: deviceName }),
+    response: z.object(admitted),
+    handler: async ({ body, req }) => {
+      const t = invites.get(body.ticket)
+      invites.delete(body.ticket)
+      if (!t || t.until < Date.now()) throw new ApiError(401, 'invalid_or_expired_token')
+      return admit(t.userId, body.device, req.ip)
     },
   })
   route('POST /links', {
@@ -179,7 +267,7 @@ export default function desktop(app: FastifyInstance) {
     rate: 10,
     secret: true,
     body: z.object({
-      device: z.string().trim().min(1).max(50),
+      device: deviceName,
       /** SHA-256 of a secret that only the app knows, in hexadecimal */
       challenge: z.string().regex(/^[0-9a-f]{64}$/),
     }),
@@ -191,7 +279,7 @@ export default function desktop(app: FastifyInstance) {
       const r: Request = {
         id: randomToken(),
         code: `${part()}-${part()}`,
-        device: body.device.replace(/[\p{C}]/gu, ' '),
+        device: body.device,
         challenge: body.challenge,
         ip: req.ip,
         until: now + 10 * 60_000,
@@ -242,14 +330,7 @@ export default function desktop(app: FastifyInstance) {
     body: z.object({ id: z.string().max(100), secret: z.string().max(200) }),
     response: z.discriminatedUnion('state', [
       z.object({ state: z.literal('pending') }),
-      z.object({
-        state: z.literal('ready'),
-        key: z.string(),
-        keyId: z.string(),
-        user: z.string(),
-        panel: z.string(),
-        ca: z.string().nullable(),
-      }),
+      z.object({ state: z.literal('ready'), ...admitted }),
     ]),
     handler: async ({ body, req }) => {
       const r = requests.get(body.id)
@@ -257,45 +338,7 @@ export default function desktop(app: FastifyInstance) {
         throw new ApiError(401, 'invalid_or_expired_token')
       if (!r.userId) return { state: 'pending' as const }
       requests.delete(r.id)
-      const user = await db
-        .selectFrom('users')
-        .select(['id', 'username'])
-        .where('id', '=', r.userId)
-        .where('suspended_at', 'is', null)
-        .executeTakeFirst()
-      if (!user) throw new ApiError(401, 'invalid_or_expired_token')
-      const name = `${APP} (${r.device})`
-      const key = `alk_${randomToken()}`
-      const id = uuidv7()
-      await db
-        .insertInto('api_keys')
-        .values({
-          id,
-          user_id: user.id,
-          name,
-          prefix: key.slice(0, 10),
-          key_hash: hashToken(key),
-          scopes: APP_SCOPES,
-          ip_allow: [],
-          expires_at: new Date(Date.now() + APP_DAYS * 86_400_000),
-          mcp: false,
-        })
-        .execute()
-      await audit({ type: 'user', userId: user.id, ip: req.ip } as any, {
-        action: 'account.api_key.create',
-        targetType: 'api_key',
-        targetId: id,
-        changes: { name, scopes: APP_SCOPES },
-      })
-      await securityNotice(user.id, 'api_key_created', { name }, req.ip)
-      return {
-        state: 'ready' as const,
-        key,
-        keyId: id,
-        user: user.username,
-        panel: (await getSetting('general')).name,
-        ca: ca() || null,
-      }
+      return { state: 'ready' as const, ...(await admit(r.userId, r.device, req.ip)) }
     },
   })
   route('GET /setup', {

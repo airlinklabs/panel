@@ -61,3 +61,35 @@ test('a suspended account gives no key', async () => {
   await db.updateTable('users').set({ suspended_at: new Date() }).where('id', '=', me.id).execute()
   expect((await l.claim()).status).toBe(401)
 })
+
+test('a link of the panel connects the app once', async () => {
+  const me = await user()
+  const mine = await server(me.id)
+  const { url } = (await me.call('POST', '/desktop/connect')).body
+  const ticket = /^airlink:\/\/[^/]+\/connect\/([\w-]{20,100})$/.exec(url)![1]!
+  // It is no ticket for a file, and trying does not use it up.
+  expect((await guest('POST', '/desktop/open', { ticket })).status).toBe(401)
+  const claim = () => guest('POST', '/desktop/connect/claim', { ticket, device: 'laptop' })
+  const got = (await claim()).body
+  expect(got).toMatchObject({ user: me.name, ca: null })
+  expect((await claim()).status).toBe(401)
+  const app = client({ authorization: `Bearer ${got.key}` })
+  expect((await app('GET', `/servers/${mine.id}`)).status).toBe(200)
+  expect((await app('POST', '/desktop/connect')).status).toBe(403)
+  await db.updateTable('sessions').set({ elevated_until: null }).where('user_id', '=', me.id).execute()
+  expect((await me.call('POST', '/desktop/connect')).body.code).toBe('elevation_required')
+})
+test('the app opens a file of a link with its own key', async () => {
+  const me = await user()
+  const mine = await server(me.id)
+  const { url } = (await me.call('POST', `/servers/${mine.id}/desktop/edit`, { path: 'a.txt' })).body
+  const body = { ticket: url.split('/').at(-1), keyless: true }
+  expect((await guest('POST', '/desktop/open', body)).body).toMatchObject({
+    key: '',
+    serverId: mine.id,
+    kind: 'edit',
+    path: 'a.txt',
+  })
+  expect((await guest('POST', '/desktop/open', body)).status).toBe(401)
+  expect(await db.selectFrom('api_keys').select('id').where('user_id', '=', me.id).execute()).toEqual([])
+})

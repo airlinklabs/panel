@@ -51,7 +51,7 @@ import {
 } from '../../lib/files.ts'
 import { ago, bytes, dateTime, number } from '../../lib/format.ts'
 import { t } from '../../lib/i18n.ts'
-import { place } from '../../lib/place.ts'
+import { dragLink, place } from '../../lib/place.ts'
 import {
   Button,
   Checkbox,
@@ -762,7 +762,7 @@ export default function Files() {
                           role="row"
                           aria-rowindex={v.index + 1}
                           aria-selected={on}
-                          draggable={write}
+                          draggable
                           style={{ height: v.size, transform: `translateY(${v.start}px)` }}
                           className={clsx(
                             'absolute inset-x-0 top-0 flex items-center gap-3 px-4 select-none',
@@ -776,8 +776,12 @@ export default function Files() {
                           )}
                           onDragStart={(d) => {
                             const l = on ? names : [e.name]
-                            d.dataTransfer.setData('text/x-airlink', JSON.stringify({ root: path, names: l }))
-                            d.dataTransfer.effectAllowed = 'move'
+                            if (write)
+                              d.dataTransfer.setData(
+                                'text/x-airlink',
+                                JSON.stringify({ root: path, names: l }),
+                              )
+                            dragLink(d.dataTransfer, `/servers/${s.shortId}/files`, { root: path, names: l })
                           }}
                           {...(e.kind === 'dir' ? dropTo(join(path, e.name)) : {})}
                           onClick={(c) => {
