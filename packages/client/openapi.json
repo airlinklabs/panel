@@ -16795,6 +16795,9 @@
              },
              "primary": {
               "type": "boolean"
+             },
+             "host": {
+              "type": "string"
              }
             },
             "required": [
@@ -16803,7 +16806,8 @@
              "port",
              "alias",
              "notes",
-             "primary"
+             "primary",
+             "host"
             ],
             "additionalProperties": false
            }
@@ -16935,6 +16939,9 @@
           },
           "primary": {
            "type": "boolean"
+          },
+          "host": {
+           "type": "string"
           }
          },
          "required": [
@@ -16943,7 +16950,8 @@
           "port",
           "alias",
           "notes",
-          "primary"
+          "primary",
+          "host"
          ],
          "additionalProperties": false
         }
@@ -58970,6 +58978,12 @@
              "type": "string"
             }
            },
+           "sharedIpv4": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
            "host": {
             "type": [
              "string",
@@ -59028,6 +59042,7 @@
            "memory",
            "disk",
            "addresses",
+           "sharedIpv4",
            "host",
            "image",
            "os",
@@ -59769,6 +59784,12 @@
             "type": "string"
            }
           },
+          "sharedIpv4": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
           "host": {
            "type": [
             "string",
@@ -59998,12 +60019,6 @@
            }
           },
           "nodeAddress": {
-           "type": [
-            "string",
-            "null"
-           ]
-          },
-          "sharedIpv4": {
            "type": [
             "string",
             "null"
@@ -60383,6 +60398,7 @@
           "memory",
           "disk",
           "addresses",
+          "sharedIpv4",
           "host",
           "image",
           "os",
@@ -60402,7 +60418,6 @@
           "networks",
           "forwards",
           "nodeAddress",
-          "sharedIpv4",
           "ssh",
           "dns",
           "firewall",

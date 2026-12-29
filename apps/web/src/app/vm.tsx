@@ -138,7 +138,8 @@ export function VmPower({ v }: { v: Pick<Vm, 'id' | 'name' | 'status' | 'state' 
     </div>
   )
 }
-export const vmHost = (v: Vm) => v.host ?? v.addresses[0] ?? null
+/** What people use to reach it. The address behind the node only counts when there is nothing else. */
+export const vmHost = (v: Vm) => v.host ?? v.sharedIpv4 ?? v.addresses[0] ?? null
 export const VmCard = ({ v, owner }: { v: Vm; owner: boolean }) => (
   <Card
     href={`/vms/${v.id}`}

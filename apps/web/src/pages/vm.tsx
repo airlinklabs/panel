@@ -24,6 +24,7 @@ import {
   VmBadge,
   type VmDetail,
   VmPower,
+  vmHost,
 } from '../app/vm.tsx'
 import { VmLogin } from '../app/vm-login.tsx'
 import { ApiError, api, refresh, useApi } from '../lib/api.ts'
@@ -108,9 +109,9 @@ function Frame({ children }: { children: (v: VmDetail) => ReactNode }) {
           </div>
           <p className="flex flex-wrap items-center gap-x-3 text-dim">
             <VmBadge v={v} />
-            {(v.host || v.networks[0]) && (
+            {vmHost(v) && (
               <span className="font-mono text-sm">
-                <Sensitive copyable>{v.host ?? v.networks[0]!.ip}</Sensitive>
+                <Sensitive copyable>{vmHost(v)!}</Sensitive>
               </span>
             )}
           </p>
@@ -414,6 +415,10 @@ function Usage({ v }: { v: VmDetail }) {
 
 // ── Network ───────────────────────────────────────────────────────────────────
 export const NetworkPage = () => <Frame>{(v) => <NetworkBody key={v.id} v={v} />}</Frame>
+const isPrivate = (ip: string) =>
+  /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(
+    ip,
+  )
 function NetworkBody({ v }: { v: VmDetail }) {
   const [fw, setFw] = useState<VmFirewall>(v.firewall)
   const [port, setPort] = useState<{ protocol: 'tcp' | 'udp'; target: number; port: number } | null>(null)
@@ -450,11 +455,26 @@ function NetworkBody({ v }: { v: VmDetail }) {
       >
         {v.networks.length ? (
           <ul className="rows">
+            {v.sharedIpv4 && (
+              <li className="px-5 py-3">
+                <div className="flex flex-wrap items-center gap-2 font-mono">
+                  <Sensitive copyable>{v.sharedIpv4}</Sensitive>
+                  <Tag>{isPrivate(v.sharedIpv4) ? t('not public') : t('public')}</Tag>
+                </div>
+                <p className={isPrivate(v.sharedIpv4) ? 'text-sm text-warn' : 'text-sm text-dim'}>
+                  {isPrivate(v.sharedIpv4)
+                    ? t(
+                        'The node is only known by a private address. An administrator can enter a public one or use a tunnel under Internet connection of the node.',
+                      )
+                    : t('Shared with others. The open ports of this address lead to this machine.')}
+                </p>
+              </li>
+            )}
             {v.networks.map((n) => (
               <li key={n.id} className="px-5 py-3">
                 <div className="flex flex-wrap items-center gap-2 font-mono">
                   <Sensitive copyable>{n.ip}</Sensitive>
-                  <Tag>{n.nat ? t('behind the node') : t('public')}</Tag>
+                  <Tag>{n.nat ? t('only inside the node') : t('public')}</Tag>
                 </div>
                 <p className="text-sm text-dim">
                   {t('{network} · network size {prefix} · gateway {gateway}', {

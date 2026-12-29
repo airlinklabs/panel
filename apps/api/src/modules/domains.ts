@@ -1,6 +1,7 @@
 import { changeOf, featureLimits, type ImageSpec } from '@airlink/schemas'
 import type { FastifyInstance } from 'fastify'
 import ipaddr from 'ipaddr.js'
+import { sql } from 'kysely'
 import { z } from 'zod'
 import { audit } from '../core/audit.ts'
 import { config } from '../core/config.ts'
@@ -11,7 +12,7 @@ import { router, routes } from '../core/http.ts'
 import { log } from '../core/log.ts'
 import { publicAddress } from '../core/tunnel.ts'
 import { db } from '../db/index.ts'
-import { onPurge } from './servers.ts'
+import { onPurge, outside } from './servers.ts'
 import { sitePort } from './sites/publish.ts'
 
 export interface DnsRecord {
@@ -358,7 +359,17 @@ export default function domains(app: FastifyInstance) {
       const a = await db
         .selectFrom('allocations as a')
         .innerJoin('nodes as n', 'n.id', 'a.node_id')
-        .select(['a.id', 'a.ip', 'a.port', 'a.alias', 'n.address as own', publicAddress('n').as('address')])
+        .select([
+          'a.id',
+          'a.ip',
+          'a.port',
+          'a.alias',
+          'n.address as own',
+          publicAddress('n').as('address'),
+          sql<boolean>`exists (select 1 from node_tunnels t where t.node_id = n.id and t.sftp_port is not null)`.as(
+            'gated',
+          ),
+        ])
         .where('a.server_id', '=', s.id)
         .$if(!!b.allocationId, (q) => q.where('a.id', '=', b.allocationId!))
         .orderBy('a.is_primary', 'desc')
@@ -367,8 +378,9 @@ export default function domains(app: FastifyInstance) {
       const host =
         b.kind === 'web'
           ? config.url.hostname
-          : ((a?.alias !== a?.own ? a?.alias : null) ??
-            (ip && !['0.0.0.0', '::'].includes(ip) && ipaddr.parse(ip).range() === 'unicast'
+          : ((a?.gated ? outside(a.alias, a.own) : a?.alias !== a?.own ? a?.alias : null) ??
+            // Behind a tunnel, people cannot reach the addresses of the node.
+            (ip && !a?.gated && !['0.0.0.0', '::'].includes(ip) && ipaddr.parse(ip).range() === 'unicast'
               ? ip
               : a?.address))
       if (!host || host === 'localhost') throw conflict('no_public_address')

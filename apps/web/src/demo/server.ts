@@ -273,9 +273,27 @@ on('POST /notifications/read', (c) => {
 // ── Network ───────────────────────────────────────────────────────────────────
 type Port = Result<'/servers/{serverId}/network'>['allocations'][number]
 const net = per((s): Port[] => [
-  { id: s.address!.id, ip: s.address!.ip, port: s.address!.port, alias: null, notes: '', primary: true },
+  {
+    id: s.address!.id,
+    ip: s.address!.ip,
+    host: s.address!.host,
+    port: s.address!.port,
+    alias: null,
+    notes: '',
+    primary: true,
+  },
   ...(s === survival
-    ? [{ id: id(), ip: '203.0.113.10', port: 8123, alias: null, notes: 'Web map', primary: false }]
+    ? [
+        {
+          id: id(),
+          ip: '203.0.113.10',
+          host: '203.0.113.10',
+          port: 8123,
+          alias: null,
+          notes: 'Web map',
+          primary: false,
+        },
+      ]
     : []),
 ])
 get(`${S}/network`, (c) => {
@@ -287,6 +305,7 @@ on(`POST ${S}/network`, (c) => {
   const p: Port = {
     id: id(),
     ip: '203.0.113.10',
+    host: '203.0.113.10',
     port: 25_700 + Math.floor(Math.random() * 200),
     alias: null,
     notes: c.b.notes ?? '',

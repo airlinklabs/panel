@@ -69,11 +69,11 @@ export function VmLogin({ v }: { v: VmDetail }) {
         items={[
           !!entry && [t('Address for SSH'), value(entry.host)],
           !!port && port !== 22 && [t('Port for SSH'), value(String(port))],
+          !!v.sharedIpv4 && [t('Public IPv4'), value(v.sharedIpv4)],
           ...v.networks.map((n): [ReactNode, ReactNode] => [
-            n.nat ? t('Address behind the node') : n.ip.includes(':') ? 'IPv6' : 'IPv4',
+            n.nat ? t('Address inside the node') : n.ip.includes(':') ? 'IPv6' : 'IPv4',
             value(n.ip),
           ]),
-          !!v.sharedIpv4 && [t('Public IPv4'), value(v.sharedIpv4)],
           !!v.sharedIpv4 &&
             v.forwards.length > 0 && [
               t('Ports on the IPv4'),

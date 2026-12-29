@@ -103,6 +103,35 @@ test('a new machine gets IPv4 and four ports of the node by itself, one of them 
   // Chosen at random, not one after the other.
   expect(both.sort()).not.toEqual(list.slice(0, 8))
 })
+test('behind the tunnel of the panel, only its public address is shown', async () => {
+  const s = await setup(row(36_000, 10), '192.168.1.10')
+  const keys = { public_key: 'x', private_key_enc: 'x' }
+  await db
+    .insertInto('panel_gateway')
+    .values({ ...keys, address: '198.51.100.20' })
+    .execute()
+  await db
+    .insertInto('node_tunnels')
+    .values({ ...keys, node_id: s.node, via_panel: true, sftp_port: 20_022 })
+    .execute()
+  const { id } = (await s.make()).body
+  const v = (await s.owner.call('GET', `/vms/${id}`)).body
+  expect([v.sharedIpv4, v.nodeAddress, v.ssh.host]).toEqual(Array(3).fill('198.51.100.20'))
+  const listed = (await s.owner.call('GET', '/vms')).body.find((x: any) => x.id === id)
+  expect(listed.sharedIpv4).toBe('198.51.100.20')
+  // Ports of a server that are bound to, or shown as, an address of the node.
+  const add = (port: number, ip: string, alias: string | null, is_primary = false) =>
+    db
+      .insertInto('allocations')
+      .values({ id: uuidv7(), node_id: s.node, server_id: s.server, port, ip, alias, is_primary })
+      .execute()
+  await add(36_100, '192.168.1.10', null, true)
+  await add(36_101, '0.0.0.0', '10.0.0.7')
+  await add(36_102, '0.0.0.0', 'play.example.com')
+  const { allocations } = (await s.owner.call('GET', `/servers/${s.server}/network`)).body
+  expect(allocations.map((a: any) => a.host)).toEqual(['198.51.100.20', '198.51.100.20', 'play.example.com'])
+  expect((await s.owner.call('GET', `/servers/${s.server}`)).body.address.host).toBe('198.51.100.20')
+})
 test('IPv4 can be left out, and added to an existing machine later', async () => {
   const s = await setup(row(31_000, 10))
   const { id } = (await s.make({ ipv4: false })).body

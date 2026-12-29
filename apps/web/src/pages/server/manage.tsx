@@ -205,8 +205,6 @@ export function NetworkPage() {
   const p = (id: string) => ({ path: { serverId: s.id, allocationId: id } })
   const d = q.data
   const n = names.data
-  const show = (a: { ip: string; alias: string | null }) =>
-    a.alias ?? (['0.0.0.0', '::'].includes(a.ip) ? (s.address?.host ?? a.ip) : a.ip)
   return (
     <div className="grid gap-5">
       <PageHeader title={t('Network')} />
@@ -246,7 +244,7 @@ export function NetworkPage() {
             {d?.allocations.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
                 <span className="font-mono">
-                  <Sensitive copyable>{`${show(a)}:${a.port}`}</Sensitive>
+                  <Sensitive copyable>{`${a.host}:${a.port}`}</Sensitive>
                 </span>
                 {a.primary && <Tag>{t('main port')}</Tag>}
                 <span className="min-w-0 flex-1 truncate text-dim">{a.notes}</span>

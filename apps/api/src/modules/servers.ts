@@ -10,6 +10,7 @@ import {
   userQuota,
 } from '@airlink/schemas'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import ipaddr from 'ipaddr.js'
 import { sql } from 'kysely'
 import WebSocket from 'ws'
 import { z } from 'zod'
@@ -74,6 +75,8 @@ const address = z.object({
   alias: z.string().nullable(),
   notes: z.string(),
   primary: z.boolean(),
+  /** What people use to connect. Behind a tunnel, the public address at its other end. */
+  host: z.string(),
 })
 const summary = z.object({
   id: z.string(),
@@ -93,7 +96,7 @@ const summary = z.object({
   }),
   owner: z.object({ id: z.string(), username: z.string() }),
   image: z.object({ id: z.string(), name: z.string(), features: z.array(z.string()), players: z.boolean() }),
-  address: address.extend({ host: z.string() }).nullable(),
+  address: address.nullable(),
   limits: serverLimits,
   usage: z
     .object({
@@ -122,6 +125,17 @@ export const hostOf = (a: { ip: string; alias: string | null }, node: string | n
   const h = a.alias || (/^(0\.0\.0\.0|::)$/.test(a.ip) ? (node ?? a.ip) : a.ip)
   return h.includes(':') ? `[${h}]` : h
 }
+const inner = ['private', 'uniqueLocal', 'linkLocal', 'loopback', 'carrierGradeNat', 'unspecified']
+/** A name for players still counts behind a tunnel. The address of the node or one of its own network does not. */
+export const outside = (alias: string | null, own: string | null) =>
+  !alias || alias === own || (ipaddr.isValid(alias) && inner.includes(ipaddr.parse(alias).range()))
+    ? null
+    : alias
+/** Behind a gateway, the addresses of the node itself mean nothing to people. */
+const reachedAt = (
+  a: { ip: string; alias: string | null },
+  n: { sftp_port: number | null; own_address: string | null; node_address: string | null },
+) => hostOf(n.sftp_port ? { ip: '0.0.0.0', alias: outside(a.alias, n.own_address) } : a, n.node_address)
 export const detail = summary.extend({
   permissions: z.array(z.string()),
   featureLimits,
@@ -233,16 +247,7 @@ const toSummary = (s: Row, actor: Actor, prefs: any = null): z.output<typeof sum
   },
   address: s.address && {
     ...(s.address as any),
-    // Behind a gateway, the addresses of the node itself mean nothing to people.
-    host: hostOf(
-      s.sftp_port
-        ? {
-            ip: '0.0.0.0',
-            alias: (s.address as any).alias === s.own_address ? null : (s.address as any).alias,
-          }
-        : (s.address as any),
-      s.node_address,
-    ),
+    host: reachedAt(s.address as any, s),
   },
   limits: serverLimits.parse(s.limits),
   usage: usage.get(s.id) ?? null,
@@ -1978,19 +1983,29 @@ export const listPorts = async (serverId: string) =>
   (
     await db
       .selectFrom('allocations')
-      .selectAll()
+      .innerJoin('nodes', 'nodes.id', 'allocations.node_id')
+      .selectAll('allocations')
+      .select([
+        'nodes.address as own_address',
+        publicAddress().as('node_address'),
+        sql<number | null>`(select sftp_port from node_tunnels where node_id = nodes.id)`.as('sftp_port'),
+      ])
       .where('server_id', '=', serverId)
       .orderBy('is_primary', 'desc')
       .orderBy('port')
       .execute()
-  ).map((a) => ({
-    id: a.id,
-    ip: a.ip.split('/')[0]!,
-    port: a.port,
-    alias: a.alias,
-    notes: a.notes,
-    primary: a.is_primary,
-  }))
+  ).map((a) => {
+    const ip = a.ip.split('/')[0]!
+    return {
+      id: a.id,
+      ip,
+      port: a.port,
+      alias: a.alias,
+      notes: a.notes,
+      primary: a.is_primary,
+      host: reachedAt({ ip, alias: a.alias }, a),
+    }
+  })
 /** Closes open consoles and SFTP sessions after rights changed. */
 export const revoke = (nodeId: string, serverId: string, userId = '') =>
   void notify(nodeId, { case: 'revokeSessions', value: { serverId, userId } })

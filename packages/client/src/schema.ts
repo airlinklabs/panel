@@ -14692,6 +14692,7 @@ export interface operations {
                             alias: string | null;
                             notes: string;
                             primary: boolean;
+                            host: string;
                         }[];
                         limit: number;
                     };
@@ -14749,6 +14750,7 @@ export interface operations {
                         alias: string | null;
                         notes: string;
                         primary: boolean;
+                        host: string;
                     };
                 };
             };
@@ -31494,6 +31496,7 @@ export interface operations {
                         memory: number;
                         disk: number;
                         addresses: string[];
+                        sharedIpv4: string | null;
                         host: string | null;
                         image: string | null;
                         os: string;
@@ -31774,6 +31777,7 @@ export interface operations {
                         memory: number;
                         disk: number;
                         addresses: string[];
+                        sharedIpv4: string | null;
                         host: string | null;
                         image: string | null;
                         os: string;
@@ -31828,7 +31832,6 @@ export interface operations {
                             target: number;
                         }[];
                         nodeAddress: string | null;
-                        sharedIpv4: string | null;
                         ssh: {
                             host: string;
                             port: number | null;

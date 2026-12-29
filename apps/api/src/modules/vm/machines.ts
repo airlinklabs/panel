@@ -77,6 +77,8 @@ const summary = z.object({
   memory: z.number(),
   disk: z.number(),
   addresses: z.array(z.string()),
+  /** The shared IPv4 address where `forwards` are reached. Null for a machine with addresses of its own only. */
+  sharedIpv4: z.string().nullable(),
   host: z.string().nullable(),
   image: z.string().nullable(),
   os: z.string(),
@@ -117,8 +119,6 @@ const detail = summary.extend({
   ),
   forwards: z.array(z.object({ id: z.string(), protocol: z.string(), port: z.number(), target: z.number() })),
   nodeAddress: z.string().nullable(),
-  /** The shared IPv4 address where `forwards` are reached. Null for a machine with addresses of its own only. */
-  sharedIpv4: z.string().nullable(),
   /** The way in over IPv4 when there is one: a name with an IPv4 record, or the IPv4 address. Port null: 22. */
   ssh: z.object({ host: z.string(), port: z.number().nullable() }).nullable(),
   dns: z
@@ -155,7 +155,7 @@ const base = () =>
 type Row = Awaited<ReturnType<ReturnType<typeof base>['execute']>>[number]
 type Parts = Awaited<ReturnType<typeof vmParts>>
 const is4 = (s: string | null | undefined) => !!s && ipaddr.isValid(s) && ipaddr.parse(s).kind() === 'ipv4'
-function toSummary(v: Row, all: Parts): z.output<typeof summary> {
+async function toSummary(v: Row, all: Parts): Promise<z.output<typeof summary>> {
   const name = all.names.find((n) => n.vm_id === v.id)
   const online = isOnline(v.node_id)
   return {
@@ -170,6 +170,9 @@ function toSummary(v: Row, all: Parts): z.output<typeof summary> {
     memory: Number(v.memory),
     disk: all.disks.filter((d) => d.vm_id === v.id).reduce((n, d) => n + Number(d.size), 0),
     addresses: all.addresses.filter((a) => a.vm_id === v.id).map((a) => plain(a.ip)),
+    sharedIpv4: all.addresses.some((a) => a.vm_id === v.id && a.nat)
+      ? await nodeIPv4Soon(v.node_id, v.node_address)
+      : null,
     host: name ? `${name.name}.${name.domain}` : null,
     image: v.image,
     os: v.os ?? '',
@@ -472,7 +475,7 @@ export default function machines(app: FastifyInstance) {
         .limit(1000)
         .execute()
       const parts = await vmParts(rows.map((r) => r.id))
-      return rows.map((r) => toSummary(r, parts))
+      return Promise.all(rows.map((r) => toSummary(r, parts)))
     },
   })
   route('POST /', {
@@ -537,9 +540,9 @@ export default function machines(app: FastifyInstance) {
         : null
       const n = p.names[0]
       const cloud = cloudOf(v)
-      const shared = p.addresses.some((a) => a.nat) ? await nodeIPv4Soon(v.node_id, v.node_address) : null
+      const s = await toSummary(v, p)
       return {
-        ...toSummary(v, p),
+        ...s,
         number: v.number,
         admin,
         suspendReason: v.suspend_reason,
@@ -564,8 +567,7 @@ export default function machines(app: FastifyInstance) {
         })),
         forwards: p.forwards.map(({ id, protocol, port, target }) => ({ id, protocol, port, target })),
         nodeAddress: v.node_address,
-        sharedIpv4: shared,
-        ssh: sshEntry(v.node_address, shared, p),
+        ssh: sshEntry(v.node_address, s.sharedIpv4, p),
         dns: n
           ? {
               host: `${n.name}.${n.domain}`,
