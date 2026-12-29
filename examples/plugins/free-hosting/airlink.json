@@ -3,7 +3,7 @@
   "kind": "plugin",
   "id": "dev.airlink.free-hosting",
   "name": "Free hosting",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "airlink": ">=3.0.0-beta.1",
   "description": "Free servers, websites and virtual machines with fixed resources for every account. With a start page, a queue, servers that stop when nobody plays, and a search for miners and foreign programs.",
   "author": "Airlink",

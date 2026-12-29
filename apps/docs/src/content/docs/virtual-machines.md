@@ -60,7 +60,15 @@ Add them under **Virtualization → Networks**. IPv4 and IPv6 work the same way,
 | Routed to the node         | Your provider sends a network to the address of the node                                                                                                        |
 | In the network of the node | Your provider gives you single addresses at the network card of the node. The node answers for them. Some providers only allow it for registered network cards. |
 | Through WireGuard          | The addresses are at another server                                                                                                                             |
-| Private, behind the node   | You have no addresses to spare. Machines share the address of the node, and single ports lead to them, from port 22000 on. Only IPv4.                           |
+| Private, behind the node   | You have no addresses to spare. Machines share the address of the node, and some of its [ports](../nodes/#ports) lead to them. Only IPv4.                       |
+
+### IPv4 for every machine
+
+A new machine without an IPv4 address of its own shares the one of its node. It gets 4 random free ports from the list under **Ports** of the node, one of them for SSH. The page of the machine shows the address and the ports. If the node has no private network, one is created.
+
+- Each machine needs 4 ports, so add enough of them to the node. Servers use the same list, and a port is never given out twice.
+- **Ports on the IPv4** changes the number when you create a machine. With **None** as IPv4, it gets neither address nor ports.
+- Older machines without IPv4 get it under **Network → Add shared IPv4**. It works after the next start from the panel.
 
 ### WireGuard
 

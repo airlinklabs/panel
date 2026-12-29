@@ -22,7 +22,7 @@ To let browsers talk to the node directly, give it a domain of its own and add `
 
 ## Ports
 
-Under **Ports** you add addresses and port ranges. Each server gets one main port and can get more. If the address on the network card differs from the public one, for example behind NAT, enter the inner address and set a domain or the public address as the one players see.
+Under **Ports** you add addresses and port ranges. A new node starts with 20 ports. Each server gets one main port and can get more, and each [virtual machine](../virtual-machines/#ipv4-for-every-machine) gets 4. They only get ports from this list. If the address on the network card differs from the public one, for example behind NAT, enter the inner address and set a domain or the public address as the one players see.
 
 ## A node without a public address
 

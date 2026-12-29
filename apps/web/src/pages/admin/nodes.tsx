@@ -829,12 +829,12 @@ function Ports({ id, manage }: { id: string; manage: boolean }) {
     toast(t('{n, plural, one {# port} other {# ports}} removed.', { n: r.removed }))
   })
   const l = q.data ?? []
-  const all = l.filter((a) => !a.server)
+  const all = l.filter((a) => !a.server && !a.machine)
   return (
     <Panel
       flush
       title={t('Ports')}
-      description={t('Every server gets at least one.')}
+      description={t('Servers and virtual machines only get ports from this list.')}
       actions={
         <>
           <Checkbox label={t('Only free ones')} checked={free} onChange={(e) => setFree(e.target.checked)} />
@@ -870,7 +870,7 @@ function Ports({ id, manage }: { id: string; manage: boolean }) {
                 )}
                 <th className="px-4 py-2 text-start font-normal">{t('Address')}</th>
                 <th className="px-4 py-2 text-start font-normal">{t('Port')}</th>
-                <th className="px-4 py-2 text-start font-normal">{t('Server')}</th>
+                <th className="px-4 py-2 text-start font-normal">{t('Used by')}</th>
               </tr>
             </thead>
             <tbody className="rows">
@@ -880,7 +880,7 @@ function Ports({ id, manage }: { id: string; manage: boolean }) {
                     <td className="px-4 py-1.5">
                       <Checkbox
                         label={<span className="sr-only">{t('Select port {port}', { port: a.port })}</span>}
-                        disabled={!!a.server}
+                        disabled={!!a.server || !!a.machine}
                         checked={chosen.includes(a.id)}
                         onChange={(e) =>
                           setChosen(e.target.checked ? [...chosen, a.id] : chosen.filter((x) => x !== a.id))
@@ -896,6 +896,10 @@ function Ports({ id, manage }: { id: string; manage: boolean }) {
                     {a.server ? (
                       <Link className="font-medium hover:underline" to={`/servers/${a.server.id}`}>
                         {a.server.name}
+                      </Link>
+                    ) : a.machine ? (
+                      <Link className="font-medium hover:underline" to={`/vms/${a.machine.id}`}>
+                        {a.machine.name}
                       </Link>
                     ) : a.usable ? (
                       <span className="text-dim">{t('free')}</span>

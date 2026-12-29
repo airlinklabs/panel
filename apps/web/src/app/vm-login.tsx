@@ -73,6 +73,19 @@ export function VmLogin({ v }: { v: VmDetail }) {
             n.nat ? t('Address behind the node') : n.ip.includes(':') ? 'IPv6' : 'IPv4',
             value(n.ip),
           ]),
+          !!v.sharedIpv4 && [t('Public IPv4'), value(v.sharedIpv4)],
+          !!v.sharedIpv4 &&
+            v.forwards.length > 0 && [
+              t('Ports on the IPv4'),
+              <span key="ports" className="font-mono">
+                {v.forwards
+                  .map(
+                    (f) =>
+                      `${f.port}${f.protocol === 'udp' ? '/UDP' : ''}${f.target === 22 && f.protocol === 'tcp' ? ' (SSH)' : f.target === f.port ? '' : ` → ${f.target}`}`,
+                  )
+                  .join(', ')}
+              </span>,
+            ],
           !!l && [t('User name'), value(l.username)],
           !!l && [t('Password'), <Password key={`${v.id} ${l.password} ${saved}`} v={v} />],
         ]}

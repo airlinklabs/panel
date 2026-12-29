@@ -8,6 +8,7 @@ import { capabilities, command, isOnline, notify } from '../core/gateway.ts'
 import { iso, router } from '../core/http.ts'
 import { defineJob, enqueue, getJob, JobError } from '../core/jobs.ts'
 import type { Actor } from '../core/policy.ts'
+import { lockPorts } from '../core/tunnel.ts'
 import { type Db, db } from '../db/index.ts'
 import { createBackup } from './backups.ts'
 import { child } from './infra.ts'
@@ -163,7 +164,7 @@ defineJob('node.restore', {
           // A local backup lies on the lost machine itself.
           if (s.kind === 'local') throw new JobError('backup_is_local')
           await db.transaction().execute(async (trx) => {
-            await sql`select pg_advisory_xact_lock(727276)`.execute(trx)
+            await lockPorts(trx)
             const ports = network.filter((p) => p.server_id === s.id)
             await trx
               .updateTable('allocations')
@@ -171,33 +172,37 @@ defineJob('node.restore', {
               .where('server_id', '=', s.id)
               .execute()
             for (const p of ports) {
+              // Used by a machine of this node, or at the same public address.
               const shared = (
                 await sql<{
                   t: boolean
-                }>`select shared_port_taken(${i.nodeId}::uuid, ${p.port}) as t`.execute(trx)
+                }>`select shared_port_taken(${i.nodeId}::uuid, ${p.port}) or exists (
+                  select 1 from vm_forwards f where f.node_id = ${i.nodeId}::uuid and f.port = ${p.port}) as t`.execute(
+                  trx,
+                )
               ).rows[0]?.t
               const got = shared
                 ? undefined
                 : await trx
-                .insertInto('allocations')
-                .values({
-                  id: uuidv7(),
-                  node_id: i.nodeId,
-                  ip: i.ip ?? p.ip,
-                  port: p.port,
-                  alias: p.alias,
-                  notes: p.notes,
-                  server_id: s.id,
-                  is_primary: p.is_primary,
-                })
-                .onConflict((c) =>
-                  c
-                    .columns(['node_id', 'ip', 'port'])
-                    .doUpdateSet({ server_id: s.id, is_primary: p.is_primary })
-                    .where('allocations.server_id', 'is', null),
-                )
-                .returning('id')
-                .executeTakeFirst()
+                    .insertInto('allocations')
+                    .values({
+                      id: uuidv7(),
+                      node_id: i.nodeId,
+                      ip: i.ip ?? p.ip,
+                      port: p.port,
+                      alias: p.alias,
+                      notes: p.notes,
+                      server_id: s.id,
+                      is_primary: p.is_primary,
+                    })
+                    .onConflict((c) =>
+                      c
+                        .columns(['node_id', 'ip', 'port'])
+                        .doUpdateSet({ server_id: s.id, is_primary: p.is_primary })
+                        .where('allocations.server_id', 'is', null),
+                    )
+                    .returning('id')
+                    .executeTakeFirst()
               if (got) continue
               // Another server uses this port here, so the restored one gets a free one.
               const [free] = await takePorts(trx, i.nodeId, s.id, 1)

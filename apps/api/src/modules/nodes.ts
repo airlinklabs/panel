@@ -12,7 +12,7 @@ import { ApiError, conflict, invalid, isForeignKey, isUnique, notFound } from '.
 import { checkDirect, command, isOnline } from '../core/gateway.ts'
 import { iso, router } from '../core/http.ts'
 import { type Actor, nodeScope, requireAdmin } from '../core/policy.ts'
-import { pushPanel, pushTunnel } from '../core/tunnel.ts'
+import { lockPorts, pushPanel, pushTunnel } from '../core/tunnel.ts'
 import { type Db, db } from '../db/index.ts'
 
 const nodeLimits = z.object({
@@ -98,7 +98,12 @@ export const nodeQuery = (q: Db = db) =>
         .as('usage'),
       e
         .selectFrom('allocations')
-        .select(sql<any>`json_build_object('total', count(*), 'used', count(server_id))`.as('p'))
+        .select(
+          sql<any>`json_build_object('total', count(*), 'used', count(*) filter (where server_id is not null
+          or exists (select 1 from vm_forwards f where f.node_id = allocations.node_id and f.port = allocations.port)))`.as(
+            'p',
+          ),
+        )
         .whereRef('allocations.node_id', '=', 'nodes.id')
         .as('ports'),
       sql<
@@ -286,6 +291,24 @@ export async function addNode(name: string, address: string | null, ports = '255
   return { id, name: free, token: await issueToken('node.enroll', id, 30) }
 }
 
+/**
+ * Something to start with for a new node: 20 ports that no other node has. It may later use the address of another one,
+ * and each port exists there only once.
+ */
+async function firstPorts(trx: Db, nodeId: string) {
+  await lockPorts(trx)
+  const used = new Set(
+    (await trx.selectFrom('allocations').select('port').distinct().execute()).map((a) => a.port),
+  )
+  const ports: number[] = []
+  for (let p = 25_565; p <= 65_535 && ports.length < 20; p++) if (!used.has(p)) ports.push(p)
+  if (ports.length)
+    await trx
+      .insertInto('allocations')
+      .values(ports.map((port) => ({ id: uuidv7(), node_id: nodeId, ip: '0.0.0.0', port })))
+      .execute()
+}
+
 export function parsePorts(input: string): number[] {
   const out = new Set<number>()
   for (const part of input.split(/[,\s]+/).filter(Boolean)) {
@@ -333,22 +356,25 @@ export default function nodes(app: FastifyInstance) {
     handler: async ({ actor, body: b }) => {
       requireAdmin(actor, 'admin.nodes.manage', { locationId: b.locationId })
       const id = uuidv7()
-      await db
-        .insertInto('nodes')
-        .values({
-          id,
-          name: b.name,
-          location_id: b.locationId,
-          address: b.address,
-          direct_url: b.directUrl,
-          tags: b.tags,
-          limits: JSON.stringify(b.limits),
-          overallocate: JSON.stringify(b.overallocate),
-        })
-        .execute()
-        .catch((e) => {
-          throw isUnique(e) ? conflict('name_taken') : isForeignKey(e) ? notFound('location') : e
-        })
+      await db.transaction().execute(async (trx) => {
+        await trx
+          .insertInto('nodes')
+          .values({
+            id,
+            name: b.name,
+            location_id: b.locationId,
+            address: b.address,
+            direct_url: b.directUrl,
+            tags: b.tags,
+            limits: JSON.stringify(b.limits),
+            overallocate: JSON.stringify(b.overallocate),
+          })
+          .execute()
+          .catch((e) => {
+            throw isUnique(e) ? conflict('name_taken') : isForeignKey(e) ? notFound('location') : e
+          })
+        await firstPorts(trx, id)
+      })
       await audit(actor, {
         action: 'node.create',
         targetType: 'node',
@@ -491,6 +517,8 @@ export default function nodes(app: FastifyInstance) {
     alias: z.string().nullable(),
     notes: z.string(),
     server: z.object({ id: z.string(), name: z.string() }).nullable(),
+    /** The virtual machine that this port leads to. */
+    machine: z.object({ id: z.string(), name: z.string() }).nullable(),
     /** False when another node or the panel tunnel uses this port at the same public address. */
     usable: z.boolean(),
   })
@@ -514,9 +542,19 @@ export default function nodes(app: FastifyInstance) {
             's.id as sid',
             's.name',
             sql<boolean>`not shared_port_taken(a.node_id, a.port)`.as('usable'),
+            sql<{ id: string; name: string } | null>`(select json_build_object('id', v.id, 'name', v.name)
+              from vm_forwards f join vms v on v.id = f.vm_id where f.node_id = a.node_id and f.port = a.port limit 1)`.as(
+              'machine',
+            ),
           ])
           .where('a.node_id', '=', n.id)
-          .$if(!!query.free, (q) => q.where('a.server_id', 'is', null))
+          .$if(!!query.free, (q) =>
+            q
+              .where('a.server_id', 'is', null)
+              .where(
+                sql<boolean>`not exists (select 1 from vm_forwards f where f.node_id = a.node_id and f.port = a.port)`,
+              ),
+          )
           .orderBy('a.ip')
           .orderBy('a.port')
           .limit(10_000)
@@ -528,6 +566,7 @@ export default function nodes(app: FastifyInstance) {
         alias: a.alias,
         notes: a.notes,
         server: a.sid ? { id: a.sid, name: a.name! } : null,
+        machine: a.machine,
         usable: a.usable,
       }))
     },
@@ -548,12 +587,20 @@ export default function nodes(app: FastifyInstance) {
       if (!ports.length) throw invalid('invalid_port_range', { value: b.ports })
       const added = await db.transaction().execute(async (trx) => {
         // Two nodes with the same public address must not take the same port at the same time.
-        await sql`select pg_advisory_xact_lock(727276)`.execute(trx)
+        await lockPorts(trx)
+        // Ports this node already has stay, whoever else lists them.
         const bad = await sql<{ port: number }>`
           select p.port from unnest(array[${sql.raw(ports.join(','))}]::int[]) as p(port)
-          where shared_port_taken(${n.id}::uuid, p.port) order by p.port`.execute(trx)
+          where not exists (select 1 from allocations a where a.node_id = ${n.id}::uuid and a.port = p.port)
+            and (shared_port_taken(${n.id}::uuid, p.port) or shared_port_listed(${n.id}::uuid, p.port))
+          order by p.port`.execute(trx)
         if (bad.rows.length)
-          throw conflict('port_shared', { ports: bad.rows.slice(0, 20).map((x) => x.port).join(', ') })
+          throw conflict('port_shared', {
+            ports: bad.rows
+              .slice(0, 20)
+              .map((x) => x.port)
+              .join(', '),
+          })
         const r = await trx
           .insertInto('allocations')
           .values(
@@ -585,12 +632,18 @@ export default function nodes(app: FastifyInstance) {
     response: z.object({ removed: z.number() }),
     handler: async ({ actor, params, body: b }) => {
       const n = await requireNode(actor, (params as any).nodeId, 'admin.nodes.manage')
-      const r = await db
-        .deleteFrom('allocations')
-        .where('node_id', '=', n.id)
-        .where('id', 'in', b.ids)
-        .where('server_id', 'is', null)
-        .executeTakeFirst()
+      const r = await db.transaction().execute(async (trx) => {
+        await lockPorts(trx)
+        return trx
+          .deleteFrom('allocations')
+          .where('node_id', '=', n.id)
+          .where('id', 'in', b.ids)
+          .where('server_id', 'is', null)
+          .where(
+            sql<boolean>`not exists (select 1 from vm_forwards f where f.node_id = allocations.node_id and f.port = allocations.port)`,
+          )
+          .executeTakeFirst()
+      })
       await audit(actor, {
         action: 'node.allocations.remove',
         targetType: 'node',

@@ -47,7 +47,7 @@ import {
 } from '../core/policy.ts'
 import { getSetting } from '../core/settings.ts'
 import { buildSpec, environment, previewStartup, resolveServer } from '../core/spec.ts'
-import { directUrl, portUsable, publicAddress } from '../core/tunnel.ts'
+import { directUrl, lockPorts, portUsable, publicAddress } from '../core/tunnel.ts'
 import { type Db, db } from '../db/index.ts'
 import { auditCsv, auditQuery, auditView, listAudit } from './audit.ts'
 import { nodeRoutes } from './node-api.ts'
@@ -534,7 +534,7 @@ type Create = z.output<typeof createBody>
 /** Takes free ports on a node. Row locks keep two servers from getting the same one. */
 export async function takePorts(trx: Db, nodeId: string, serverId: string, count: number, first?: string) {
   // Ports on nodes with the same public address, for example through the panel tunnel, are given out one at a time.
-  await sql`select pg_advisory_xact_lock(727276)`.execute(trx)
+  await lockPorts(trx)
   const rows = await trx
     .selectFrom('allocations')
     .select(['id', 'ip', 'port'])
@@ -562,7 +562,7 @@ export async function takePorts(trx: Db, nodeId: string, serverId: string, count
         const shared = await sql<{
           t: boolean
         }>`select shared_port_taken(${nodeId}::uuid, ${p.port}) as t`.execute(trx)
-        if (shared.rows[0]?.t) throw conflict('port_shared', { ports: String(p.port) })
+        throw conflict(shared.rows[0]?.t ? 'port_shared' : 'port_taken', { ports: String(p.port) })
       }
     }
     throw conflict('no_free_ports')

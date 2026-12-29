@@ -140,7 +140,7 @@ A miner inside of a Minecraft plugin runs in the same program as the game. Only 
 
 ## Good to know
 
-- Changes of the size, backups, databases and ports are for new servers. **Use for existing servers too** changes the others. Websites and machines have the same button. The storage of a machine never changes.
+- Changes of the size, backups, databases and ports are for new servers. **Use for existing servers too** changes the others. Websites and machines have the same button. Machines without IPv4 get it there too, with ports, and use it after their next start. The storage of a machine never changes.
 - In 24 hours, someone can create two more servers than they can have, so 3 with one server for each account. Deleted ones count. The same is true for websites and machines.
 - A deleted virtual machine is gone for good, and so are its backups.
 - People can bring back the server they deleted for as long as the panel keeps deleted servers. Only administrators can bring back one that an administrator deleted.

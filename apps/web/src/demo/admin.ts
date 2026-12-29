@@ -356,6 +356,7 @@ const ports = new Map(
         alias: null,
         notes: '',
         server: s ? { id: s.id, name: s.name } : null,
+        machine: null,
         usable: true,
       }
     }),
@@ -377,6 +378,7 @@ on('POST /admin/nodes/{nodeId}/allocations', (c) => {
           alias: c.b.alias ?? null,
           notes: '',
           server: null,
+          machine: null,
           usable: true,
         })
         added++

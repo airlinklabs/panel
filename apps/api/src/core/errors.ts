@@ -15,4 +15,5 @@ export const forbidden = (permission?: string) =>
 export const conflict = (code: string, params?: Record<string, unknown>) => new ApiError(409, code, params)
 export const invalid = (code: string, params?: Record<string, unknown>) => new ApiError(422, code, params)
 export const isUnique = (e: unknown) => (e as { code?: string })?.code === '23505'
-export const isForeignKey = (e: unknown) => (e as { code?: string })?.code === '23503'
+/** PostgreSQL 18 has a code of its own for `on delete restrict`. */
+export const isForeignKey = (e: unknown) => ['23503', '23001'].includes((e as { code?: string })?.code ?? '')

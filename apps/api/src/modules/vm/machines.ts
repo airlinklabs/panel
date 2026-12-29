@@ -25,8 +25,8 @@ import { agentFor, command, isOnline, nodeToken } from '../../core/gateway.ts'
 import { authorize, iso, like, router, routes } from '../../core/http.ts'
 import { enqueue } from '../../core/jobs.ts'
 import { type Actor, canAdmin, nodeScope } from '../../core/policy.ts'
-import { publicAddress } from '../../core/tunnel.ts'
-import { db } from '../../db/index.ts'
+import { nodeIPv4Soon, publicAddress } from '../../core/tunnel.ts'
+import { type Db, db } from '../../db/index.ts'
 import { history } from '../metrics.ts'
 import { checkTraffic, trafficView, viewTraffic } from '../traffic.ts'
 import { addressing, type StoredCloud, sha512crypt } from './cloudinit.ts'
@@ -39,14 +39,15 @@ import {
   limitsOf,
   namingOf,
   newMac,
+  openPorts,
   plain,
-  portFree,
-  portShared,
+  portProblem,
   push,
   requireHost,
   requireVm,
   takeAddress,
   takePort,
+  takeSharedIPv4,
   usesOf,
   VM_CONNECT,
   type VmRow,
@@ -116,6 +117,8 @@ const detail = summary.extend({
   ),
   forwards: z.array(z.object({ id: z.string(), protocol: z.string(), port: z.number(), target: z.number() })),
   nodeAddress: z.string().nullable(),
+  /** The shared IPv4 address where `forwards` are reached. Null for a machine with addresses of its own only. */
+  sharedIpv4: z.string().nullable(),
   /** The way in over IPv4 when there is one: a name with an IPv4 record, or the IPv4 address. Port null: 22. */
   ssh: z.object({ host: z.string(), port: z.number().nullable() }).nullable(),
   dns: z
@@ -151,8 +154,7 @@ const base = () =>
     ])
 type Row = Awaited<ReturnType<ReturnType<typeof base>['execute']>>[number]
 type Parts = Awaited<ReturnType<typeof vmParts>>
-const is4 = (s: string | null | undefined) =>
-  !!s && ipaddr.isValid(s) && ipaddr.parse(s).kind() === 'ipv4'
+const is4 = (s: string | null | undefined) => !!s && ipaddr.isValid(s) && ipaddr.parse(s).kind() === 'ipv4'
 function toSummary(v: Row, all: Parts): z.output<typeof summary> {
   const name = all.names.find((n) => n.vm_id === v.id)
   const online = isOnline(v.node_id)
@@ -188,6 +190,8 @@ export const createVm = z.object({
   /** A cloud image is ready at once. An ISO starts its installer. */
   imageId: z.uuid(),
   networks: z.array(z.object({ id: z.uuid(), ip: z.string().max(60).optional() })).max(8),
+  /** Without an IPv4 address among `networks`, the machine shares the one of its node and gets ports there. */
+  ipv4: z.boolean().default(true),
   cloud: vmCloud.prefault({}),
   uefi: z.boolean().default(false),
   firewall: vmFirewall.prefault({}),
@@ -203,6 +207,8 @@ export const createVm = z.object({
 /** Where SSH works over IPv4 if there is a way. A name with an IPv4 record comes first, then the address. */
 export function sshEntry(
   nodeAddress: string | null,
+  /** Shared IPv4 address. The node may be known by a name or an IPv6 address only. */
+  shared: string | null,
   parts: Pick<Parts, 'addresses' | 'forwards' | 'names'>,
 ): { host: string; port: number | null } | null {
   const ssh = parts.forwards.find((f) => f.protocol === 'tcp' && f.target === 22)
@@ -214,13 +220,11 @@ export function sshEntry(
   const records = (name?.records ?? []) as { type?: string }[]
   const named = domain && records.some((r) => r.type === 'A') ? domain : null
   // Behind the node the ports lead over its IPv4 address, or over the name that points there.
-  if (nat && ssh && (named || is4(nodeAddress))) return { host: named ?? nodeAddress!, port: ssh.port }
+  if (nat && ssh && (named || shared)) return { host: named ?? shared!, port: ssh.port }
   if (v4) return { host: named ?? plain(v4.ip), port: null }
   if (direct.length) return { host: named ?? domain ?? plain(direct[0]!.ip), port: null }
   if (nat && ssh && (domain || nodeAddress)) return { host: (domain ?? nodeAddress)!, port: ssh.port }
-  if (domain) return { host: domain, port: null }
-  if (nat && ssh && nodeAddress) return { host: nodeAddress, port: ssh.port }
-  return null
+  return domain ? { host: domain, port: null } : null
 }
 /** Only the owner reads the password. Administrators, plugins and support in somebody's name can set a new one. */
 const readsPassword = (actor: Actor, vm: { owner_id: string }) =>
@@ -330,32 +334,8 @@ async function create(actor: Actor, b: z.output<typeof createVm>) {
       families.add(a.v6)
       nat ||= a.nat
     }
-    // Behind the address of the node, SSH and whatever the name is for need a port there. The owner gets as many
-    // ports as the limits say, one of them for SSH. The others lead to the same number inside the machine.
-    if (nat) {
-      const list: { protocol: 'tcp' | 'udp'; port: number }[] = [
-        ...(naming?.uses.length ? naming.uses : [{ protocol: 'tcp' as const, port: 22 }]),
-      ]
-      while (list.length < limits.forwards) list.push({ protocol: 'tcp', port: 0 })
-      const seen = new Set<string>()
-      for (const u of list) {
-        const key = `${u.protocol}/${u.port}`
-        if (u.port && seen.has(key)) continue
-        if (u.port) seen.add(key)
-        const port = await takePort(trx, b.nodeId, u.protocol)
-        await trx
-          .insertInto('vm_forwards')
-          .values({
-            id: uuidv7(),
-            vm_id: id,
-            node_id: b.nodeId,
-            protocol: u.protocol,
-            target: u.port || port,
-            port,
-          })
-          .execute()
-      }
-    }
+    if (b.ipv4 && !families.has(false)) nat = (await takeSharedIPv4(trx, b.nodeId, id)).nat
+    if (nat) await openPorts(trx, { id, nodeId: b.nodeId }, limits.forwards, naming)
     if (naming) await giveName(trx, { id, name: b.name, node: node.name }, naming)
   })
   const cloudImage = image.kind === 'cloud'
@@ -410,6 +390,22 @@ const mayInstall = (vm: VmRow, admin: boolean, image: string) => {
 }
 const needNode = (vm: VmRow) => {
   if (!isOnline(vm.node_id)) throw new ApiError(503, 'node_offline')
+}
+
+/** A machine that just came behind the address of its node gets the same ports as a new one. */
+async function firstPorts(trx: Db, vm: VmRow) {
+  if (await trx.selectFrom('vm_forwards').select('id').where('vm_id', '=', vm.id).executeTakeFirst()) return
+  const name = await trx
+    .selectFrom('vm_names')
+    .select(['uses', 'locked'])
+    .where('vm_id', '=', vm.id)
+    .executeTakeFirst()
+  await openPorts(
+    trx,
+    { id: vm.id, nodeId: vm.node_id },
+    limitsOf(vm.limits).forwards,
+    name ? { uses: usesOf(name.uses), locked: name.locked } : null,
+  )
 }
 
 export default function machines(app: FastifyInstance) {
@@ -541,6 +537,7 @@ export default function machines(app: FastifyInstance) {
         : null
       const n = p.names[0]
       const cloud = cloudOf(v)
+      const shared = p.addresses.some((a) => a.nat) ? await nodeIPv4Soon(v.node_id, v.node_address) : null
       return {
         ...toSummary(v, p),
         number: v.number,
@@ -567,7 +564,8 @@ export default function machines(app: FastifyInstance) {
         })),
         forwards: p.forwards.map(({ id, protocol, port, target }) => ({ id, protocol, port, target })),
         nodeAddress: v.node_address,
-        ssh: sshEntry(v.node_address, p),
+        sharedIpv4: shared,
+        ssh: sshEntry(v.node_address, shared, p),
         dns: n
           ? {
               host: `${n.name}.${n.domain}`,
@@ -786,11 +784,9 @@ export default function machines(app: FastifyInstance) {
           .where('node_id', '=', vm.node_id)
           .forUpdate()
           .execute()
-        if (b.port && !(await portFree(trx, vm.node_id, b.protocol, b.port)))
-          throw conflict((await portShared(trx, vm.node_id, b.port)) ? 'port_shared' : 'port_taken', {
-            ports: String(b.port),
-          })
-        const port = b.port ?? (await takePort(trx, vm.node_id, b.protocol))
+        const problem = b.port && (await portProblem(trx, vm.node_id, b.protocol, b.port, vm.id))
+        if (problem) throw conflict(problem, { ports: String(b.port) })
+        const port = b.port ?? (await takePort(trx, vm.node_id))
         await trx
           .insertInto('vm_forwards')
           .values({ id, vm_id: vm.id, node_id: vm.node_id, protocol: b.protocol, port, target: b.target })
@@ -819,13 +815,24 @@ export default function machines(app: FastifyInstance) {
   route('PUT /:vmId/networks', {
     summary: 'Change the addresses of a machine. They are active after the next start.',
     policy: { admin: 'admin.vms.manage' },
-    body: z.object({ networks: createVm.shape.networks }),
+    body: z.object({
+      networks: createVm.shape.networks,
+      /** Without an IPv4 address among `networks`, share the one of the node and get ports there. */
+      ipv4: z.boolean().default(false),
+    }),
     handler: async ({ actor, params, body }) => {
       const { vm } = await one(actor, params, 'admin')
       assertIdle(vm)
       if (vm.state !== 'offline') throw conflict('vm_running')
       await db.transaction().execute(async (trx) => {
-        const old = await trx.selectFrom('vm_addresses').selectAll().where('vm_id', '=', vm.id).execute()
+        const old = await trx
+          .selectFrom('vm_addresses')
+          .innerJoin('vm_networks as n', 'n.id', 'vm_addresses.network_id')
+          .select(['vm_addresses.network_id', 'vm_addresses.ip', 'n.nat'])
+          .where('vm_id', '=', vm.id)
+          .execute()
+        // Its owner may have closed ports on purpose.
+        const shared = old.some((o) => o.nat)
         const families = new Set<boolean>()
         await trx.deleteFrom('vm_addresses').where('vm_id', '=', vm.id).execute()
         let nat = false
@@ -842,7 +849,9 @@ export default function machines(app: FastifyInstance) {
           families.add(a.v6)
           nat ||= a.nat
         }
+        if (body.ipv4 && !families.has(false)) nat = (await takeSharedIPv4(trx, vm.node_id, vm.id)).nat
         if (!nat) await trx.deleteFrom('vm_forwards').where('vm_id', '=', vm.id).execute()
+        else if (!shared) await firstPorts(trx, vm)
         await trx
           .updateTable('vms')
           .set({ cloud_revision: vm.cloud_revision + 1 })
@@ -851,6 +860,34 @@ export default function machines(app: FastifyInstance) {
       })
       await syncName(vm.id)
       await changed(actor, vm, 'network')
+    },
+  })
+  route('POST /:vmId/ipv4', {
+    summary:
+      'Let a machine without IPv4 share the address of its node, with ports there. Active after the next start.',
+    policy: { admin: 'admin.vms.manage' },
+    response: z.object({ added: z.boolean() }),
+    handler: async ({ actor, params }) => {
+      const { vm } = await one(actor, params, 'admin')
+      assertIdle(vm)
+      const added = await db.transaction().execute(async (trx) => {
+        await trx.selectFrom('vms').select('id').where('id', '=', vm.id).forUpdate().execute()
+        const has = await trx.selectFrom('vm_addresses').select('ip').where('vm_id', '=', vm.id).execute()
+        if (has.some((a) => is4(plain(a.ip)))) return false
+        await takeSharedIPv4(trx, vm.node_id, vm.id)
+        await firstPorts(trx, vm)
+        await trx
+          .updateTable('vms')
+          .set({ cloud_revision: vm.cloud_revision + 1 })
+          .where('id', '=', vm.id)
+          .execute()
+        return true
+      })
+      if (added) {
+        await syncName(vm.id)
+        await changed(actor, vm, 'network')
+      }
+      return { added }
     },
   })
   route('PUT /:vmId/name', {

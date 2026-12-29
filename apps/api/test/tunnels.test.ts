@@ -67,6 +67,10 @@ test('a port is used only once at a shared address', async () => {
     true,
   ])
   const free = (n: number) => db.transaction().execute((t) => portFree(t, home, 'tcp', n))
+  // Only ports in the list of the node are given out.
+  expect(await free(40004)).toBe(false)
+  await port(home, 40004, null)
+  await port(home, 40001, null)
   expect([await free(40001), await free(40004)]).toEqual([false, true])
   // Nodes that have nothing to do with it are not affected.
   const other = await server((await user()).id)

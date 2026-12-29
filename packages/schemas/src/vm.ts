@@ -52,7 +52,8 @@ export const vmCloud = z.object({
 })
 export const vmLimits = z.object({
   backups: z.number().int().min(0).max(1000).default(3),
-  forwards: z.number().int().min(0).max(1000).default(10),
+  /** Ports at the shared IPv4 address. A new machine gets all of them at once, one of them for SSH. */
+  forwards: z.number().int().min(0).max(1000).default(4),
   /** Systems and ISOs that the owner may install. Null: all of them. */
   images: z.array(z.uuid()).max(500).nullable().default(null),
   /** Whether the owner may allow outgoing mail, see `blockMail`. */

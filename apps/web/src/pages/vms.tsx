@@ -426,6 +426,7 @@ function Move({ v, onClose }: { v: Vm; onClose: () => void }) {
   )
 }
 
+const SHARED = 'shared'
 export function NewVm() {
   const me = useMe()
   const go = useNavigate()
@@ -464,7 +465,9 @@ export function NewVm() {
   const is6 = (n: { cidr: string }) => n.cidr.includes(':')
   const four = nets.filter((n) => !is6(n))
   const six = nets.filter(is6)
-  const n4 = v4 === null ? (four[0]?.id ?? '') : four.some((n) => n.id === v4) ? v4 : ''
+  // Without a network of its own, the machine shares the address of the node.
+  const n4 = v4 === '' ? '' : (four.find((n) => n.id === v4) ?? (v4 === SHARED ? null : four[0]))?.id
+  const shares = n4 === undefined || !!four.find((n) => n.id === n4)?.nat
   const n6 = v6 === null ? (six[0]?.id ?? '') : six.some((n) => n.id === v6) ? v6 : ''
   const c = cloud ?? emptyCloud(image?.username || 'admin')
   const pool = pools.find((p) => p.id === poolId) ?? pools[0]
@@ -519,6 +522,7 @@ export function NewVm() {
                 ...more.map((m) => ({ ...m, poolId: m.poolId || pool.id })),
               ],
               networks: [n4 && { id: n4, ...(ip ? { ip } : {}) }, n6 && { id: n6 }].filter((x) => !!x),
+              ipv4: n4 !== '',
               cloud: { ...c, password: c.password || undefined } as any,
               uefi,
               autoName,
@@ -665,8 +669,11 @@ export function NewVm() {
         <Panel title={t('Network')}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="IPv4">
-              <Select value={n4} onChange={(e) => setV4(e.target.value)}>
+              <Select value={n4 ?? SHARED} onChange={(e) => setV4(e.target.value)}>
                 <option value="">{t('None')}</option>
+                {!four.some((n) => n.nat) && (
+                  <option value={SHARED}>{t('Shared with the node, with own ports')}</option>
+                )}
                 {four.map((n) => (
                   <option key={n.id} value={n.id}>
                     {`${n.name} · ${n.cidr}`}
@@ -684,7 +691,7 @@ export function NewVm() {
                 />
               </Field>
             )}
-            {four.find((n) => n.id === n4)?.nat && (
+            {shares && (
               <Field label={t('Ports on the IPv4')} hint={t('SSH is one of them.')}>
                 <NumberInput
                   min={0}
@@ -709,7 +716,7 @@ export function NewVm() {
             <SpeedField name="network" value={network} onChange={setNetwork} />
             <TrafficFields name="trafficLimit" value={traffic} onChange={setTraffic} />
           </div>
-          {four.find((n) => n.id === n4)?.nat && (
+          {shares && (
             <p className="mt-3 text-sm text-dim">
               {t(
                 'The machine shares the address of the node. SSH gets its own port there, and you can open more later.',

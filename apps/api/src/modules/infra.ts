@@ -13,7 +13,7 @@ import { iso, router, routes } from '../core/http.ts'
 import { cancel, defineJob, enqueue, getJob, JobError } from '../core/jobs.ts'
 import { type Actor, requireAdmin, requireServer } from '../core/policy.ts'
 import { buildSpec, extendSpec } from '../core/spec.ts'
-import { directUrl, portUsable } from '../core/tunnel.ts'
+import { directUrl, lockPorts, portUsable } from '../core/tunnel.ts'
 import { db } from '../db/index.ts'
 import { backupMount } from './backups.ts'
 import { capacity, pickStorage, placeServer, poolId, requireNode } from './nodes.ts'
@@ -171,7 +171,7 @@ defineJob('server.transfer', {
         .executeTakeFirstOrThrow()
     ).normalized as unknown as ImageSpec
     await db.transaction().execute(async (trx) => {
-      await sql`select pg_advisory_xact_lock(727276)`.execute(trx)
+      await lockPorts(trx)
       const old = await trx
         .selectFrom('allocations')
         .selectAll()

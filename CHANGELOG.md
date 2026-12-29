@@ -4,6 +4,10 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 
 ## [Unreleased]
 
+- **IPv4 for every virtual machine:** a new machine without an IPv4 address of its own shares the one of its node and gets 4 random ports there, one of them for SSH. Before, it had no IPv4 at all if only an IPv6 network was chosen. The private network is created if there is none. For existing machines, use **Network → Add shared IPv4**, or in Free hosting 2.2 **Use for existing machines too**
+- **Ports of machines come from the list of the node:** servers and machines only get ports that you added under **Ports** of the node, and never the same one. The list shows which machine uses a port. Ports that machines already have are added by the update. **Add more if your nodes have few: each machine needs 4**
+- **Fixed:** with PostgreSQL 18, deleting something that is still in use shows the reason instead of an internal error
+- **New nodes start with 20 ports:** no other node has the same ones, so nodes can share one address
 - **Footer:** the panel, the login page and the public pages say that they run on Airlink, with links to its website and code. Turn it off under **Settings → Appearance**
 - **Automatic updates of nodes:** the daemon is updated by itself too when only its own code changed (channel `source`). Nodes really go one after another, and if one fails, the others wait and administrators are told
 - **Fixed:** administrators with the built-in role get notifications about the panel, for example new versions and failed backups of the panel
@@ -23,7 +27,7 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 - **Nodes without a public address:** a node at home can use the line of another node, for example the one on the server of the panel, or any WireGuard server. Servers, machines and SFTP are reachable at that address. See **Internet connection** on the page of the node
 - **All traffic through the server of the panel:** a node can use the line of the server the panel runs on, without a daemon there. Servers, machines, SFTP, websites and browsers then use only its address. Needs the installer, not Docker Compose
 - **Machines never on the line of the node:** a setting of the virtualization, off at first. Traffic of machines then leaves only through a tunnel, and stops if the tunnel is down
-- **Private networks through WireGuard:** choose the way to the internet for each private network. New machines may open 4 ports on a shared IPv4 unless you change it
+- **Private networks through WireGuard:** choose the way to the internet for each private network
 - **WireGuard installs itself:** a tunnel can be added to a node without WireGuard. The daemon installs it
 
 ## [3.0.0-beta.1]

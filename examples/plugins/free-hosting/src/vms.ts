@@ -275,7 +275,7 @@ export async function vms(h: Host) {
       name: v.name,
       image: v.image ?? v.iso?.name ?? '',
       status: v.status === 'ready' ? v.state : v.status,
-      host: v.host ?? v.nodeAddress ?? null,
+      host: v.host ?? v.sharedIpv4 ?? v.nodeAddress ?? null,
       place: r.place,
       position: line.n,
       waiting: line.all,
@@ -429,7 +429,7 @@ export async function vms(h: Host) {
       ),
     }
   })
-  const change = async (body: object) => {
+  const change = async (body: object, ipv4 = false) => {
     const all = await q<Row>('select * from vms')
     let done = 0
     for (const r of all)
@@ -437,6 +437,12 @@ export async function vms(h: Host) {
         await ctx.api('PATCH', `/vms/${r.vm_id}`, body)
         if ('memory' in body)
           await q('update vms set memory = $2 where vm_id = $1', [r.vm_id, config.memory * MiB])
+        // Machines from before every one had IPv4. Those that have it stay as they are.
+        if (ipv4)
+          await ctx
+            .api('POST', `/vms/${r.vm_id}/ipv4`)
+            // A panel that is not updated yet does not know this.
+            .catch((e) => (e.code === 'not_found' ? null : Promise.reject(e)))
         done++
       } catch (e: any) {
         ctx.log.warn('machine could not be changed', r.vm_id, e.code)
@@ -451,7 +457,10 @@ export async function vms(h: Host) {
     if ('images' in b) c.images = strings(b.images)
     if ('domainId' in b) c.domainId = String(b.domainId ?? '').slice(0, 40)
     if ('namePattern' in b) {
-      const pattern = String(b.namePattern ?? '').trim().toLowerCase().slice(0, 120)
+      const pattern = String(b.namePattern ?? '')
+        .trim()
+        .toLowerCase()
+        .slice(0, 120)
       if (pattern && !/^([a-z0-9-]|\{(n|name|node)\})+(\.([a-z0-9-]|\{(n|name|node)\})+)*$/.test(pattern))
         return bad('namePattern')
       c.namePattern = pattern
@@ -483,7 +492,9 @@ export async function vms(h: Host) {
     await alone(next)
     return config
   })
-  ctx.route('POST', '/admin/vms/apply', { access: 'admin' }, () => change({ ...size(), limits: allowed() }))
+  ctx.route('POST', '/admin/vms/apply', { access: 'admin' }, () =>
+    change({ ...size(), limits: allowed() }, true),
+  )
   ctx.route('POST', '/admin/vms/:id/stop', { access: 'admin' }, async (req) => {
     const r = await row(req.params.id!)
     if (!r) return { status: 404, body: { code: 'not_found' } }

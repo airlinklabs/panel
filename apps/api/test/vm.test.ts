@@ -156,7 +156,7 @@ test('an owner keeps to the systems and the mail rule of the machine', async () 
   // What was not sent stays as it was.
   expect((await s.owner.call('GET', at)).body.limits).toEqual({
     backups: 3,
-    forwards: 10,
+    forwards: 4,
     images: [good],
     mail: false,
   })

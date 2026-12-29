@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
-import { isIP } from 'node:net'
 import { existsSync } from 'node:fs'
 import { readFile, rename, writeFile } from 'node:fs/promises'
+import { isIP } from 'node:net'
 import { join } from 'node:path'
 import { type RawBuilder, sql } from 'kysely'
-import { db } from '../db/index.ts'
+import { type Db, db } from '../db/index.ts'
+import { cached } from './cached.ts'
 import { config } from './config.ts'
 import { decrypt } from './crypto.ts'
 import { capabilities, command, isOnline, onConnect, onSent } from './gateway.ts'
@@ -58,13 +59,22 @@ export async function nodeIPv4(nodeId: string, nodeAddress: string | null): Prom
   }
   return ipv4Of(nodeAddress)
 }
+/** The same for pages that ask often. A name is looked up at most once a minute. */
+const lookedUp = cached(60_000, (key: string) => {
+  const [id, address] = key.split(' ') as [string, string]
+  return nodeIPv4(id, address || null)
+})
+export const nodeIPv4Soon = (nodeId: string, address: string | null) => lookedUp(`${nodeId} ${address ?? ''}`)
 /** The way of browsers straight to a node. With the line of another server, everything goes through the panel. */
 export const directUrl = (nodes = 'nodes'): RawBuilder<string | null> =>
   sql<
     string | null
   >`case when exists (select 1 from node_tunnels t where t.node_id = ${sql.ref(`${nodes}.id`)} and t.sftp_port is not null) then null else ${sql.ref(`${nodes}.direct_url`)} end`
-/** True for a port of `allocations` that nobody else uses at the same public address. */
-export const portUsable = sql<boolean>`not shared_port_taken(allocations.node_id, allocations.port)`
+/** True for a port of `allocations` that no machine has, and that nobody else uses at the same public address. */
+export const portUsable = sql<boolean>`(not exists (select 1 from vm_forwards f where f.node_id = allocations.node_id and f.port = allocations.port)
+  and not shared_port_taken(allocations.node_id, allocations.port))`
+/** Everything that gives out or removes ports waits here, so no port is given out twice. Held until the end of the transaction. */
+export const lockPorts = (trx: Db) => sql`select pg_advisory_xact_lock(727276)`.execute(trx)
 export const endpoint = (host: string, port: number) => `${host.includes(':') ? `[${host}]` : host}:${port}`
 
 /** The panel and this node are the same machine, as far as their addresses tell. */

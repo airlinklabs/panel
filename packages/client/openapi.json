@@ -11102,6 +11102,29 @@
              }
             ]
            },
+           "machine": {
+            "anyOf": [
+             {
+              "type": "object",
+              "properties": {
+               "id": {
+                "type": "string"
+               },
+               "name": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "id",
+               "name"
+              ],
+              "additionalProperties": false
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
            "usable": {
             "type": "boolean"
            }
@@ -11113,6 +11136,7 @@
            "alias",
            "notes",
            "server",
+           "machine",
            "usable"
           ],
           "additionalProperties": false
@@ -46981,6 +47005,7 @@
          "software": {
           "type": "string",
           "enum": [
+           "soulshale",
            "vanilla",
            "paper",
            "folia",
@@ -47197,6 +47222,7 @@
          "software": {
           "type": "string",
           "enum": [
+           "soulshale",
            "vanilla",
            "paper",
            "folia",
@@ -59156,6 +59182,10 @@
            ]
           }
          },
+         "ipv4": {
+          "default": true,
+          "type": "boolean"
+         },
          "cloud": {
           "default": {},
           "type": "object",
@@ -59328,7 +59358,7 @@
             "maximum": 1000
            },
            "forwards": {
-            "default": 10,
+            "default": 4,
             "type": "integer",
             "minimum": 0,
             "maximum": 1000
@@ -59406,15 +59436,18 @@
             "properties": {
              "domainId": {
               "type": "string",
-              "format": "uuid"
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
              },
              "pattern": {
               "type": "string",
-              "maxLength": 200
+              "maxLength": 200,
+              "pattern": "^([a-z0-9-]|\\{(n|name|node)\\})+(\\.([a-z0-9-]|\\{(n|name|node)\\})+)*$"
              },
              "uses": {
-              "type": "array",
+              "default": [],
               "maxItems": 20,
+              "type": "array",
               "items": {
                "type": "object",
                "properties": {
@@ -59434,20 +59467,18 @@
                "required": [
                 "protocol",
                 "port"
-               ],
-               "additionalProperties": false
+               ]
               }
              },
              "locked": {
-              "type": "boolean",
-              "default": false
+              "default": false,
+              "type": "boolean"
              }
             },
             "required": [
              "domainId",
              "pattern"
-            ],
-            "additionalProperties": false
+            ]
            },
            {
             "type": "null"
@@ -59972,6 +60003,12 @@
             "null"
            ]
           },
+          "sharedIpv4": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
           "ssh": {
            "anyOf": [
             {
@@ -59981,13 +60018,9 @@
                "type": "string"
               },
               "port": {
-               "anyOf": [
-                {
-                 "type": "number"
-                },
-                {
-                 "type": "null"
-                }
+               "type": [
+                "number",
+                "null"
                ]
               }
              },
@@ -60189,7 +60222,7 @@
              "maximum": 1000
             },
             "forwards": {
-             "default": 10,
+             "default": 4,
              "type": "integer",
              "minimum": 0,
              "maximum": 1000
@@ -60369,6 +60402,7 @@
           "networks",
           "forwards",
           "nodeAddress",
+          "sharedIpv4",
           "ssh",
           "dns",
           "firewall",
@@ -61514,6 +61548,10 @@
             "id"
            ]
           }
+         },
+         "ipv4": {
+          "default": false,
+          "type": "boolean"
          }
         },
         "required": [
@@ -61543,6 +61581,93 @@
     "responses": {
      "204": {
       "description": "No content"
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/vms/{vmId}/ipv4": {
+   "post": {
+    "operationId": "postVmsVmIdIpv4",
+    "summary": "Let a machine without IPv4 share the address of its node, with ports there. Active after the next start.",
+    "tags": [
+     "Virtual machines"
+    ],
+    "description": "Requires `admin.vms.manage`.",
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "vmId",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "added": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "added"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
      },
      "4XX": {
       "description": "Default Response",

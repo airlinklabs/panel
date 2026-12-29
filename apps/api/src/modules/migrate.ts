@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { expandPermissions, featureLimits, type ImageSpec, serverLimits } from '@airlink/schemas'
 import type { FastifyInstance } from 'fastify'
+import { sql } from 'kysely'
 import { z } from 'zod'
 import { audit } from '../core/audit.ts'
 import { config } from '../core/config.ts'
@@ -16,6 +17,7 @@ import { locales } from '../core/i18n.ts'
 import { defineJob, enqueue, JobError } from '../core/jobs.ts'
 import { type Actor, isFullAdmin } from '../core/policy.ts'
 import { buildSpec } from '../core/spec.ts'
+import { lockPorts } from '../core/tunnel.ts'
 import { db } from '../db/index.ts'
 import { type Model, mapPermissions, read, type Server, sourceConfig } from '../migrate/source.ts'
 import { sshKey } from './account.ts'
@@ -206,6 +208,12 @@ async function plan(model: Model, o: Options, map: Done): Promise<Plan> {
         .execute()
     ).map((a) => [`${a.node_id} ${a.ip.split('/')[0]} ${a.port}`, a.server_id!]),
   )
+  // A port of a machine leads to it at every address of the node.
+  const machines = new Set(
+    (await db.selectFrom('vm_forwards').select(['node_id', 'port']).execute()).map(
+      (f) => `${f.node_id} ${f.port}`,
+    ),
+  )
   const ids = new Map(
     (await db.selectFrom('servers').select(['id', 'short_id', 'external_id']).execute()).flatMap(
       (s) =>
@@ -270,7 +278,7 @@ async function plan(model: Model, o: Options, map: Done): Promise<Plan> {
     else {
       const clash = s.ports.find((p) => {
         const q = portOf(o, s.node, p)
-        return taken.has(`${n.nodeId} ${q.ip} ${q.port}`)
+        return taken.has(`${n.nodeId} ${q.ip} ${q.port}`) || machines.has(`${n.nodeId} ${q.port}`)
       })
       if (clash) {
         blocked = 'port_taken'
@@ -720,6 +728,7 @@ async function create(s: Server, nodeId: string, spec: ImageSpec, o: Options, ma
         suspend_reason: s.suspended ? 'Suspended in the previous panel' : null,
       })
       .execute()
+    await lockPorts(trx)
     for (const p of s.ports) {
       const q = portOf(o, s.node, p)
       await trx
@@ -738,7 +747,10 @@ async function create(s: Server, nodeId: string, spec: ImageSpec, o: Options, ma
           c
             .columns(['node_id', 'ip', 'port'])
             .doUpdateSet({ server_id: id, is_primary: p.primary, alias: p.alias, notes: p.notes })
-            .where('allocations.server_id', 'is', null),
+            .where('allocations.server_id', 'is', null)
+            .where(
+              sql<boolean>`not exists (select 1 from vm_forwards f where f.node_id = allocations.node_id and f.port = allocations.port)`,
+            ),
         )
         .execute()
     }

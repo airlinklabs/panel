@@ -422,6 +422,11 @@ function NetworkBody({ v }: { v: VmDetail }) {
   const close = useAction((forwardId: string) =>
     api.delete('/vms/{vmId}/forwards/{forwardId}', { path: { ...path, forwardId } }),
   )
+  const share = useAction(async () => {
+    await api.post('/vms/{vmId}/ipv4', { path })
+    await refresh('/vms')
+    toast(t('The machine has IPv4 after its next start from the panel.'))
+  })
   const nat = v.networks.some((n) => n.nat)
   return (
     <Cards>
@@ -429,9 +434,16 @@ function NetworkBody({ v }: { v: VmDetail }) {
         title={t('Addresses')}
         actions={
           v.admin && (
-            <Button size="sm" onClick={() => setEdit('addresses')}>
-              {t('Change')}
-            </Button>
+            <>
+              {v.networks.every((n) => n.ip.includes(':')) && (
+                <Button size="sm" busy={share.busy} onClick={() => void share.run()}>
+                  {t('Add shared IPv4')}
+                </Button>
+              )}
+              <Button size="sm" onClick={() => setEdit('addresses')}>
+                {t('Change')}
+              </Button>
+            </>
           )
         }
         flush
@@ -495,7 +507,7 @@ function NetworkBody({ v }: { v: VmDetail }) {
       {nat && (
         <Panel
           title={t('Open ports')}
-          description={t('A port of the node that leads to this machine.')}
+          description={t('A port on the shared IPv4 that leads to this machine.')}
           actions={
             <Button size="sm" onClick={() => setPort({ protocol: 'tcp', target: 80, port: 0 })}>
               {t('Open port')}
@@ -508,7 +520,7 @@ function NetworkBody({ v }: { v: VmDetail }) {
               {v.forwards.map((f) => (
                 <li key={f.id} className="flex items-center gap-3 px-5 py-2.5">
                   <span className="min-w-0 flex-1 font-mono text-sm">
-                    {`${v.nodeAddress ?? v.node.name}:${f.port} → ${f.target} (${f.protocol.toUpperCase()})`}
+                    {`${v.sharedIpv4 ?? v.nodeAddress ?? v.node.name}:${f.port} → ${f.target} (${f.protocol.toUpperCase()})`}
                   </span>
                   <IconButton
                     label={t('Close port {port}', { port: String(f.port) })}

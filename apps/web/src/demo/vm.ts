@@ -123,10 +123,18 @@ const vm = (
         onLink: false,
       },
     ],
-    forwards: nat ? [{ id: id(), protocol: 'tcp', port: 22000, target: 22 }] : [],
+    forwards: nat
+      ? [25_603, 25_611, 25_617, 25_620].map((port, i) => ({
+          id: id(),
+          protocol: 'tcp',
+          port,
+          target: i ? port : 22,
+        }))
+      : [],
     nodeAddress: '203.0.113.2',
-    ssh: { host, port: nat ? 22000 : null },
-    dns: { host, domainId: domain.id, uses: [{ protocol: 'tcp', port: 22 }], locked: nat, error: null },
+    sharedIpv4: nat ? '203.0.113.2' : null,
+    ssh: { host, port: nat ? 25_603 : null },
+    dns: { host, domainId: domain.id, uses: [{ protocol: 'tcp', port: 22 }], locked: false, error: null },
     firewall: { denyIn: false, denyOut: false, blockMail: true, rules: [] },
     limits: { backups: 3, forwards: 5, images: null, mail: true },
     backup: { every: 'day', keep: 7, poolId: null },
@@ -225,7 +233,7 @@ on('POST /vms/{vmId}/forwards', (c) => {
   const f = {
     id: id(),
     protocol: c.b.protocol,
-    port: c.b.port ?? 22001 + one(c).forwards.length,
+    port: c.b.port ?? 25_630 + one(c).forwards.length,
     target: c.b.target,
   }
   one(c).forwards.push(f)

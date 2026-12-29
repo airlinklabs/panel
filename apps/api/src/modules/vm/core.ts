@@ -7,7 +7,7 @@ import { decrypt, uuidv7 } from '../../core/crypto.ts'
 import { ApiError, conflict, notFound } from '../../core/errors.ts'
 import { capabilities, command, isOnline, nodeToken, onConnect, onNode } from '../../core/gateway.ts'
 import { type Actor, canAdmin } from '../../core/policy.ts'
-import { publicAddress } from '../../core/tunnel.ts'
+import { lockPorts, publicAddress } from '../../core/tunnel.ts'
 import { type Db, db } from '../../db/index.ts'
 import { networkNow, onTrafficChange, recordTraffic, trafficOf } from '../traffic.ts'
 import { addressing, cloudInit, type StoredCloud } from './cloudinit.ts'
@@ -597,6 +597,8 @@ export function range(n: {
   }
 }
 export async function takeAddress(trx: Db, nodeId: string, networkId: string, vmId: string, want?: string) {
+  // Machines take addresses and ports in any order. With one lock for both, they never wait for each other.
+  await lockPorts(trx)
   // Two machines created at the same time must not get the same address.
   const n = await trx
     .selectFrom('vm_networks')
@@ -639,29 +641,146 @@ export async function portShared(trx: Db, nodeId: string, port: number) {
   }>`select shared_port_taken(${nodeId}::uuid, ${port}) as taken`.execute(trx)
   return shared.rows[0]!.taken
 }
-export async function portFree(trx: Db, nodeId: string, protocol: string, port: number) {
-  const reserved = [22, 80, 443, 2022, 8443, 8444]
-  if (reserved.includes(port)) return false
-  if (await portShared(trx, nodeId, port)) return false
-  const used = await trx
+/** Ports in the list of the node that no server uses at any of its addresses. */
+const listed = (trx: Db, nodeId: string) =>
+  trx
+    .selectFrom('allocations')
+    .select('port')
+    .where('node_id', '=', nodeId)
+    // The node, the panel and Airlink itself need these.
+    .where('port', 'not in', [22, 80, 443, 2022, 8443, 8444])
+    .groupBy('port')
+    .having(sql<boolean>`count(server_id) = 0`)
+/** Why a machine cannot have this port, as the code of an error. Null when it can. */
+export async function portProblem(trx: Db, nodeId: string, protocol: string, port: number, vmId?: string) {
+  await lockPorts(trx)
+  const known = await trx
     .selectFrom('allocations')
     .select('id')
     .where('node_id', '=', nodeId)
     .where('port', '=', port)
     .executeTakeFirst()
-  if (used) return false
-  return !(await trx
+  if (!known) return 'port_not_listed'
+  if (!(await listed(trx, nodeId).where('port', '=', port).executeTakeFirst())) return 'port_taken'
+  const others = await trx
     .selectFrom('vm_forwards')
-    .select('id')
+    .select(['vm_id', 'protocol'])
     .where('node_id', '=', nodeId)
-    .where('protocol', '=', protocol)
     .where('port', '=', port)
-    .executeTakeFirst())
+    .execute()
+  // One port belongs to one machine, which may use it for TCP and UDP.
+  if (others.some((o) => o.vm_id !== vmId || o.protocol === protocol)) return 'port_taken'
+  return (await portShared(trx, nodeId, port)) ? 'port_shared' : null
 }
-export async function takePort(trx: Db, nodeId: string, protocol: string) {
-  await sql`select pg_advisory_xact_lock(727276)`.execute(trx)
-  for (let p = 22_000; p < 30_000; p++) if (await portFree(trx, nodeId, protocol, p)) return p
+export const portFree = async (trx: Db, nodeId: string, protocol: string, port: number) =>
+  !(await portProblem(trx, nodeId, protocol, port))
+/** A random free port from the list of the node. */
+export async function takePort(trx: Db, nodeId: string) {
+  await lockPorts(trx)
+  const free = await listed(trx, nodeId)
+    .where(
+      sql<boolean>`not exists (select 1 from vm_forwards f where f.node_id = allocations.node_id and f.port = allocations.port)`,
+    )
+    .orderBy(sql`random()`)
+    .execute()
+  for (const { port } of free) if (!(await portShared(trx, nodeId, port))) return port
   throw conflict('no_free_port')
+}
+/**
+ * Opens the first ports of a machine that shares an IPv4 address: what its name is for, and as many as its limits
+ * say. One leads to SSH. The others lead to the same number inside the machine.
+ */
+export async function openPorts(
+  trx: Db,
+  vm: { id: string; nodeId: string },
+  forwards: number,
+  naming: { uses: { protocol: 'tcp' | 'udp'; port: number }[]; locked: boolean } | null,
+) {
+  const ssh = { protocol: 'tcp' as const, port: 22 }
+  const uses = naming?.uses ?? []
+  // A name that closes everything else can leave out SSH, and other ports would lead nowhere.
+  const closed = uses.length > 0 && !!naming?.locked
+  const list = closed ? uses : [ssh, ...uses]
+  const seen = new Set<string>()
+  const wanted = list.filter((u) => {
+    const key = `${u.protocol}/${u.port}`
+    return !seen.has(key) && !!seen.add(key)
+  })
+  while (!closed && wanted.length < forwards) wanted.push({ protocol: 'tcp', port: 0 })
+  for (const u of wanted) {
+    const port = await takePort(trx, vm.nodeId)
+    await trx
+      .insertInto('vm_forwards')
+      .values({
+        id: uuidv7(),
+        vm_id: vm.id,
+        node_id: vm.nodeId,
+        protocol: u.protocol,
+        target: u.port || port,
+        port,
+      })
+      .execute()
+  }
+}
+const inside = (cidr: string, ip: string) => {
+  const [a, b] = [ipaddr.parse(ip), ipaddr.parseCIDR(cidr)]
+  return a.kind() === b[0].kind() && (a as any).match(b)
+}
+export const overlaps = (a: string, b: string) => inside(a, plain(b)) || inside(b, plain(a))
+/** Adds a private network behind the address of the node. Null when every range is in use there. */
+export async function addPrivateNetwork(trx: Db, nodeId: string, report: unknown) {
+  const own = await trx
+    .selectFrom('vm_networks')
+    .select(['name', 'cidr'])
+    .where('node_id', '=', nodeId)
+    .execute()
+  const busy = [
+    ...((report as any)?.addresses ?? []).map((a: any) => `${a.ip}/${a.prefix}`),
+    ...own.map((n) => n.cidr),
+  ]
+  for (let i = 99; i < 200; i++) {
+    const cidr = `10.${i}.0.0/22`
+    if (busy.some((b) => overlaps(cidr, b))) continue
+    let name = 'private'
+    for (let k = 2; own.some((n) => n.name.toLowerCase() === name); k++) name = `private-${k}`
+    const id = uuidv7()
+    await trx
+      .insertInto('vm_networks')
+      .values({ id, node_id: nodeId, name, nat: true, cidr, gateway: `10.${i}.0.1` })
+      .execute()
+    return id
+  }
+  return null
+}
+/** An IPv4 address behind the node, so the machine reaches IPv4 and can be reached at ports of the shared address. */
+export async function takeSharedIPv4(trx: Db, nodeId: string, vmId: string) {
+  // Two machines must not both add the first private network.
+  await lockPorts(trx)
+  const h = await trx
+    .selectFrom('vm_hosts')
+    .leftJoin('node_tunnels as t', 't.node_id', 'vm_hosts.node_id')
+    .select(['vm_hosts.report', 'vm_hosts.only_tunnel', 't.node_id as tunneled'])
+    .where('vm_hosts.node_id', '=', nodeId)
+    .executeTakeFirstOrThrow()
+  const nets = await trx
+    .selectFrom('vm_networks')
+    .select(['id', 'tunnel_id'])
+    .where('node_id', '=', nodeId)
+    .where('nat', '=', true)
+    .orderBy('created_at')
+    .execute()
+  // The line of the node first, unless machines may not use it.
+  const direct = !h.only_tunnel || !!h.tunneled
+  nets.sort((a, b) => Number(!!a.tunnel_id === direct) - Number(!!b.tunnel_id === direct))
+  for (const n of nets)
+    try {
+      return await takeAddress(trx, nodeId, n.id, vmId)
+    } catch (e) {
+      if ((e as ApiError).code !== 'no_free_address') throw e
+    }
+  const id = await addPrivateNetwork(trx, nodeId, h.report)
+  if (!id) throw conflict('no_free_address', { network: 'IPv4' })
+  return takeAddress(trx, nodeId, id, vmId)
 }
 export const newMac = () => {
   const b = randomBytes(5)

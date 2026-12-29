@@ -13,10 +13,12 @@ import { publicAddress } from '../../core/tunnel.ts'
 import { db } from '../../db/index.ts'
 import { addStorage, changeStorage, checkNode, removeStorage } from '../storage.ts'
 import {
+  addPrivateNetwork,
   booked,
   hostRow,
   linksOf,
   namingOf,
+  overlaps,
   peerFor,
   plain,
   push,
@@ -101,8 +103,6 @@ const contains = (cidr: string, ip: string) => {
   const [a, b] = [ipaddr.parse(ip), ipaddr.parseCIDR(cidr)]
   return a.kind() === b[0].kind() && (a as any).match(b)
 }
-const overlaps = (a: string, b: string) =>
-  a.includes(':') === b.includes(':') && (contains(a, plain(b)) || contains(b, plain(a)))
 const name = z.string().trim().min(1).max(60)
 const ip = z.union([z.ipv4(), z.ipv6()])
 const cidr = z.union([z.cidrv4(), z.cidrv6()])
@@ -303,7 +303,13 @@ export default function vmAdmin(app: FastifyInstance) {
             .selectAll('h')
             .leftJoin('node_tunnels as t', 't.node_id', 'n.id')
             .leftJoin('nodes as g', 'g.id', 't.gateway_node_id')
-            .select(['n.id', 'n.name', 't.number as tunnel', 'g.name as gateway', publicAddress('n').as('public_address')])
+            .select([
+              'n.id',
+              'n.name',
+              't.number as tunnel',
+              'g.name as gateway',
+              publicAddress('n').as('public_address'),
+            ])
             .where('n.id', 'in', ids)
             .orderBy('n.name')
             .execute(),
@@ -472,27 +478,8 @@ export default function vmAdmin(app: FastifyInstance) {
           .set({ kinds: [...data.kinds, ...vmPoolKind.options] })
           .where('id', '=', data.id)
           .execute()
-      if (!(await db.selectFrom('vm_networks').select('id').where('node_id', '=', n.id).executeTakeFirst())) {
-        const busy = ((r.addresses ?? []) as { ip: string; prefix: number }[]).map(
-          (a) => `${a.ip}/${a.prefix}`,
-        )
-        for (let i = 99; i < 200; i++) {
-          const net = `10.${i}.0.0/22`
-          if (busy.some((b) => overlaps(net, b))) continue
-          await db
-            .insertInto('vm_networks')
-            .values({
-              id: uuidv7(),
-              node_id: n.id,
-              name: 'private',
-              nat: true,
-              cidr: net,
-              gateway: `10.${i}.0.1`,
-            })
-            .execute()
-          break
-        }
-      }
+      if (!(await db.selectFrom('vm_networks').select('id').where('node_id', '=', n.id).executeTakeFirst()))
+        await addPrivateNetwork(db, n.id, r)
       await audit(actor, {
         action: 'vm.host.enable',
         targetType: 'node',

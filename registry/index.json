@@ -51,6 +51,30 @@
    "versions": [
     {
      "changelog": "",
+     "version": "2.2.0",
+     "airlink": ">=3.0.0-beta.1",
+     "url": "dev.airlink.free-hosting-2.2.0.tgz",
+     "sha256": "c34e5aead480fb1f9b46ce1d609c9c88d74e7d60e9518c384e8affde045d0ae7",
+     "size": 49879,
+     "permissions": [
+      "database",
+      "guard:server.start",
+      "guard:vm.start",
+      "admin.servers.create",
+      "admin.servers.manage",
+      "admin.servers.delete",
+      "admin.images.read",
+      "admin.nodes.read",
+      "admin.scanner.manage",
+      "admin.vms.manage",
+      "server.console.read",
+      "server.power.start",
+      "server.power.stop",
+      "server.power.kill"
+     ]
+    },
+    {
+     "changelog": "",
      "version": "2.1.0",
      "airlink": ">=3.0.0-beta.1",
      "url": "dev.airlink.free-hosting-2.1.0.tgz",

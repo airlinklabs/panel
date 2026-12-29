@@ -142,10 +142,9 @@ const soulshaleStartup =
   '[ "$k" = eula ] && [ "$val" = true ] && { v=true; break; }; done < eula.txt; fi; echo "$v")" ' +
   '/soulshale run --dir /home/container'
 const soulshaleReleases = () =>
-  getJson<any[]>(
-    'https://api.github.com/repos/hthoene/soulshale/releases?per_page=100',
-    { accept: 'application/vnd.github+json' },
-  ).then((list) =>
+  getJson<any[]>('https://api.github.com/repos/hthoene/soulshale/releases?per_page=100', {
+    accept: 'application/vnd.github+json',
+  }).then((list) =>
     list.flatMap((r) => {
       const m = /^v([^+]+)\+mc([\d.]+)$/.exec(r.tag_name ?? '')
       return m && !r.draft ? [{ version: m[1]!, mc: m[2]!, stable: !r.prerelease }] : []

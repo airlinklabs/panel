@@ -17,7 +17,7 @@ import {
   hostRow,
   peerFor,
   plain,
-  portFree,
+  portProblem,
   push,
   slug,
   takeAddress,
@@ -439,7 +439,7 @@ defineJob('vm.move', {
                 node_id: i.nodeId,
                 protocol: f.protocol,
                 target: f.target,
-                port: await nextPort(trx, i.nodeId, f.protocol, f.port),
+                port: await nextPort(trx, i.nodeId, vm.id, f.protocol, f.port),
               })
               .execute()
       })
@@ -474,8 +474,8 @@ defineJob('vm.move', {
     }
   },
 })
-async function nextPort(trx: Db, nodeId: string, protocol: string, wish: number) {
-  return (await portFree(trx, nodeId, protocol, wish)) ? wish : takePort(trx, nodeId, protocol)
+async function nextPort(trx: Db, nodeId: string, vmId: string, protocol: string, wish: number) {
+  return (await portProblem(trx, nodeId, protocol, wish, vmId)) ? takePort(trx, nodeId) : wish
 }
 
 // ── Backups ───────────────────────────────────────────────────────────────────
@@ -754,7 +754,10 @@ export async function syncName(vmId: string) {
 defineCron('vm-names', '*/10 * * * *', async () => {
   for (const n of await db.selectFrom('vm_names').select('vm_id').execute())
     await syncName(n.vm_id).catch((err) =>
-      log.warn({ err: (err as Error).message, vm: n.vm_id }, 'could not update the address of a machine name'),
+      log.warn(
+        { err: (err as Error).message, vm: n.vm_id },
+        'could not update the address of a machine name',
+      ),
     )
 })
 export async function dropName(vmId: string) {

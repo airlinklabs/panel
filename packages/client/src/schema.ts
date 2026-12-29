@@ -7472,6 +7472,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vms/{vmId}/ipv4": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let a machine without IPv4 share the address of its node, with ports there. Active after the next start.
+         * @description Requires `admin.vms.manage`.
+         */
+        post: operations["postVmsVmIdIpv4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vms/{vmId}/name": {
         parameters: {
             query?: never;
@@ -12622,6 +12642,10 @@ export interface operations {
                         alias: string | null;
                         notes: string;
                         server: {
+                            id: string;
+                            name: string;
+                        } | null;
+                        machine: {
                             id: string;
                             name: string;
                         } | null;
@@ -26856,7 +26880,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    software: "vanilla" | "paper" | "folia" | "velocity" | "purpur" | "fabric" | "quilt" | "forge" | "neoforge";
+                    software: "soulshale" | "vanilla" | "paper" | "folia" | "velocity" | "purpur" | "fabric" | "quilt" | "forge" | "neoforge";
                     version: string;
                     build?: string;
                     /** @default true */
@@ -26948,7 +26972,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    software: "vanilla" | "paper" | "folia" | "velocity" | "purpur" | "fabric" | "quilt" | "forge" | "neoforge";
+                    software: "soulshale" | "vanilla" | "paper" | "folia" | "velocity" | "purpur" | "fabric" | "quilt" | "forge" | "neoforge";
                     version: string;
                     build?: string;
                 };
@@ -31538,6 +31562,8 @@ export interface operations {
                         id: string;
                         ip?: string;
                     }[];
+                    /** @default true */
+                    ipv4?: boolean;
                     /** @default {} */
                     cloud?: {
                         /** @default admin */
@@ -31592,7 +31618,7 @@ export interface operations {
                     limits?: {
                         /** @default 3 */
                         backups?: number;
-                        /** @default 10 */
+                        /** @default 4 */
                         forwards?: number;
                         /** @default null */
                         images?: string[] | null;
@@ -31624,6 +31650,7 @@ export interface operations {
                         /** Format: uuid */
                         domainId: string;
                         pattern: string;
+                        /** @default [] */
                         uses?: {
                             /** @enum {string} */
                             protocol: "tcp" | "udp";
@@ -31801,6 +31828,7 @@ export interface operations {
                             target: number;
                         }[];
                         nodeAddress: string | null;
+                        sharedIpv4: string | null;
                         ssh: {
                             host: string;
                             port: number | null;
@@ -31850,7 +31878,7 @@ export interface operations {
                         limits: {
                             /** @default 3 */
                             backups: number;
-                            /** @default 10 */
+                            /** @default 4 */
                             forwards: number;
                             /** @default null */
                             images: string[] | null;
@@ -32379,6 +32407,8 @@ export interface operations {
                         id: string;
                         ip?: string;
                     }[];
+                    /** @default false */
+                    ipv4?: boolean;
                 };
             };
         };
@@ -32389,6 +32419,47 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    postVmsVmIdIpv4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vmId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        added: boolean;
+                    };
+                };
             };
             /** @description Default Response */
             "4XX": {
