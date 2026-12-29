@@ -22,6 +22,7 @@ import { agentFor, command, isOnline, nodeToken } from '../../core/gateway.ts'
 import { authorize, iso, like, router, routes } from '../../core/http.ts'
 import { enqueue } from '../../core/jobs.ts'
 import { type Actor, canAdmin, nodeScope } from '../../core/policy.ts'
+import { publicAddress } from '../../core/tunnel.ts'
 import { db } from '../../db/index.ts'
 import { history } from '../metrics.ts'
 import { addressing, type StoredCloud, sha512crypt } from './cloudinit.ts'
@@ -123,7 +124,7 @@ const base = () =>
     .selectAll('vms')
     .select([
       'nodes.name as node_name',
-      'nodes.address as node_address',
+      publicAddress().as('node_address'),
       'users.username',
       'i.name as image',
       'i.os',

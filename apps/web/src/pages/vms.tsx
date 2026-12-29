@@ -450,7 +450,7 @@ export function NewVm() {
   const [network, setNetwork] = useState(0)
   const [uefi, setUefi] = useState(false)
   const [autoName, setAuto] = useState(true)
-  const [limits, setLimits] = useState({ backups: 3, forwards: 10 })
+  const [limits, setLimits] = useState({ backups: 3, forwards: 4 })
   const [firewall, setFirewall] = useState<any>({ denyIn: false, denyOut: false, blockMail: true, rules: [] })
   const is6 = (n: { cidr: string }) => n.cidr.includes(':')
   const four = nets.filter((n) => !is6(n))
@@ -653,7 +653,7 @@ export function NewVm() {
           </div>
         </Panel>
         <Panel title={t('Network')}>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="IPv4">
               <Select value={n4} onChange={(e) => setV4(e.target.value)}>
                 <option value="">{t('None')}</option>
@@ -674,6 +674,16 @@ export function NewVm() {
                 />
               </Field>
             )}
+            {four.find((n) => n.id === n4)?.nat && (
+              <Field label={t('Ports on the IPv4')} hint={t('SSH is one of them.')}>
+                <NumberInput
+                  min={0}
+                  max={1000}
+                  value={limits.forwards}
+                  onChange={(forwards) => setLimits({ ...limits, forwards })}
+                />
+              </Field>
+            )}
             <Field label="IPv6">
               <Select value={n6} onChange={(e) => setV6(e.target.value)}>
                 <option value="">{t('None')}</option>
@@ -690,6 +700,11 @@ export function NewVm() {
               {t(
                 'The machine shares the address of the node. SSH gets its own port there, and you can open more later.',
               )}
+            </p>
+          )}
+          {!!n6 && !firewall.denyIn && (
+            <p className="mt-1 text-sm text-dim">
+              {t('On its own IPv6 address, every port of the machine is reachable.')}
             </p>
           )}
           {host.naming && (
@@ -731,14 +746,6 @@ export function NewVm() {
                 max={1000}
                 value={limits.backups}
                 onChange={(backups) => setLimits({ ...limits, backups })}
-              />
-            </Field>
-            <Field label={t('Ports the owner may open')}>
-              <NumberInput
-                min={0}
-                max={1000}
-                value={limits.forwards}
-                onChange={(forwards) => setLimits({ ...limits, forwards })}
               />
             </Field>
             <Checkbox

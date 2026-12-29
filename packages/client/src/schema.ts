@@ -1449,6 +1449,34 @@ export interface paths {
         patch: operations["patchAdminNodesNodeIdStoragesStorageId"];
         trace?: never;
     };
+    "/api/v1/admin/nodes/{nodeId}/tunnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How servers and private machines of a node reach the internet
+         * @description Requires `admin.nodes.read`.
+         */
+        get: operations["getAdminNodesNodeIdTunnel"];
+        /**
+         * Send servers and private machines of a node through another node or a WireGuard server
+         * @description Requires `admin.nodes.manage`.
+         */
+        put: operations["putAdminNodesNodeIdTunnel"];
+        post?: never;
+        /**
+         * Use the own line of a node again
+         * @description Requires `admin.nodes.manage`.
+         */
+        delete: operations["deleteAdminNodesNodeIdTunnel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/servers": {
         parameters: {
             query?: never;
@@ -12983,6 +13011,186 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getAdminNodesNodeIdTunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        supported: boolean;
+                        tunnel: {
+                            /** @enum {string} */
+                            kind: "gateway" | "wireguard";
+                            gateway: {
+                                id: string;
+                                name: string;
+                                port: number;
+                            } | null;
+                            sftpPort: number | null;
+                            publicKey: string;
+                            addresses: string[];
+                            mtu: number;
+                            peerPublicKey: string;
+                            endpoint: string;
+                            keepalive: number;
+                            presharedKey: boolean;
+                        } | null;
+                        state: {
+                            problem: string | null;
+                            peer: {
+                                seconds: number | null;
+                                rx: number;
+                                tx: number;
+                            } | null;
+                        } | null;
+                        clients: {
+                            id: string;
+                            name: string;
+                            sftpPort: number | null;
+                            peer: {
+                                seconds: number | null;
+                                rx: number;
+                                tx: number;
+                            } | null;
+                        }[];
+                        refused: number[];
+                        gateways: {
+                            id: string;
+                            name: string;
+                            address: string | null;
+                            panel: boolean;
+                            online: boolean;
+                            reason: string | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    putAdminNodesNodeIdTunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "gateway";
+                    /** Format: uuid */
+                    gatewayNodeId: string;
+                } | {
+                    /** @enum {string} */
+                    kind: "wireguard";
+                    privateKey?: string;
+                    presharedKey?: string | "";
+                    addresses: (string)[];
+                    /** @default 1420 */
+                    mtu?: number;
+                    peerPublicKey: string;
+                    endpoint: string;
+                    /** @default 25 */
+                    keepalive?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    deleteAdminNodesNodeIdTunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description No content */
             204: {
@@ -29859,6 +30067,11 @@ export interface operations {
                                 /** @default false */
                                 locked: boolean;
                             } | null;
+                            onlyTunnel: boolean;
+                            tunnels: boolean;
+                            tunnel: {
+                                gateway: string | null;
+                            } | null;
                             vms: number;
                             room: {
                                 cpu: {
@@ -30135,6 +30348,7 @@ export interface operations {
                         /** @default false */
                         locked?: boolean;
                     } | null;
+                    onlyTunnel?: boolean;
                 };
             };
         };

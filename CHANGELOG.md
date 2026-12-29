@@ -15,6 +15,9 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 - **Documentation of the API:** examples for servers, files, the console and live events, a list of all requests and rights, and an example for every request. Requests for files and the console are now also described in `openapi.json`
 - **Accounts without a password:** whoever signs in with Discord or another service confirms deleting a server and other sensitive actions there. Until now the panel asked for a code from an authenticator app, even if none was set up
 - **Discord login with an authenticator:** the panel now asks for the code. Before, it went back to the login page without a word
+- **Nodes without a public address:** a node at home can use the line of another node, for example the one on the server of the panel, or any WireGuard server. Servers, machines and SFTP are reachable at that address. See **Internet connection** on the page of the node
+- **Machines never on the line of the node:** a setting of the virtualization, off at first. Traffic of machines then leaves only through a tunnel, and stops if the tunnel is down
+- **Private networks through WireGuard:** choose the way to the internet for each private network. New machines may open 4 ports on a shared IPv4 unless you change it
 - **WireGuard installs itself:** a tunnel can be added to a node without WireGuard. The daemon installs it
 
 ## [3.0.0-beta.1]

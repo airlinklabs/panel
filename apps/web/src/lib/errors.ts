@@ -325,6 +325,13 @@ const texts: Record<string, string> = {
   folder_closed: msg(
     'The machine cannot reach its files, because a folder above the data folder is closed for others.',
   ),
+  gateway_in_use: msg('Other nodes reach the internet through this one. Change their connection first.'),
+  gateway_needs_address: msg('This node needs a public address in its settings first.'),
+  tunnel_chain: msg('A node that uses a tunnel itself cannot be the way out for others.'),
+  tunnel_needs_address: msg('The tunnel needs an IPv4 address.'),
+  tunnel_ports_taken: msg(
+    'Both nodes use the same ports for servers: {ports}. Change them on one side first.',
+  ),
   image_missing: msg('This image is no longer available.'),
   image_not_allowed: msg('This image is not allowed. Use a qcow2 or raw image without links to other files.'),
   in_use: msg('This is still in use.'),
@@ -341,7 +348,7 @@ const texts: Record<string, string> = {
   storage_not_found: msg('This storage does not exist anymore.'),
   files_changed: msg('Files changed while they were copied. Nothing was moved. Try again.'),
   nat_needs_private: msg('Behind the node, only private addresses work, for example 10.50.0.0/24.'),
-  nat_without_tunnel: msg('A private network behind the node cannot use a tunnel.'),
+  nat_needs_address: msg('This tunnel has no IPv4 address of its own that the machines could share.'),
   network_overlaps: msg('This network overlaps with another one.'),
   network_too_large: msg('This network is too large.'),
   no_backup_pool: msg('There is no storage for backups that this node can reach.'),

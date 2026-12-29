@@ -24,6 +24,27 @@ To let browsers talk to the node directly, give it a domain of its own and add `
 
 Under **Ports** you add addresses and port ranges. Each server gets one main port and can get more. If the address on the network card differs from the public one, for example behind NAT, enter the inner address and set a domain or the public address as the one players see.
 
+## A node without a public address
+
+A node at home or behind the router of a provider often cannot be reached from the internet. It still works: the daemon connects to the panel by itself, so no port has to be open. Players reach its servers through a tunnel. Open the node and click **Use a tunnel** under **Internet connection**.
+
+| Goes through       | What happens                                                                                                                                                                                                                         |
+| :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Another node       | A node with a public address lends its line, for example the one on the server of the panel. Airlink sets up both ends. Ports of servers, virtual machines and SFTP open at its address, and servers see the real address of players |
+| A WireGuard server | Paste the `.conf` file you got for this end. Servers go out with that address. If they should be reachable there, the other server has to pass the ports on                                                                          |
+
+For the way through another node:
+
+- That node needs a public address in its settings. It must lead straight to the machine, not to a proxy such as Cloudflare.
+- Its UDP port **51819** must be reachable from the internet. The node behind it needs no open port.
+- Both nodes share one address, so a port can be used only once on both. The panel gives out ports that are free on both sides.
+- SFTP of the node behind it gets a port of its own, from 20022. The page of the server shows it.
+- A node that uses a tunnel cannot lend its line to others.
+
+If the tunnel is down, servers and private machines have no internet. They never fall back to the line of the node. IPv6 of servers is blocked while a tunnel is used, because it would go past it. Servers that already run ask for names through the tunnel only after their next restart. The node itself keeps using its own line, for example for updates and images of Docker.
+
+Airlink installs WireGuard by itself on Ubuntu and Debian.
+
 ## Storage
 
 A node starts with one storage, the data folder of the daemon. Under **Storage** on the page of the node you see all of its disks and add more: a mounted one, an empty one that is formatted for you, or free space in LVM, for example on Proxmox. A disk with data on it is never formatted.

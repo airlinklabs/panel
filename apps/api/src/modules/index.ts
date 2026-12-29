@@ -30,6 +30,7 @@ import sites from './sites/index.ts'
 import storage from './storage.ts'
 import support from './support.ts'
 import system from './system.ts'
+import tunnels from './tunnels.ts'
 import vmAdmin from './vm/admin.ts'
 import vms from './vm/machines.ts'
 import webhooks from './webhooks.ts'
@@ -44,6 +45,7 @@ export const modules: ((app: FastifyInstance) => void | Promise<void>)[] = [
   jobs,
   nodes,
   storage,
+  tunnels,
   servers,
   people,
   files,

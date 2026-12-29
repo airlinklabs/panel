@@ -9,6 +9,7 @@ import { Experimental, NamingFields } from '../../app/vm.tsx'
 import { api, type Result, useApi } from '../../lib/api.ts'
 import { ago, bytes, number } from '../../lib/format.ts'
 import { t } from '../../lib/i18n.ts'
+import { parseWg } from '../../lib/wg.ts'
 import {
   Badge,
   Button,
@@ -221,6 +222,11 @@ export function VirtualNodes() {
                       </Button>
                     ))}
                 </div>
+                {h.onlyTunnel && (
+                  <p className="mt-3 text-sm text-dim">
+                    {t('Machines never use the internet connection of this node, only tunnels.')}
+                  </p>
+                )}
                 {!h.supported && (
                   <p className="mt-3 text-sm text-dim">{t('Update the daemon of this node first.')}</p>
                 )}
@@ -342,9 +348,12 @@ function HostForm({ d, h, onClose }: { d: All; h: Host; onClose: () => void }) {
     clusterId: h.clusterId ?? '',
     over: h.over,
     naming: h.naming as VmNaming | null,
+    onlyTunnel: h.onlyTunnel,
   })
   const set = (y: Partial<typeof x>) => setX({ ...x, ...y })
   const own = report(h).addresses ?? []
+  // What would lose its way out: the line of the node is all these have.
+  const cut = d.networks.filter((n) => n.nodeId === h.nodeId && !n.tunnelId && !(n.nat && h.tunnel))
   return (
     <Dialog open onClose={onClose} title={h.name} wide>
       <Form
@@ -413,6 +422,29 @@ function HostForm({ d, h, onClose }: { d: All; h: Host; onClose: () => void }) {
               ))}
             </Select>
           </Field>
+        </div>
+        <div className="grid gap-3 border-t pt-4">
+          <Toggle
+            label={t('Machines never use the internet connection of this node')}
+            hint={
+              h.tunnels
+                ? t(
+                    'Their traffic leaves only through a tunnel such as WireGuard. If the tunnel is down, nothing gets out, not even name lookups.',
+                  )
+                : t('Update the daemon of this node first.')
+            }
+            disabled={!h.tunnels && !x.onlyTunnel}
+            checked={x.onlyTunnel}
+            onChange={(onlyTunnel) => set({ onlyTunnel })}
+          />
+          {x.onlyTunnel && cut.length > 0 && (
+            <Note kind="warn">
+              {t(
+                'Machines in these networks have no internet with it: {names}. Send the networks through a WireGuard tunnel, or connect the whole node through another one.',
+                { names: cut.map((n) => n.name).join(', ') },
+              )}
+            </Note>
+          )}
         </div>
         <fieldset className="border-t pt-4">
           <legend className="contents text-sm font-medium">{t('Overallocation')}</legend>
@@ -582,7 +614,7 @@ export function Networks() {
                         <p className="flex flex-wrap items-center gap-2 font-medium">
                           {n.name} <span className="font-mono text-sm font-normal">{n.cidr}</span>
                           <Tag>
-                            {n.nat
+                            {n.nat && !n.tunnelId
                               ? t('behind the node')
                               : n.tunnelId
                                 ? t('through {name}', {
@@ -703,6 +735,9 @@ function NetForm({ d, n, onClose }: { d: All; n: Net | null; onClose: () => void
   const set = (y: Partial<typeof x>) => setX({ ...x, ...y })
   const tunnels = d.tunnels.filter((k) => k.nodeId === nodeId)
   const tunnelId = x.tunnelId || tunnels[0]?.id || ''
+  const host = d.hosts.find((h) => h.nodeId === nodeId)
+  // Machines share the address of the tunnel, so it needs one.
+  const exits = tunnels.filter((k) => !k.gatewayNodeId && k.addresses.some((a) => !a.includes(':')))
   const v6 = x.cidr.includes(':')
   const hints = {
     nat: t('Private addresses. Machines go out with the address of the node, and single ports lead back in.'),
@@ -727,7 +762,7 @@ function NetForm({ d, n, onClose }: { d: All; n: Net | null; onClose: () => void
             first: x.first || null,
             last: x.last || null,
             announce: kind === 'direct' || (kind === 'tunnel' && x.announce),
-            tunnelId: kind === 'tunnel' ? tunnelId : null,
+            tunnelId: kind === 'tunnel' ? tunnelId : kind === 'nat' ? x.tunnelId || null : null,
             dns: x.dns,
           }
           if (n) await api.put('/admin/vm/networks/{networkId}', { path: { networkId: n.id }, body })
@@ -744,7 +779,10 @@ function NetForm({ d, n, onClose }: { d: All; n: Net | null; onClose: () => void
         <Field label={t('How they get here')} hint={hints[kind]}>
           <Select
             value={kind}
-            onChange={(e) => setKind(e.target.value as 'nat')}
+            onChange={(e) => {
+              setKind(e.target.value as 'nat')
+              set({ tunnelId: '' })
+            }}
             options={[
               { value: 'routed', label: t('Routed to the node') },
               { value: 'direct', label: t('In the network of the node') },
@@ -753,6 +791,34 @@ function NetForm({ d, n, onClose }: { d: All; n: Net | null; onClose: () => void
             ]}
           />
         </Field>
+        {kind === 'nat' && (
+          <Field
+            label={t('Way to the internet')}
+            hint={
+              host?.onlyTunnel && !host.tunnel && !x.tunnelId
+                ? t(
+                    'This node does not let machines use its own connection. Without a tunnel they have no internet.',
+                  )
+                : undefined
+            }
+          >
+            <Select
+              value={x.tunnelId}
+              onChange={(e) => set({ tunnelId: e.target.value })}
+              options={[
+                {
+                  value: '',
+                  label: !host?.tunnel
+                    ? t('Connection of the node')
+                    : host.tunnel.gateway
+                      ? t('Address of {name}', { name: host.tunnel.gateway })
+                      : t('Tunnel of the node'),
+                },
+                ...exits.map((k) => ({ value: k.id, label: t('WireGuard tunnel {name}', { name: k.name }) })),
+              ]}
+            />
+          </Field>
+        )}
         {kind === 'tunnel' &&
           (tunnels.length ? (
             <>
@@ -826,37 +892,6 @@ function NetForm({ d, n, onClose }: { d: All; n: Net | null; onClose: () => void
       </Form>
     </Dialog>
   )
-}
-/** Reads the file format of wg-quick, which most providers hand out. */
-function parseWg(text: string) {
-  const o: Record<string, string> = {}
-  let part = ''
-  for (const raw of text.split('\n')) {
-    const l = raw.replace(/#.*/, '').trim()
-    const s = /^\[(\w+)\]$/.exec(l)
-    if (s) part = s[1]!.toLowerCase()
-    const m = /^(\w+)\s*=\s*(.+)$/.exec(l)
-    if (m) {
-      const k = `${part}.${m[1]!.toLowerCase()}`
-      o[k] = o[k] ? `${o[k]},${m[2]}` : m[2]!
-    }
-  }
-  const list = (v?: string) =>
-    v
-      ?.split(',')
-      .map((x) => x.trim())
-      .filter(Boolean) ?? []
-  return {
-    privateKey: o['interface.privatekey'] ?? '',
-    addresses: list(o['interface.address']),
-    listenPort: Number(o['interface.listenport'] ?? 0),
-    mtu: Number(o['interface.mtu'] ?? 1420),
-    peerPublicKey: o['peer.publickey'] ?? '',
-    presharedKey: o['peer.presharedkey'] ?? '',
-    endpoint: o['peer.endpoint'] ?? '',
-    allowedIps: list(o['peer.allowedips']),
-    keepalive: Number(o['peer.persistentkeepalive'] ?? 25),
-  }
 }
 function TunnelForm({ d, x: old, onClose }: { d: All; x: Tunnel | null; onClose: () => void }) {
   const [nodeId, setNode] = useState(old?.nodeId ?? enabled(d)[0]!.nodeId)

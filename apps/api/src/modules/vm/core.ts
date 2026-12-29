@@ -7,6 +7,7 @@ import { decrypt, uuidv7 } from '../../core/crypto.ts'
 import { ApiError, conflict, notFound } from '../../core/errors.ts'
 import { capabilities, command, isOnline, nodeToken, onConnect, onNode } from '../../core/gateway.ts'
 import { type Actor, canAdmin } from '../../core/policy.ts'
+import { publicAddress } from '../../core/tunnel.ts'
 import { type Db, db } from '../../db/index.ts'
 import { addressing, cloudInit, type StoredCloud } from './cloudinit.ts'
 
@@ -19,7 +20,7 @@ export const getVm = (id: string, trx: Db = db) =>
     .selectFrom('vms')
     .innerJoin('nodes', 'nodes.id', 'vms.node_id')
     .selectAll('vms')
-    .select(['nodes.name as node_name', 'nodes.location_id', 'nodes.address as node_address'])
+    .select(['nodes.name as node_name', 'nodes.location_id', publicAddress().as('node_address')])
     .where('vms.id', '=', id)
     .executeTakeFirst()
 export type VmRow = NonNullable<Awaited<ReturnType<typeof getVm>>>
@@ -131,10 +132,31 @@ async function hostState(nodeId: string) {
   const announce = loud.length
     ? await db.selectFrom('vm_addresses').select('ip').where('network_id', 'in', loud).execute()
     : []
+  const used = own.length
+    ? await db
+        .selectFrom('vm_addresses as a')
+        .innerJoin('vm_networks as n', 'n.id', 'a.network_id')
+        .select(['a.ip', 'n.tunnel_id'])
+        .where('n.node_id', '=', nodeId)
+        .where('n.tunnel_id', 'is not', null)
+        .execute()
+    : []
+  /** Many providers give a single address. When a machine has it, the node itself must not use it. */
+  const free = (t: { id: string; addresses: string[] }) =>
+    t.addresses.filter(
+      (a) =>
+        !used.some(
+          (u) =>
+            u.tunnel_id === t.id &&
+            toBig(plain(u.ip)) === toBig(plain(a)) &&
+            u.ip.includes(':') === a.includes(':'),
+        ),
+    )
   const key = (id: string, field: string, v: string) => decrypt(v, `vm_tunnels:${field}:${id}`)
   return {
     host: {
       enabled: h.enabled,
+      onlyTunnel: h.only_tunnel,
       allowEmulation: h.emulation,
       talkIp: h.talk_ip ? plain(h.talk_ip) : '',
       talkPort: h.talk_port,
@@ -150,7 +172,7 @@ async function hostState(nodeId: string) {
           number: t.number,
           privateKey: key(t.id, 'private_key', t.private_key_enc),
           listenPort: t.listen_port,
-          addresses: t.addresses,
+          addresses: free(t),
           mtu: t.mtu,
           peers: t.peer_public_key
             ? [
@@ -601,6 +623,10 @@ export async function takeAddress(trx: Db, nodeId: string, networkId: string, vm
 export async function portFree(trx: Db, nodeId: string, protocol: string, port: number) {
   const reserved = [22, 80, 443, 2022, 8443, 8444]
   if (reserved.includes(port)) return false
+  const shared = await sql<{
+    taken: boolean
+  }>`select shared_port_taken(${nodeId}::uuid, ${port}) as taken`.execute(trx)
+  if (shared.rows[0]!.taken) return false
   const used = await trx
     .selectFrom('allocations')
     .select('id')

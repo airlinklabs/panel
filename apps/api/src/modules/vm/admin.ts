@@ -166,6 +166,12 @@ const hostView = z.object({
   clusterId: z.string().nullable(),
   over: vmOver,
   naming: vmNaming.nullable(),
+  /** Machines never use the line of the node. */
+  onlyTunnel: z.boolean(),
+  /** The daemon can do that. */
+  tunnels: z.boolean(),
+  /** Servers and private networks of the node already go through a tunnel. */
+  tunnel: z.object({ gateway: z.string().nullable() }).nullable(),
   vms: z.number(),
   room: z.object({
     cpu: z.object({ total: z.number(), max: z.number().nullable(), used: z.number() }),
@@ -292,7 +298,9 @@ export default function vmAdmin(app: FastifyInstance) {
             .selectFrom('nodes as n')
             .leftJoin('vm_hosts as h', 'h.node_id', 'n.id')
             .selectAll('h')
-            .select(['n.id', 'n.name'])
+            .leftJoin('node_tunnels as t', 't.node_id', 'n.id')
+            .leftJoin('nodes as g', 'g.id', 't.gateway_node_id')
+            .select(['n.id', 'n.name', 't.number as tunnel', 'g.name as gateway'])
             .where('n.id', 'in', ids)
             .orderBy('n.name')
             .execute(),
@@ -339,6 +347,9 @@ export default function vmAdmin(app: FastifyInstance) {
               clusterId: n.cluster_id,
               over,
               naming: namingOf(n.naming),
+              onlyTunnel: !!n.only_tunnel,
+              tunnels: !isOnline(n.id) || capabilities(n.id).includes('tunnel'),
+              tunnel: n.tunnel === null ? null : { gateway: n.gateway },
               vms: Number(vms.find((v) => v.node_id === n.id)?.n ?? 0),
               room: r,
             }
@@ -526,6 +537,7 @@ export default function vmAdmin(app: FastifyInstance) {
       clusterId: z.uuid().nullable().optional(),
       over: vmOver.optional(),
       naming: vmNaming.nullable().optional(),
+      onlyTunnel: z.boolean().optional(),
     }),
     handler: async ({ actor, params, body: b }) => {
       const n = await nodeOf(actor, (params as any).nodeId)
@@ -540,6 +552,11 @@ export default function vmAdmin(app: FastifyInstance) {
       )
         throw invalid('invalid_talk_ip')
       if (b.clusterId !== undefined && b.clusterId !== h.cluster_id) whole(actor)
+      // A daemon that does not know the setting would let everything through and say nothing.
+      if (b.onlyTunnel && !h.only_tunnel) {
+        if (!isOnline(n.id)) throw new ApiError(503, 'node_offline')
+        if (!capabilities(n.id).includes('tunnel')) throw conflict('daemon_too_old')
+      }
       await db
         .updateTable('vm_hosts')
         .set({
@@ -549,6 +566,7 @@ export default function vmAdmin(app: FastifyInstance) {
           ...(b.talkPort ? { talk_port: b.talkPort } : {}),
           ...(b.clusterId !== undefined ? { cluster_id: b.clusterId } : {}),
           ...(b.over ? { over: JSON.stringify(b.over) } : {}),
+          ...(b.onlyTunnel !== undefined ? { only_tunnel: b.onlyTunnel } : {}),
           ...(b.naming !== undefined ? { naming: b.naming ? JSON.stringify(b.naming) : null } : {}),
         })
         .where('node_id', '=', n.id)
@@ -649,17 +667,20 @@ export default function vmAdmin(app: FastifyInstance) {
     if (b.nat && (v6 || ipaddr.parse(plain(b.cidr)).range() !== 'private')) throw invalid('nat_needs_private')
     for (const x of [b.gateway, b.first, b.last])
       if (x && !contains(b.cidr, x)) throw invalid('address_not_in_network')
-    if (
-      b.tunnelId &&
-      !(await db
+    if (b.tunnelId) {
+      const t = await db
         .selectFrom('vm_tunnels')
-        .select('id')
+        .select(['addresses', 'gateway_node_id'])
         .where('id', '=', b.tunnelId)
         .where('node_id', '=', nodeId)
-        .executeTakeFirst())
-    )
-      throw notFound('tunnel')
-    if (b.nat && b.tunnelId) throw invalid('nat_without_tunnel')
+        .executeTakeFirst()
+      if (!t) throw notFound('tunnel')
+      // Machines share the address of the tunnel. One to another node carries whole networks and has none.
+      if (b.nat && (t.gateway_node_id || !t.addresses.some((a) => !a.includes(':'))))
+        throw invalid('nat_needs_address')
+      if (b.nat && isOnline(nodeId) && !capabilities(nodeId).includes('tunnel'))
+        throw conflict('daemon_too_old')
+    }
     // The same public address on two nodes can never work. Private ones are only seen by their own node.
     for (const o of await db
       .selectFrom('vm_networks')

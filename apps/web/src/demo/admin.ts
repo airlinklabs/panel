@@ -228,6 +228,41 @@ on('POST /admin/nodes', (c) => {
   return { id: k, ...enroll() }
 })
 on('POST /admin/nodes/{nodeId}/enroll', enroll)
+get('/admin/nodes/{nodeId}/tunnel', (c) => {
+  const [gate, home] = nodes
+  const peer = { seconds: 42, rx: 18.4e9, tx: 3.1e9 }
+  return {
+    supported: true,
+    tunnel:
+      c.p.nodeId === home!.id
+        ? {
+            kind: 'gateway' as const,
+            gateway: { id: gate!.id, name: gate!.name, port: 51819 },
+            sftpPort: 20022,
+            publicKey: 'ZGVtbyBrZXksIG5vdCBhIHJlYWwgb25lISEhISEhISE=',
+            addresses: ['198.19.0.2'],
+            mtu: 1420,
+            peerPublicKey: '',
+            endpoint: '',
+            keepalive: 25,
+            presharedKey: false,
+          }
+        : null,
+    state: { problem: null, peer: c.p.nodeId === home!.id ? peer : null },
+    clients: c.p.nodeId === gate!.id ? [{ id: home!.id, name: home!.name, sftpPort: 20022, peer }] : [],
+    refused: [],
+    gateways: nodes
+      .filter((n) => n.id !== c.p.nodeId)
+      .map((n) => ({
+        id: n.id,
+        name: n.name,
+        address: n.address,
+        panel: n.id === gate!.id,
+        online: n.status === 'online',
+        reason: n.id === home!.id ? 'tunnel_chain' : null,
+      })),
+  }
+})
 on('PATCH /admin/nodes/{nodeId}', (c) => {
   Object.assign(find(nodes, c.p.nodeId!), c.b)
 })

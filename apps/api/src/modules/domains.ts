@@ -9,6 +9,7 @@ import { ApiError, conflict, invalid, isUnique, notFound } from '../core/errors.
 import { nodeRequest, nodeToken } from '../core/gateway.ts'
 import { router, routes } from '../core/http.ts'
 import { log } from '../core/log.ts'
+import { publicAddress } from '../core/tunnel.ts'
 import { db } from '../db/index.ts'
 import { onPurge } from './servers.ts'
 import { sitePort } from './sites/publish.ts'
@@ -357,7 +358,7 @@ export default function domains(app: FastifyInstance) {
       const a = await db
         .selectFrom('allocations as a')
         .innerJoin('nodes as n', 'n.id', 'a.node_id')
-        .select(['a.id', 'a.ip', 'a.port', 'a.alias', 'n.address'])
+        .select(['a.id', 'a.ip', 'a.port', 'a.alias', 'n.address as own', publicAddress('n').as('address')])
         .where('a.server_id', '=', s.id)
         .$if(!!b.allocationId, (q) => q.where('a.id', '=', b.allocationId!))
         .orderBy('a.is_primary', 'desc')
@@ -366,7 +367,7 @@ export default function domains(app: FastifyInstance) {
       const host =
         b.kind === 'web'
           ? config.url.hostname
-          : (a?.alias ??
+          : ((a?.alias !== a?.own ? a?.alias : null) ??
             (ip && !['0.0.0.0', '::'].includes(ip) && ipaddr.parse(ip).range() === 'unicast'
               ? ip
               : a?.address))

@@ -88,6 +88,12 @@ export const nodeInfo = (nodeId: string) => nodes.get(nodeId)?.info
 
 /** Who asks. Plugins that hold back starts get to know it. */
 export type StartedBy = Pick<Actor, 'type' | 'userId' | 'username' | 'locale'>
+const listeners: ((nodeId: string, kind: Case) => void)[] = []
+/** Runs after something was sent to a node, for work on other nodes that depends on it. */
+export const onSent = (fn: (typeof listeners)[number]) => void listeners.push(fn)
+const told = (nodeId: string, kind: Case | undefined) => {
+  if (kind) for (const f of listeners) f(nodeId, kind)
+}
 /** Sends a command and throws when the node is offline or refuses it. */
 export async function command(nodeId: string, body: Body, timeout?: number, by?: StartedBy): Promise<any> {
   const c = nodes.get(nodeId)
@@ -120,6 +126,7 @@ export async function command(nodeId: string, body: Body, timeout?: number, by?:
       by?.type === 'plugin' ? by.username : undefined,
     )
   const r = await c.request(body, timeout)
+  told(nodeId, body?.case)
   const ack = r.value as Ack
   if (r.case !== 'ack' || !ack.ok)
     throw new ApiError(409, ack?.errorCode || 'node_refused', { message: ack?.message })
@@ -128,7 +135,10 @@ export async function command(nodeId: string, body: Body, timeout?: number, by?:
 /** Best effort: an offline node catches up through SyncState when it reconnects. */
 export function notify(nodeId: string, body: Body) {
   const c = nodes.get(nodeId)
-  if (c?.ready) c.send(body)
+  if (c?.ready) {
+    c.send(body)
+    told(nodeId, body?.case)
+  }
   return !!c?.ready
 }
 setNodeSender((id, msg) => notify(id, msg as Body))

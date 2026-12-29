@@ -46,6 +46,7 @@ import {
   useAction,
 } from '../../ui/core.tsx'
 import { Drives, type Place, PlaceForm, Places, storageKinds, useDisks } from './storage.tsx'
+import { NodeTunnel } from './tunnel.tsx'
 
 type Node = Result<'/admin/nodes/{nodeId}'>
 export const nodeState = (
@@ -647,6 +648,7 @@ export function NodePage() {
           </Panel>
         </div>
         <Storages n={n} manage={manage} />
+        <NodeTunnel n={n} manage={manage} />
         <History id={id} total={i} />
         <Ports id={id} manage={manage} />
         {manage && (

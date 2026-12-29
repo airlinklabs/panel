@@ -62,6 +62,24 @@ With a tunnel, a server somewhere else brings public addresses to a node, for ex
 
 Traffic of machines with such an address always leaves through the tunnel.
 
+### Keep machines off the line of the node
+
+Turn on **Machines never use the internet connection of this node** in the settings of a node under **Virtualization**. It is off at first. With it on, traffic of machines leaves only through a tunnel, over IPv4 and IPv6 and also for name lookups. If the tunnel is down, nothing gets out. These ways remain:
+
+- The node itself [uses a tunnel](../nodes/#a-node-without-a-public-address). Its private networks then go through it.
+- A private network has a WireGuard tunnel as its **Way to the internet**. The tunnel needs an IPv4 address, which the machines share.
+- The addresses of the machine come **Through WireGuard**.
+
+Machines in other networks have no internet then. The settings name them. Loading an image is work of the node, not of a machine, and still uses the line of the node.
+
+### IPv4 of the panel and an own IPv6
+
+A machine can have two networks at once. A common setup for a node at home:
+
+1. Let the node use the line of the node on the server of the panel. Machines in the private network then share the IPv4 of the panel, and some ports lead back in. The first one is for SSH.
+2. Add a WireGuard tunnel that brings an IPv6 network, and add this network **Through WireGuard**.
+3. Choose both when you create the machine. **Ports on the IPv4** says how many ports the owner may open there, 4 if you change nothing. On the IPv6 every port is open, and only the firewall of the machine limits it.
+
 ## Names
 
 Turn on **Give every new machine a name** in the settings of a node, or give a single machine one under **Network**. You need a [domain](../networking/) in the panel.

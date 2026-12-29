@@ -39,6 +39,7 @@ const things: Record<string, string> = {
   node: msg('Node'),
   'node.allocations': msg('Ports of a node'),
   'node.backup': msg('Node backup'),
+  'node.tunnel': msg('Internet connection of a node'),
   notification_channel: msg('Notification channel'),
   'panel.backup': msg('Panel backup'),
   registry: msg('Image registry'),

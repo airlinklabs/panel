@@ -262,6 +262,9 @@ const host = (n: (typeof nodes)[number], i: number) => ({
           locked: false,
         }
       : null,
+  onlyTunnel: i === 1,
+  tunnels: true,
+  tunnel: i === 1 ? { gateway: a.name } : null,
   vms: i === 0 ? vms.length : 0,
   room: {
     cpu: { total: 32, max: 128, used: i ? 0 : 4 },

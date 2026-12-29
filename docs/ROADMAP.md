@@ -224,6 +224,7 @@ Each tool can be switched per installation, egg and server, and uses the phase 4
 - [x] 8.4 Names with DNS records and the limit to single uses
 - [x] 8.5 Overallocation, limits for owners, suspension
 - [x] 8.6 Clusters: talk address, roles, check, moving machines, backups on another node
+- [~] 8.7 Tunnels for nodes without a public address, and machines that never use the line of the node. _Open: only tried with emulation, not on machines of real providers._
 - [x] 8.8 Storages of a node keep servers, their backups and machines; servers move between disks
 - [ ] 8.7 Moving running machines, high availability, shared storage, DHCP for ISO installations, ARM nodes
 

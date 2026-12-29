@@ -12,6 +12,7 @@ import { ApiError, conflict, invalid, isForeignKey, isUnique, notFound } from '.
 import { checkDirect, command, isOnline } from '../core/gateway.ts'
 import { iso, router } from '../core/http.ts'
 import { type Actor, nodeScope, requireAdmin } from '../core/policy.ts'
+import { pushTunnel } from '../core/tunnel.ts'
 import { type Db, db } from '../db/index.ts'
 
 const nodeLimits = z.object({
@@ -298,6 +299,13 @@ export function parsePorts(input: string): number[] {
   return [...out]
 }
 
+/** Nodes that use the line of this one. */
+const clientsOf = async (id: string) =>
+  (await db.selectFrom('node_tunnels').select('node_id').where('gateway_node_id', '=', id).execute()).map(
+    (t) => t.node_id,
+  )
+const pushAll = (ids: string[]) => Promise.all(ids.map((n) => pushTunnel(n).catch(() => false)))
+
 export default function nodes(app: FastifyInstance) {
   app.get('/install.sh', { schema: { hide: true } as any }, async (_r, reply) =>
     reply.type('text/x-shellscript; charset=utf-8').header('cache-control', 'no-store').send(installer()),
@@ -395,6 +403,7 @@ export default function nodes(app: FastifyInstance) {
         changes: diff(n, { ...given, limits: b.limits, overallocate: b.overallocate }),
       })
       if (b.directUrl !== undefined && isOnline(n.id)) void checkDirect(n.id)
+      if (b.address !== undefined && b.address !== n.address) void clientsOf(n.id).then(pushAll)
     },
   })
   route('DELETE /:nodeId', {
@@ -402,6 +411,12 @@ export default function nodes(app: FastifyInstance) {
     policy: { admin: 'admin.nodes.manage', elevated: true },
     handler: async ({ actor, params }) => {
       const n = await requireNode(actor, (params as any).nodeId, 'admin.nodes.manage')
+      if ((await clientsOf(n.id)).length) throw conflict('gateway_in_use')
+      const { gateway } = (await db
+        .selectFrom('node_tunnels')
+        .select('gateway_node_id as gateway')
+        .where('node_id', '=', n.id)
+        .executeTakeFirst()) ?? { gateway: null }
       await db
         .deleteFrom('nodes')
         .where('id', '=', n.id)
@@ -415,6 +430,7 @@ export default function nodes(app: FastifyInstance) {
         targetId: n.id,
         changes: { name: n.name },
       })
+      if (gateway) void pushAll([gateway])
     },
   })
   route('POST /:nodeId/enroll', {

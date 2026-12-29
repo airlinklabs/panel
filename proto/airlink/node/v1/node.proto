@@ -32,6 +32,8 @@ message Envelope {
     VmCheck vm_check = 35;
     VmReach vm_reach = 36;
     VmLog vm_log = 37;
+    SyncTunnel sync_tunnel = 38;
+    TunnelCheck tunnel_check = 39;
     // Node to panel
     StateReport state_report = 40;
     ServerEvent server_event = 41;
@@ -243,6 +245,17 @@ message ReadConfig {}
 message UpdateDaemon { string version = 1; }
 message Ack { bool ok = 1; string error_code = 2; string message = 3; string data_json = 4; }
 
+// How the servers and private machines of a node reach the internet when it is not through its own line. The panel
+// always sends both parts. A node has at most one of them.
+message SyncTunnel { TunnelUp up = 1; TunnelGate gate = 2; }
+message TunnelUp { VmTunnel tunnel = 1; }
+// This node lends its line and its address to others. All of them use one port of WireGuard.
+message TunnelGate { VmTunnel tunnel = 1; string range = 2; repeated TunnelPort ports = 3; }
+// `port` of this node leads to `target` at the other end.
+message TunnelPort { string ip = 1; string protocol = 2; uint32 port = 3; uint32 target = 4; }
+// Answers with the state of both parts.
+message TunnelCheck {}
+
 // Virtual machines (experimental). The panel always sends the whole wanted state of a node.
 message SyncVms { VmHost host = 1; repeated VmSpec vms = 2; }
 message VmHost {
@@ -254,6 +267,7 @@ message VmHost {
   repeated VmNetwork networks = 6;
   repeated VmTunnel tunnels = 7;
   repeated string announce = 8; // Addresses this node answers for on its uplink
+  bool only_tunnel = 9;         // Machines never use the uplink of this node, whatever their networks say
 }
 message VmPool { string id = 1; string mount = 2; }  // Empty mount: the data folder of the daemon
 message VmNetwork { uint32 number = 1; bool nat = 2; string cidr = 3; uint32 tunnel = 4; }

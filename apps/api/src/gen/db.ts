@@ -542,6 +542,13 @@ export interface NodeEvents {
   status: string;
 }
 
+export interface NodeGateways {
+  node_id: string;
+  port: Generated<number>;
+  private_key_enc: string;
+  public_key: string;
+}
+
 export interface Nodes {
   address: string | null;
   created_at: Generated<Timestamp>;
@@ -563,6 +570,22 @@ export interface Nodes {
   tags: Generated<string[]>;
   updated_at: Generated<Timestamp>;
   version: string | null;
+}
+
+export interface NodeTunnels {
+  addresses: Generated<string[]>;
+  created_at: Generated<Timestamp>;
+  endpoint: Generated<string>;
+  gateway_node_id: string | null;
+  keepalive: Generated<number>;
+  mtu: Generated<number>;
+  node_id: string;
+  number: Generated<number>;
+  peer_public_key: Generated<string>;
+  preshared_key_enc: string | null;
+  private_key_enc: string;
+  public_key: string;
+  sftp_port: number | null;
 }
 
 export interface NotificationChannels {
@@ -1013,6 +1036,7 @@ export interface VmHosts {
   enabled: Generated<boolean>;
   naming: Json | null;
   node_id: string;
+  only_tunnel: Generated<boolean>;
   over: Generated<Json>;
   problems: Generated<string[]>;
   report: Generated<Json>;
@@ -1222,6 +1246,8 @@ export interface DB {
   node_backups: NodeBackups;
   node_connections: NodeConnections;
   node_events: NodeEvents;
+  node_gateways: NodeGateways;
+  node_tunnels: NodeTunnels;
   nodes: Nodes;
   notification_channels: NotificationChannels;
   notifications: Notifications;

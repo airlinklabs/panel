@@ -46,6 +46,7 @@ import {
 } from '../core/policy.ts'
 import { getSetting } from '../core/settings.ts'
 import { buildSpec, environment, previewStartup, resolveServer } from '../core/spec.ts'
+import { portUsable, publicAddress } from '../core/tunnel.ts'
 import { type Db, db } from '../db/index.ts'
 import { auditCsv, auditQuery, auditView, listAudit } from './audit.ts'
 import { nodeRoutes } from './node-api.ts'
@@ -150,7 +151,9 @@ const baseQuery = () =>
     .select([
       'nodes.name as node_name',
       'nodes.status as node_status',
-      'nodes.address as node_address',
+      publicAddress().as('node_address'),
+      'nodes.address as own_address',
+      sql<number | null>`(select sftp_port from node_tunnels where node_id = nodes.id)`.as('sftp_port'),
       'nodes.info as node_info',
       'nodes.location_id',
       'users.username',
@@ -225,7 +228,19 @@ const toSummary = (s: Row, actor: Actor, prefs: any = null): z.output<typeof sum
     // Whether the egg can say who plays. Only then automations about players make sense.
     players: (s.normalized as unknown as ImageSpec).query === 'minecraft',
   },
-  address: s.address && { ...(s.address as any), host: hostOf(s.address as any, s.node_address) },
+  address: s.address && {
+    ...(s.address as any),
+    // Behind a gateway, the addresses of the node itself mean nothing to people.
+    host: hostOf(
+      s.sftp_port
+        ? {
+            ip: '0.0.0.0',
+            alias: (s.address as any).alias === s.own_address ? null : (s.address as any).alias,
+          }
+        : (s.address as any),
+      s.node_address,
+    ),
+  },
   limits: serverLimits.parse(s.limits),
   usage: usage.get(s.id) ?? null,
   suspended: s.suspended_at ? { reason: s.suspend_reason, until: s.suspend_until } : null,
@@ -519,6 +534,7 @@ export async function takePorts(trx: Db, nodeId: string, serverId: string, count
     .select(['id', 'ip', 'port'])
     .where('node_id', '=', nodeId)
     .where('server_id', 'is', null)
+    .where(portUsable)
     .$if(!!first, (q) => q.where((e) => e.or([e('id', '=', first!), sql<boolean>`true`])))
     .orderBy(sql`(id = ${first ?? null}::uuid) desc nulls last`)
     .orderBy('ip')
@@ -1073,7 +1089,7 @@ export default function servers(app: FastifyInstance) {
           access.permissions.has('server.files.sftp') && info?.sftpPort
             ? {
                 host: s.node_address ?? (s.address as any)?.ip ?? s.node_name,
-                port: info.sftpPort,
+                port: s.sftp_port ?? info.sftpPort,
                 username: `${actor.username}.${s.short_id}`,
               }
             : null,

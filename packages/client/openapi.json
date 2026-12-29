@@ -12112,6 +12112,597 @@
     }
    }
   },
+  "/api/v1/admin/nodes/{nodeId}/tunnel": {
+   "get": {
+    "operationId": "getAdminNodesNodeIdTunnel",
+    "summary": "How servers and private machines of a node reach the internet",
+    "tags": [
+     "Nodes"
+    ],
+    "description": "Requires `admin.nodes.read`.",
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "nodeId",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "supported": {
+           "type": "boolean"
+          },
+          "tunnel": {
+           "anyOf": [
+            {
+             "type": "object",
+             "properties": {
+              "kind": {
+               "type": "string",
+               "enum": [
+                "gateway",
+                "wireguard"
+               ]
+              },
+              "gateway": {
+               "anyOf": [
+                {
+                 "type": "object",
+                 "properties": {
+                  "id": {
+                   "type": "string"
+                  },
+                  "name": {
+                   "type": "string"
+                  },
+                  "port": {
+                   "type": "number"
+                  }
+                 },
+                 "required": [
+                  "id",
+                  "name",
+                  "port"
+                 ],
+                 "additionalProperties": false
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "sftpPort": {
+               "type": [
+                "number",
+                "null"
+               ]
+              },
+              "publicKey": {
+               "type": "string"
+              },
+              "addresses": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "mtu": {
+               "type": "number"
+              },
+              "peerPublicKey": {
+               "type": "string"
+              },
+              "endpoint": {
+               "type": "string"
+              },
+              "keepalive": {
+               "type": "number"
+              },
+              "presharedKey": {
+               "type": "boolean"
+              }
+             },
+             "required": [
+              "kind",
+              "gateway",
+              "sftpPort",
+              "publicKey",
+              "addresses",
+              "mtu",
+              "peerPublicKey",
+              "endpoint",
+              "keepalive",
+              "presharedKey"
+             ],
+             "additionalProperties": false
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "state": {
+           "anyOf": [
+            {
+             "type": "object",
+             "properties": {
+              "problem": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "peer": {
+               "anyOf": [
+                {
+                 "type": "object",
+                 "properties": {
+                  "seconds": {
+                   "type": [
+                    "number",
+                    "null"
+                   ]
+                  },
+                  "rx": {
+                   "type": "number"
+                  },
+                  "tx": {
+                   "type": "number"
+                  }
+                 },
+                 "required": [
+                  "seconds",
+                  "rx",
+                  "tx"
+                 ],
+                 "additionalProperties": false
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              }
+             },
+             "required": [
+              "problem",
+              "peer"
+             ],
+             "additionalProperties": false
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "clients": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "sftpPort": {
+              "type": [
+               "number",
+               "null"
+              ]
+             },
+             "peer": {
+              "anyOf": [
+               {
+                "type": "object",
+                "properties": {
+                 "seconds": {
+                  "type": [
+                   "number",
+                   "null"
+                  ]
+                 },
+                 "rx": {
+                  "type": "number"
+                 },
+                 "tx": {
+                  "type": "number"
+                 }
+                },
+                "required": [
+                 "seconds",
+                 "rx",
+                 "tx"
+                ],
+                "additionalProperties": false
+               },
+               {
+                "type": "null"
+               }
+              ]
+             }
+            },
+            "required": [
+             "id",
+             "name",
+             "sftpPort",
+             "peer"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "refused": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           }
+          },
+          "gateways": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "address": {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "panel": {
+              "type": "boolean"
+             },
+             "online": {
+              "type": "boolean"
+             },
+             "reason": {
+              "type": [
+               "string",
+               "null"
+              ]
+             }
+            },
+            "required": [
+             "id",
+             "name",
+             "address",
+             "panel",
+             "online",
+             "reason"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "supported",
+          "tunnel",
+          "state",
+          "clients",
+          "refused",
+          "gateways"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "operationId": "putAdminNodesNodeIdTunnel",
+    "summary": "Send servers and private machines of a node through another node or a WireGuard server",
+    "tags": [
+     "Nodes"
+    ],
+    "description": "Requires `admin.nodes.manage`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "oneOf": [
+         {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "gateway"
+            ]
+           },
+           "gatewayNodeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+           }
+          },
+          "required": [
+           "kind",
+           "gatewayNodeId"
+          ]
+         },
+         {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "wireguard"
+            ]
+           },
+           "privateKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{43}=$"
+           },
+           "presharedKey": {
+            "anyOf": [
+             {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9+/]{43}=$"
+             },
+             {
+              "type": "string",
+              "enum": [
+               ""
+              ]
+             }
+            ]
+           },
+           "addresses": {
+            "minItems": 1,
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+             "anyOf": [
+              {
+               "type": "string",
+               "format": "ipv4",
+               "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$"
+              },
+              {
+               "type": "string",
+               "format": "ipv6",
+               "pattern": "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$"
+              },
+              {
+               "type": "string",
+               "format": "cidrv4",
+               "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\/([0-9]|[1-2][0-9]|3[0-2])$"
+              },
+              {
+               "type": "string",
+               "format": "cidrv6",
+               "pattern": "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))\\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$"
+              }
+             ]
+            }
+           },
+           "mtu": {
+            "default": 1420,
+            "type": "integer",
+            "minimum": 1280,
+            "maximum": 9000
+           },
+           "peerPublicKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{43}=$"
+           },
+           "endpoint": {
+            "type": "string",
+            "pattern": "^(\\[[0-9a-fA-F:]+\\]|[A-Za-z0-9.-]{1,253}):\\d{1,5}$"
+           },
+           "keepalive": {
+            "default": 25,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+           }
+          },
+          "required": [
+           "kind",
+           "addresses",
+           "peerPublicKey",
+           "endpoint"
+          ]
+         }
+        ]
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "nodeId",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "No content"
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "deleteAdminNodesNodeIdTunnel",
+    "summary": "Use the own line of a node again",
+    "tags": [
+     "Nodes"
+    ],
+    "description": "Requires `admin.nodes.manage`.",
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "nodeId",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "No content"
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/servers": {
    "get": {
     "operationId": "getServers",
@@ -54590,6 +55181,34 @@
                }
               ]
              },
+             "onlyTunnel": {
+              "type": "boolean"
+             },
+             "tunnels": {
+              "type": "boolean"
+             },
+             "tunnel": {
+              "anyOf": [
+               {
+                "type": "object",
+                "properties": {
+                 "gateway": {
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 }
+                },
+                "required": [
+                 "gateway"
+                ],
+                "additionalProperties": false
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
              "vms": {
               "type": "number"
              },
@@ -54669,6 +55288,9 @@
              "clusterId",
              "over",
              "naming",
+             "onlyTunnel",
+             "tunnels",
+             "tunnel",
              "vms",
              "room"
             ],
@@ -55542,6 +56164,9 @@
             "type": "null"
            }
           ]
+         },
+         "onlyTunnel": {
+          "type": "boolean"
          }
         }
        }

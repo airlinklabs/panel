@@ -10,6 +10,7 @@ import { command } from '../core/gateway.ts'
 import { defineJob, enqueue, getJob, type JobContext, JobError } from '../core/jobs.ts'
 import { safeFetch } from '../core/net.ts'
 import { extendSpec } from '../core/spec.ts'
+import { publicAddress } from '../core/tunnel.ts'
 import { db } from '../db/index.ts'
 import { createBackup } from '../modules/backups.ts'
 import { child } from '../modules/infra.ts'
@@ -1402,7 +1403,7 @@ const setups: Record<string, (ctx: JobContext, j: Journal, s: Srv, input: SetupI
       const a = await db
         .selectFrom('allocations')
         .innerJoin('nodes', 'nodes.id', 'allocations.node_id')
-        .select(['ip', 'port', 'address'])
+        .select(['ip', 'port', publicAddress().as('address')])
         .where('server_id', '=', s.id)
         .orderBy('is_primary', 'desc')
         .executeTakeFirst()
