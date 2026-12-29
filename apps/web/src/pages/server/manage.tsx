@@ -15,7 +15,6 @@ import { api, type Result, refresh, useApi, usePages } from '../../lib/api.ts'
 import { ago, dateTime } from '../../lib/format.ts'
 import { t } from '../../lib/i18n.ts'
 import { refreshSoon, useLive } from '../../lib/live.ts'
-import { place } from '../../lib/place.ts'
 import {
   Badge,
   Button,
@@ -1463,12 +1462,7 @@ export function SettingsPage() {
   )
 }
 export function PluginView() {
-  const area = place.pathname.startsWith('/servers/')
-    ? 'server'
-    : place.pathname.startsWith('/admin/')
-      ? 'admin'
-      : 'user'
-  const { at, to } = usePluginPlace(area)
+  const { at, area, to } = usePluginPlace()
   if (to) return <Navigate to={to} search hash replace />
   if (!at)
     return (

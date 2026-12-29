@@ -1,4 +1,4 @@
-import { useParams, useRouterState } from '@tanstack/react-router'
+import { useMatch, useParams } from '@tanstack/react-router'
 import * as React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import * as ReactDOM from 'react-dom'
@@ -169,13 +169,17 @@ export function PluginTab({ plugin, ...props }: { plugin: string; [k: string]: u
   )
 }
 /** The page of a plugin that the address means, and `to` when it has a shorter or newer address. */
-export function usePluginPlace(area: Area) {
+export function usePluginPlace(kind?: 'public') {
   const { plugins } = useLook()
   const { plugin, page, server } = useParams({ strict: false }) as Record<string, string | undefined>
-  const path = useRouterState({ select: (s) => s.location.pathname })
+  // The address of this page, not of the router: while the next page loads, that one is already the next address, and
+  // leading back from there would keep people here.
+  const path = useMatch({ strict: false, select: (m) => m.pathname }) as string
+  const area: Area =
+    kind ?? (path.startsWith('/servers/') ? 'server' : path.startsWith('/admin/') ? 'admin' : 'user')
   const at = plugin ? findPage(plugins, area, plugin, page) : null
   const best = at && pluginPath(plugins, at.plugin, at.area, at.page, server)
-  return { at, to: best && best !== path.replace(/\/+$/, '') ? best : null }
+  return { at, area, to: best && best !== path.replace(/\/+$/, '') ? best : null }
 }
 export function PluginPage({
   plugin,

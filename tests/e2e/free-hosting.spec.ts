@@ -146,6 +146,27 @@ test('free websites and machines next to free servers', async ({ page: p, browse
   // Old links still work.
   await p.goto(`/admin/x/${ID}/manage`)
   await expect(p).toHaveURL(/\/admin\/free-hosting$/)
+  // Every other page can be opened from there, and back and forward work.
+  const side = p.getByRole('navigation', { name: 'Main navigation' })
+  for (const [name, at] of [
+    ['Users', '/admin/users'],
+    ['Nodes', '/admin/nodes'],
+    ['Dashboard', '/'],
+    ['Account', '/account'],
+  ] as const)
+    for (const from of ['/admin/free-hosting', '/free-hosting']) {
+      await side.locator(`a[href="${from}"]`).click()
+      await expect(p).toHaveURL(from)
+      await expect(p.getByRole('main')).toContainText(/free/i)
+      await side.getByRole('link', { name, exact: true }).click()
+      await expect(p).toHaveURL(at)
+      await expect(p.getByRole('main').getByRole('tab', { name: 'Websites' })).toHaveCount(0)
+      await p.goBack()
+      await expect(p).toHaveURL(from)
+      await p.goForward()
+      await expect(p).toHaveURL(at)
+    }
+  await p.goto('/admin/free-hosting')
   await p.getByRole('tab', { name: 'Websites' }).click()
   await p.getByRole('switch', { name: 'Offer free websites' }).click()
   await p.getByRole('checkbox', { name: 'PHP', exact: true }).uncheck()
