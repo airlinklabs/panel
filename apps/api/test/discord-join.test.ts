@@ -99,8 +99,10 @@ test('a login adds the person to the chosen server', async () => {
     },
   ])
   const list = await admin('GET', '/admin/identity-providers')
-  expect(list.body[0]).toMatchObject({ joinGuild: true, guildId, hasBotToken: true })
-  expect(list.body[0]).not.toHaveProperty('botToken')
+  // Other tests have login services of their own.
+  const mine = list.body.find((p: { id: string }) => p.id === providerId)
+  expect(mine).toMatchObject({ joinGuild: true, guildId, hasBotToken: true })
+  expect(mine).not.toHaveProperty('botToken')
 })
 test('a login works even if Discord refuses or does not answer', async () => {
   for (answer of [403, 0]) expect((await login()).signedIn).toBe(true)

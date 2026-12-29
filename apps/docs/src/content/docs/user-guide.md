@@ -62,7 +62,7 @@ You can also choose single rights and a date when the access ends. When you remo
 
 ## Your account
 
-- **Security**: password, passkeys, an authenticator app, recovery codes, and a list of devices that are signed in.
+- **Security**: password, passkeys, an authenticator app, recovery codes, and a list of devices that are signed in. Before sensitive actions, such as deleting a server, the panel asks once more that it is you. If you have no password because you sign in with Discord or a similar service, you confirm it there. With an authenticator app, you enter its code instead.
 - **SSH keys**: for [SFTP](../files/#sftp) without a password.
 - **API keys**: for scripts and [AI clients](../mcp/).
 - **Notifications**: what reaches you, and where: in the panel, as a message of the browser, by email, in Discord, or at an address of your own (webhook).

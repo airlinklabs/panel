@@ -8917,6 +8917,8 @@ export interface operations {
         parameters: {
             query?: {
                 link?: string;
+                /** @description Confirms the identity of the signed-in person for sensitive actions, like a password does */
+                elevate?: string;
             };
             header?: never;
             path: {
@@ -9021,6 +9023,12 @@ export interface operations {
                         totp: boolean;
                         passkeys: number;
                         recoveryCodesLeft: number;
+                        /** @description Linked login services that can confirm a sensitive action. Empty with an authenticator. */
+                        confirmWith: {
+                            slug: string;
+                            name: string;
+                            kind: string;
+                        }[];
                         twoFactorRequired: boolean;
                         /** @description The password is from the installer. Nothing else works until it is changed. */
                         passwordChangeRequired: boolean;

@@ -1,6 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ContinueWith } from '../app/brands.tsx'
+import { tellConfirmed } from '../app/elevate.tsx'
 import { passkeysPossible, signWithPasskey } from '../app/passkey.ts'
 import { signedIn, useConfig, useLook, useMaybeMe } from '../app/session.tsx'
 import picture from '../assets/login.webp'
@@ -250,7 +251,7 @@ export function Login() {
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [captcha, setCaptcha] = useState('')
-  const [challenge, setChallenge] = useState(secondStep)
+  const [challenge, setChallenge] = useState(secondStep || param('challenge'))
   const [code, setCode] = useState('')
   const [mailed, setMailed] = useState(false)
   useEffect(() => {
@@ -606,6 +607,24 @@ export function Welcome() {
       <p className="text-sm text-dim">
         {t('Afterwards you can change your username and email under “Account” and invite more people.')}
       </p>
+    </Frame>
+  )
+}
+/** Shown in the window in which a login service confirmed who it is. The page that asked goes on by itself. */
+export function Confirmed() {
+  const error = param('error')
+  useEffect(() => {
+    if (error) return
+    tellConfirmed()
+    window.close()
+  }, [])
+  return (
+    <Frame title={error ? t('Not confirmed') : t('Confirmed')}>
+      {error ? (
+        <Note kind="bad">{codeText(error)}</Note>
+      ) : (
+        <p className="text-dim">{t('You can close this window and go on in the other one.')}</p>
+      )}
     </Frame>
   )
 }

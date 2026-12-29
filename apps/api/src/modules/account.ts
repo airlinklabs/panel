@@ -31,7 +31,15 @@ import { canAdmin } from '../core/policy.ts'
 import { getSetting } from '../core/settings.ts'
 import { db } from '../db/index.ts'
 import { auditView, listAudit } from './audit.ts'
-import { checkSecondFactor, completeLogin, email, imageType, password, username } from './auth.ts'
+import {
+  checkSecondFactor,
+  completeLogin,
+  confirmProviders,
+  email,
+  imageType,
+  password,
+  username,
+} from './auth.ts'
 
 const newCodes = () =>
   Array.from({ length: 10 }, () => {
@@ -96,6 +104,9 @@ export default function account(app: FastifyInstance) {
       totp: z.boolean(),
       passkeys: z.number(),
       recoveryCodesLeft: z.number(),
+      confirmWith: z
+        .array(z.object({ slug: z.string(), name: z.string(), kind: z.string() }))
+        .describe('Linked login services that can confirm a sensitive action. Empty with an authenticator.'),
       twoFactorRequired: z.boolean(),
       passwordChangeRequired: z
         .boolean()
@@ -136,6 +147,7 @@ export default function account(app: FastifyInstance) {
           .executeTakeFirst()),
         passkeys: Number((await n('webauthn_credentials')).n),
         recoveryCodesLeft: Number((await n('recovery_codes')).n),
+        confirmWith: await confirmProviders(u.id),
         twoFactorRequired: req.pending2fa,
         passwordChangeRequired: req.firstPassword,
         elevated: actor.elevated,
@@ -210,11 +222,8 @@ export default function account(app: FastifyInstance) {
         .select('password_hash')
         .where('id', '=', actor.userId)
         .executeTakeFirstOrThrow()
-      if (
-        u.password_hash
-          ? !(await verifyPassword(body.currentPassword ?? '', u.password_hash))
-          : !actor.elevated
-      )
+      if (!u.password_hash && !actor.elevated) throw new ApiError(403, 'elevation_required')
+      if (u.password_hash && !(await verifyPassword(body.currentPassword ?? '', u.password_hash)))
         throw new ApiError(401, 'invalid_credentials')
       if (body.newPassword === body.currentPassword) throw invalid('password_unchanged')
       await db

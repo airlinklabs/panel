@@ -20,6 +20,10 @@ const texts: Record<string, string> = {
   admin_account: msg('This does not work for accounts with administrator rights.'),
   full_admin_required: msg('Only administrators with full access can do this.'),
   elevation_required: msg('Confirm that it is you to continue.'),
+  confirm_failed: msg('It could not be confirmed that it is you. Close this window and try again.'),
+  identity_mismatch: msg(
+    'This is another account than the one connected here. Close this window and try again.',
+  ),
   session_required: msg('This only works when you are signed in, not with an API key.'),
   bad_origin: msg(
     'This request came from another address than the configured one. Open the panel at its own address.',

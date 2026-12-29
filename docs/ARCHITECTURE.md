@@ -99,7 +99,7 @@ One process serves the API and runs the tasks.
 - **Live events:** one WebSocket at `/api/v1/events` with topic subscriptions, each authorized separately and re-checked when permissions change. Events invalidate or patch the Query cache.
 - **One instance per database.** Every node holds a connection to exactly one process, and events stay in it. A single process handles 1,000 servers with room to spare (see the load test), so several instances are left for later.
 - **Sessions:** opaque 256-bit tokens, stored hashed, in a `__Host-` cookie with `HttpOnly`, `Secure` and `SameSite=Lax`. The token rotates on login and on privilege change. Unsafe requests and WebSocket upgrades must also pass an `Origin` check.
-- **Sudo mode:** credential changes, API key creation and other high-risk actions need a login or second factor from the last 15 minutes.
+- **Sudo mode:** credential changes, API key creation and other high-risk actions need a login or second factor from the last 15 minutes. People confirm with their password, a passkey or a linked login service. Without a password, an authenticator replaces the login service.
 - **Secrets:** AES-256-GCM envelope encryption. The master key lives in `/etc/airlink/master.key`, never in the database. Table, column and row id are bound as associated data so ciphertexts cannot be swapped. A key id on each value allows rotation.
 - **Metrics:** daemons send 30-second aggregates. Raw samples are kept for 48 hours, 5-minute averages for 30 days, hourly and daily ones for 2 years. Live graphs come straight from the node.
 

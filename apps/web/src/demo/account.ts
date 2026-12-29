@@ -17,6 +17,7 @@ const me: Result<'/account'> = {
   totp: false,
   passkeys: 1,
   recoveryCodesLeft: 0,
+  confirmWith: [],
   twoFactorRequired: false,
   passwordChangeRequired: false,
   elevated: true,

@@ -160,6 +160,29 @@ const hasTotp = async (id: string) =>
     .where('confirmed_at', 'is not', null)
     .executeTakeFirst())
 
+/**
+ * Login services that may stand in for the password. A fresh login through them gives the same rights, so this is no
+ * weaker. With an authenticator that login would ask for a code, so then only the code counts.
+ */
+export const confirmProviders = async (userId: string) =>
+  (await hasTotp(userId))
+    ? []
+    : await db
+        .selectFrom('identity_providers as p')
+        .select(['p.slug', 'p.name', 'p.kind'])
+        .where('p.enabled', '=', true)
+        .where((e) =>
+          e.exists(
+            e
+              .selectFrom('identities as i')
+              .select('i.id')
+              .whereRef('i.provider_id', '=', 'p.id')
+              .where('i.user_id', '=', userId),
+          ),
+        )
+        .orderBy('p.name')
+        .execute()
+
 const result = z.object({
   status: z.enum(['ok', 'two_factor', 'verify_email']),
   challenge: z.string().optional(),
@@ -205,9 +228,15 @@ const sendVerification = async (id: string, u: { email: string; username: string
 
 const oidcPresets: Record<
   string,
-  { issuer: string; oauth2?: { authorize: string; token: string; userinfo: string }; scopes: string }
+  {
+    issuer: string
+    oauth2?: { authorize: string; token: string; userinfo: string }
+    scopes: string
+    /** Makes the service ask the person again instead of answering at once. */
+    ask: string
+  }
 > = {
-  google: { issuer: 'https://accounts.google.com', scopes: 'openid email profile' },
+  google: { issuer: 'https://accounts.google.com', scopes: 'openid email profile', ask: 'select_account' },
   discord: {
     issuer: 'https://discord.com',
     oauth2: {
@@ -216,6 +245,7 @@ const oidcPresets: Record<
       userinfo: 'https://discord.com/api/users/@me',
     },
     scopes: 'identify email',
+    ask: 'consent',
   },
   github: {
     issuer: 'https://github.com',
@@ -225,6 +255,7 @@ const oidcPresets: Record<
       userinfo: 'https://api.github.com/user',
     },
     scopes: 'read:user user:email',
+    ask: 'select_account',
   },
 }
 export const defaultScopes = (kind: string) => oidcPresets[kind]?.scopes ?? 'openid email profile'
@@ -698,7 +729,15 @@ export default function auth(app: FastifyInstance) {
     policy: { public: 'Redirects to the provider.' },
     raw: true,
     rate: 30,
-    query: z.object({ link: z.stringbool().default(false) }),
+    query: z.object({
+      link: z.stringbool().default(false),
+      elevate: z
+        .stringbool()
+        .default(false)
+        .describe(
+          'Confirms the identity of the signed-in person for sensitive actions, like a password does',
+        ),
+    }),
     handler: async ({ params, query, actor, reply }) => {
       const p = await db
         .selectFrom('identity_providers')
@@ -708,21 +747,31 @@ export default function auth(app: FastifyInstance) {
         .executeTakeFirst()
       if (!p) throw new ApiError(404, 'not_found')
       if (query.link && !actor?.elevated) throw new ApiError(403, 'elevation_required')
+      if (
+        query.elevate &&
+        (!actor?.sessionId ||
+          actor.impersonatorId ||
+          !(await confirmProviders(actor.userId)).some((x) => x.slug === p.slug))
+      )
+        return void reply.redirect('/confirmed?error=confirm_failed')
+      const known = query.link || query.elevate
       const conf = await oidcClient(p)
       const verifier = oidc.randomPKCECodeVerifier()
       const nonce = oidc.randomNonce()
-      const state = await issueToken('oidc', query.link ? actor!.userId : null, 10, {
+      const state = await issueToken('oidc', known ? actor!.userId : null, 10, {
         verifier,
         nonce,
         provider: p.id,
+        ...(query.elevate ? { elevate: actor!.sessionId } : {}),
       })
       const url = oidc.buildAuthorizationUrl(conf, {
         redirect_uri: new URL(`/api/v1/auth/oidc/${p.slug}/callback`, config.url).href,
-        // Linking an account is no login, so it does not ask for the right to join.
-        scope: joins(p) && !query.link ? `${p.scopes} guilds.join` : p.scopes,
+        // Linking an account or confirming who it is is no login, so it does not ask for the right to join.
+        scope: joins(p) && !known ? `${p.scopes} guilds.join` : p.scopes,
         code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
         code_challenge_method: 'S256',
         state,
+        ...(query.elevate ? { prompt: oidcPresets[p.kind]?.ask ?? 'login' } : {}),
         ...(oidcPresets[p.kind]?.oauth2 ? {} : { nonce }),
       })
       // Binds the flow to this browser, so nobody can complete a login they did not start.
@@ -755,6 +804,7 @@ export default function auth(app: FastifyInstance) {
         return void fail('oidc_state')
       const t = await redeemToken('oidc', state).catch(() => null)
       if (!t || t.payload.provider !== p.id) return void fail('oidc_state')
+      const elevate: string | undefined = t.payload.elevate
       let who: Awaited<ReturnType<typeof profile>>
       let accessToken: string
       try {
@@ -770,7 +820,7 @@ export default function auth(app: FastifyInstance) {
         who = await profile(p.kind, conf, tokens)
       } catch (err) {
         req.log.warn({ err }, 'external login failed')
-        return void fail('oidc_failed')
+        return void (elevate ? reply.redirect('/confirmed?error=confirm_failed') : fail('oidc_failed'))
       }
       const known = await db
         .selectFrom('identities')
@@ -778,6 +828,22 @@ export default function auth(app: FastifyInstance) {
         .where('provider_id', '=', p.id)
         .where('subject', '=', who.sub)
         .executeTakeFirst()
+      if (elevate) {
+        // Checked again: the session or the authenticator may have changed while the person was away.
+        const code =
+          actor?.sessionId !== elevate || actor.impersonatorId || (await hasTotp(actor.userId))
+            ? 'confirm_failed'
+            : known?.user_id !== actor.userId
+              ? 'identity_mismatch'
+              : null
+        if (!code)
+          await db
+            .updateTable('sessions')
+            .set({ elevated_until: new Date(Date.now() + 15 * 60_000) })
+            .where('id', '=', elevate)
+            .execute()
+        return void reply.redirect(code ? `/confirmed?error=${code}` : '/confirmed')
+      }
       if (t.subject_id) {
         if (actor?.userId !== t.subject_id) return void fail('oidc_state')
         if (known && known.user_id !== t.subject_id)

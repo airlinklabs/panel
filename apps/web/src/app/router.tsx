@@ -108,6 +108,7 @@ const tree = root.addChildren([
   page(root, '/forgot', auth, 'Forgot'),
   page(root, '/reset', auth, 'Reset'),
   page(root, '/verify', auth, 'Verify'),
+  page(root, '/confirmed', auth, 'Confirmed'),
   page(root, '/invite', auth, 'Invite'),
   page(root, '/status', () => import('../pages/status.tsx'), 'Status'),
   page(root, '/p/$plugin/$page', () => import('./public.tsx'), 'PublicPage'),

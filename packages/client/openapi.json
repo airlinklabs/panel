@@ -2110,6 +2110,15 @@
       "schema": {
        "type": "string"
       },
+      "in": "query",
+      "name": "elevate",
+      "required": false,
+      "description": "Confirms the identity of the signed-in person for sensitive actions, like a password does"
+     },
+     {
+      "schema": {
+       "type": "string"
+      },
       "in": "path",
       "name": "slug",
       "required": true
@@ -2335,6 +2344,30 @@
           "recoveryCodesLeft": {
            "type": "number"
           },
+          "confirmWith": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "slug": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "kind": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "slug",
+             "name",
+             "kind"
+            ],
+            "additionalProperties": false
+           },
+           "description": "Linked login services that can confirm a sensitive action. Empty with an authenticator."
+          },
           "twoFactorRequired": {
            "type": "boolean"
           },
@@ -2381,6 +2414,7 @@
           "totp",
           "passkeys",
           "recoveryCodesLeft",
+          "confirmWith",
           "twoFactorRequired",
           "passwordChangeRequired",
           "elevated",

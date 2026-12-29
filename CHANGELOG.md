@@ -7,6 +7,9 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 - **Disks of a node:** the page Storage of the virtualization shows every disk and what it is used for. Free space in LVM, also in thin pools as on Proxmox, can be used as storage
 - **Join your Discord server:** whoever signs in with Discord can be added to a Discord server you choose. Off until you turn it on in the login service
 
+- **Accounts without a password:** whoever signs in with Discord or another service confirms deleting a server and other sensitive actions there. Until now the panel asked for a code from an authenticator app, even if none was set up
+- **Discord login with an authenticator:** the panel now asks for the code. Before, it went back to the login page without a word
+
 ## [3.0.0-beta.1]
 
 - **Airlink v3:** the panel and the daemon now have a repository of their own, [panel](https://github.com/airlinklabs/panel) and [daemon](https://github.com/airlinklabs/daemon). The installer and `airlink update` bring both together

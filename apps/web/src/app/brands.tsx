@@ -23,8 +23,31 @@ export const brandButton = (kind: string, size: 'sm' | 'md' = 'md') =>
     size,
     kind === 'discord' ? 'bg-discord! border-discord! text-white font-medium hover:opacity-90' : undefined,
   )
-export const ContinueWith = ({ kind, name, href }: { kind: string; name: string; href: string }) => (
-  <a href={href} className={brandButton(kind)}>
+/** `apart` opens a window of its own, so the page behind keeps what the person was doing. */
+export const ContinueWith = ({
+  kind,
+  name,
+  href,
+  apart,
+}: {
+  kind: string
+  name: string
+  href: string
+  apart?: boolean
+}) => (
+  <a
+    href={href}
+    className={brandButton(kind)}
+    {...(apart
+      ? {
+          target: '_blank',
+          onClick: (e) => {
+            // Without the window, because it was blocked, the link opens a tab.
+            if (window.open(href, 'airlink-confirm', 'popup,width=520,height=760')) e.preventDefault()
+          },
+        }
+      : {})}
+  >
     <Brand kind={kind} />
     {t('Continue with {name}', { name })}
   </a>
