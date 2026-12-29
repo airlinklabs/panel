@@ -30,8 +30,9 @@ export default defineConfig({
           'billing',
           'free-hosting',
         ),
-        group('Extend', 'api', 'webhooks', 'mcp', 'plugins', 'themes', 'store'),
-        group('API reference', { autogenerate: { directory: 'reference' } }),
+        group('Extend', 'plugins', 'themes', 'store', 'mcp'),
+        group('API', 'api', 'api-servers', 'api-events', 'webhooks', 'requests', 'permissions'),
+        { label: 'API reference', collapsed: true, items: [{ autogenerate: { directory: 'reference' } }] },
         group(
           'Good to know',
           'security',

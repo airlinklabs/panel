@@ -16,4 +16,7 @@ examples/**/ui/
 .astro/
 apps/docs/src/content/docs/reference/
 apps/docs/src/content/docs/errors.md
+apps/docs/src/content/docs/requests.md
+apps/docs/src/content/docs/permissions.md
+apps/docs/public/openapi.json
 dist-embed/

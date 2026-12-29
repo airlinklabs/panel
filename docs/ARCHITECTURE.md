@@ -95,7 +95,7 @@ Dependency direction is `schemas → api → openapi.json → client → web`. T
 One process serves the API and runs the tasks.
 
 - **Module shape:** one file per area in `apps/api/src/modules`. Each route declares its input, output, policy and rate limit in one place. Shared rules live in `apps/api/src/core`.
-- **API:** `/api/v1`, OpenAPI 3.1. Errors follow RFC 9457 with a stable `code` and `params`; the client translates them. Long lists use cursor pagination and named filters. `Idempotency-Key` is honored on every unsafe method for 24 hours.
+- **API:** `/api/v1`, OpenAPI 3.1. Errors follow RFC 9457 with a stable `code` and `params`; the client translates them. Long lists use cursor pagination and named filters. `Idempotency-Key` is honored on every unsafe method for 24 hours. Routes that pass a request on to the node describe it in `modules/node-api.ts`, only for the document. The reference in `apps/docs` is written from the same document by `gen.ts`.
 - **Live events:** one WebSocket at `/api/v1/events` with topic subscriptions, each authorized separately and re-checked when permissions change. Events invalidate or patch the Query cache.
 - **One instance per database.** Every node holds a connection to exactly one process, and events stay in it. A single process handles 1,000 servers with room to spare (see the load test), so several instances are left for later.
 - **Sessions:** opaque 256-bit tokens, stored hashed, in a `__Host-` cookie with `HttpOnly`, `Secure` and `SameSite=Lax`. The token rotates on login and on privilege change. Unsafe requests and WebSocket upgrades must also pass an `Origin` check.

@@ -5,7 +5,6 @@ import {
   crashPolicy,
   featureLimits,
   type ImageSpec,
-  type ServerPermission,
   serverLimits,
   userQuota,
 } from '@airlink/schemas'
@@ -48,6 +47,7 @@ import { getSetting } from '../core/settings.ts'
 import { buildSpec, environment, previewStartup, resolveServer } from '../core/spec.ts'
 import { type Db, db } from '../db/index.ts'
 import { auditCsv, auditQuery, auditView, listAudit } from './audit.ts'
+import { nodeRoutes } from './node-api.ts'
 import { capacity, nodeQuery, placeServer } from './nodes.ts'
 
 const statuses = z.enum([
@@ -744,37 +744,6 @@ export async function power(
   })
 }
 
-/** Endpoints served by the daemon. The panel authorizes and relays; a browser may also call the node directly. */
-const nodeRoutes: [string, string, ServerPermission, string][] = [
-  ['GET', '/files', 'server.files.read', 'List a folder'],
-  ['GET', '/files/content', 'server.files.read', 'Read a text file'],
-  [
-    'PUT',
-    '/files/content',
-    'server.files.write',
-    'Write a file. Send If-Match to detect changes made elsewhere.',
-  ],
-  ['GET', '/files/download', 'server.files.read', 'Download a file, or several as an archive'],
-  ['GET', '/files/stat', 'server.files.read', 'Metadata of one path'],
-  ['GET', '/files/archive', 'server.files.read', 'List the contents of an archive'],
-  ['POST', '/files/mkdir', 'server.files.write', 'Create a folder'],
-  ['POST', '/files/move', 'server.files.write', 'Move or rename'],
-  ['POST', '/files/chmod', 'server.files.write', 'Change permissions'],
-  ['POST', '/files/delete', 'server.files.delete', 'Move to the recycle bin or delete permanently'],
-  ['GET', '/files/search', 'server.files.read', 'Search names and contents'],
-  ['GET', '/files/size', 'server.files.read', 'Total size of a folder'],
-  ['POST', '/files/uploads', 'server.files.write', 'Start or resume an upload'],
-  ['PATCH', '/files/uploads/:upload', 'server.files.write', 'Send the next part of an upload'],
-  ['DELETE', '/files/uploads/:upload', 'server.files.write', 'Discard an upload'],
-  ['GET', '/files/trash', 'server.files.read', 'Contents of the recycle bin'],
-  ['POST', '/files/trash/restore', 'server.files.write', 'Restore from the recycle bin'],
-  ['POST', '/files/trash/empty', 'server.files.delete', 'Empty the recycle bin'],
-  ['GET', '/files/versions', 'server.files.read', 'Earlier versions of a file'],
-  ['GET', '/files/versions/content', 'server.files.read', 'Read an earlier version'],
-  ['GET', '/console/log', 'server.console.read', 'Recent console output'],
-  ['GET', '/stats', 'server.console.read', 'Current resource usage'],
-  ['GET', '/processes', 'server.console.read', 'Running programs'],
-]
 export function relay(req: FastifyRequest, reply: FastifyReply, nodeId: string, path: string, token: string) {
   const {
     host: _h,
@@ -837,16 +806,19 @@ export default function servers(app: FastifyInstance) {
   const route = router(app, '/servers', 'Servers')
   const adm = router(app, '/admin/servers', 'Servers')
   const listQuery = pageQuery.extend({
-    /** `others`: servers of other people that you may open because of a role or a ticket. */
-    scope: z.enum(['mine', 'all', 'others']).default('mine'),
-    /** Websites are listed on their own. */
-    kind: z.enum(['server', 'site', 'all']).default('server'),
+    scope: z
+      .enum(['mine', 'all', 'others'])
+      .default('mine')
+      .describe('`others`: servers of other people that you may open because of a role or a ticket'),
+    kind: z
+      .enum(['server', 'site', 'all'])
+      .default('server')
+      .describe('`site`: websites, which are listed on their own'),
     status: z.string().optional(),
     nodeId: z.uuid().optional(),
     ownerId: z.uuid().optional(),
     imageId: z.uuid().optional(),
-    /** The id that a billing system gave the server. */
-    externalId: z.string().max(191).optional(),
+    externalId: z.string().max(191).optional().describe('The id that a billing system gave the server'),
     sort: z.enum(['name', 'created']).default('name'),
   })
   route('GET /', {
@@ -1395,11 +1367,12 @@ export default function servers(app: FastifyInstance) {
     scope.removeAllContentTypeParsers()
     scope.addContentTypeParser('*', (_r, _p, done) => done(null))
     const r = router(scope, '/servers', 'Files and console')
-    for (const [method, path, permission, text] of nodeRoutes) {
+    for (const [method, path, permission, text, docs] of nodeRoutes) {
       r(`${method as 'GET'} /:serverId${path}`, {
         summary: text,
         policy: { server: permission },
         raw: true,
+        docs,
         handler: ({ actor, access, req, reply }) => {
           const s = access.server
           const rest = req.url.slice(req.url.indexOf('/servers/') + 9).replace(/^[^/]+/, '')

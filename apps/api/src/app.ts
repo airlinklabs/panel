@@ -14,7 +14,7 @@ import { resolveActor } from './core/auth.ts'
 import { config, version } from './core/config.ts'
 import { ApiError } from './core/errors.ts'
 import { directOrigins, registerGateway } from './core/gateway.ts'
-import { routes } from './core/http.ts'
+import { type RouteDocs, routes } from './core/http.ts'
 import { setApp } from './core/internal.ts'
 import { log } from './core/log.ts'
 import { getSetting } from './core/settings.ts'
@@ -80,7 +80,12 @@ export async function buildApp(): Promise<FastifyInstance> {
       },
       components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } } },
     },
-    transform: jsonSchemaTransform,
+    // Routes that pass requests on describe them only for this document.
+    transform: ({ schema, ...r }) => {
+      const { docs, ...s } = (schema ?? {}) as { docs?: RouteDocs; response?: object }
+      const { about: _, ...d } = docs ?? {}
+      return jsonSchemaTransform({ ...r, schema: { ...s, ...d, response: { ...s.response, ...d.response } } })
+    },
     transformObject: jsonSchemaTransformObject,
   })
   await app.register(websocket, { options: { maxPayload: 16 * 1024 * 1024 } })

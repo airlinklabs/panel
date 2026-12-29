@@ -175,7 +175,7 @@
     "tags": [
      "Subdomains"
     ],
-    "description": "Requires `server.network.manage`.",
+    "description": "Requires `server.network.manage`. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -812,6 +812,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key.",
     "security": [],
     "responses": {
      "200": {
@@ -1025,6 +1026,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -1143,6 +1145,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 30 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -1248,6 +1251,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 20 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -1349,6 +1353,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "security": [
      {
       "bearer": []
@@ -1407,6 +1412,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Only for people who are signed in. API keys are refused. At most 20 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -1485,6 +1491,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -1605,6 +1612,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -1696,6 +1704,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "requestBody": {
      "required": true,
      "content": {
@@ -1772,6 +1781,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 20 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -1844,6 +1854,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 5 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -1922,6 +1933,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 20 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -2019,6 +2031,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -2097,6 +2110,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -2175,6 +2189,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -2615,6 +2630,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "requestBody": {
      "required": true,
      "content": {
@@ -2691,6 +2707,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -2773,6 +2790,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused. At most 5 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -3091,6 +3109,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "security": [
      {
       "bearer": []
@@ -3167,6 +3186,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "security": [
      {
       "bearer": []
@@ -3225,6 +3245,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "requestBody": {
      "required": true,
      "content": {
@@ -3321,6 +3342,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "security": [
      {
       "bearer": []
@@ -3494,6 +3516,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "requestBody": {
      "required": true,
      "content": {
@@ -3578,6 +3601,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "security": [
      {
       "bearer": []
@@ -3654,6 +3678,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "parameters": [
      {
       "schema": {
@@ -3724,6 +3749,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 30 requests per minute.",
     "security": [],
     "responses": {
      "200": {
@@ -3796,6 +3822,7 @@
     "tags": [
      "Authentication"
     ],
+    "description": "Works without a key. At most 30 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -4027,6 +4054,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "requestBody": {
      "required": true,
      "content": {
@@ -4871,6 +4899,7 @@
     "tags": [
      "Account"
     ],
+    "description": "At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -5005,6 +5034,7 @@
     "tags": [
      "Account"
     ],
+    "description": "At most 20 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -5099,6 +5129,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Works without a key.",
     "parameters": [
      {
       "schema": {
@@ -5229,6 +5260,7 @@
     "tags": [
      "Account"
     ],
+    "description": "At most 5 requests per minute.",
     "security": [
      {
       "bearer": []
@@ -5521,7 +5553,7 @@
     "tags": [
      "Audit"
     ],
-    "description": "Requires `admin.audit.read`.",
+    "description": "Requires `admin.audit.read`. At most 10 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -8341,7 +8373,7 @@
     "tags": [
      "Images"
     ],
-    "description": "Requires `admin.images.manage`.",
+    "description": "Requires `admin.images.manage`. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -11597,7 +11629,8 @@
       },
       "in": "query",
       "name": "scope",
-      "required": false
+      "required": false,
+      "description": "`others`: servers of other people that you may open because of a role or a ticket"
      },
      {
       "schema": {
@@ -11611,7 +11644,8 @@
       },
       "in": "query",
       "name": "kind",
-      "required": false
+      "required": false,
+      "description": "`site`: websites, which are listed on their own"
      },
      {
       "schema": {
@@ -11658,7 +11692,8 @@
       },
       "in": "query",
       "name": "externalId",
-      "required": false
+      "required": false,
+      "description": "The id that a billing system gave the server"
      },
      {
       "schema": {
@@ -12114,6 +12149,7 @@
     "tags": [
      "Servers"
     ],
+    "description": "At most 20 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -14807,6 +14843,7 @@
     "tags": [
      "Servers"
     ],
+    "description": "Works without a key. At most 120 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -16354,7 +16391,7 @@
     "tags": [
      "Servers"
     ],
-    "description": "Requires `server.activity.read`.",
+    "description": "Requires `server.activity.read`. At most 10 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -16817,7 +16854,7 @@
     "tags": [
      "Subusers"
     ],
-    "description": "Requires `server.users.manage`.",
+    "description": "Requires `server.users.manage`. At most 30 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -18734,7 +18771,7 @@
     "tags": [
      "Users"
     ],
-    "description": "Requires `admin.users.impersonate`.",
+    "description": "Requires `admin.users.impersonate`. At most 60 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -18844,6 +18881,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "security": [
      {
       "bearer": []
@@ -20007,7 +20045,7 @@
     "tags": [
      "Desktop"
     ],
-    "description": "Requires `server.files.read`.",
+    "description": "Requires `server.files.read`. Only for people who are signed in. API keys are refused.",
     "requestBody": {
      "required": true,
      "content": {
@@ -20113,7 +20151,7 @@
     "tags": [
      "Desktop"
     ],
-    "description": "Requires `server.console.read`.",
+    "description": "Requires `server.console.read`. Only for people who are signed in. API keys are refused.",
     "parameters": [
      {
       "schema": {
@@ -20199,6 +20237,7 @@
     "tags": [
      "Desktop"
     ],
+    "description": "Works without a key. At most 30 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -20327,6 +20366,7 @@
     "tags": [
      "Desktop"
     ],
+    "description": "Only for people who are signed in. API keys are refused. At most 30 requests per minute.",
     "security": [
      {
       "bearer": []
@@ -20401,6 +20441,7 @@
     "tags": [
      "Desktop"
     ],
+    "description": "Works without a key. At most 30 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -20516,6 +20557,7 @@
     "tags": [
      "Desktop"
     ],
+    "description": "Works without a key. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -20615,6 +20657,7 @@
     "tags": [
      "Desktop"
     ],
+    "description": "Only for people who are signed in. API keys are refused. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -20712,6 +20755,7 @@
     "tags": [
      "Desktop"
     ],
+    "description": "Only for people who are signed in. API keys are refused. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -20781,6 +20825,7 @@
     "tags": [
      "Desktop"
     ],
+    "description": "Only for people who are signed in. API keys are refused. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -20850,6 +20895,7 @@
     "tags": [
      "Desktop"
     ],
+    "description": "Works without a key. At most 120 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -21913,7 +21959,7 @@
     "tags": [
      "Backups"
     ],
-    "description": "Requires `server.backups.download`.",
+    "description": "Requires `server.backups.download`. At most 20 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -22643,7 +22689,7 @@
     "tags": [
      "Databases"
     ],
-    "description": "Requires `server.databases.manage`.",
+    "description": "Requires `server.databases.manage`. At most 20 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -23935,7 +23981,7 @@
     "tags": [
      "Databases"
     ],
-    "description": "Requires `server.databases.browse`.",
+    "description": "Requires `server.databases.browse`. At most 60 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -27190,7 +27236,7 @@
     "tags": [
      "Settings"
     ],
-    "description": "Requires `admin.settings.manage`.",
+    "description": "Requires `admin.settings.manage`. At most 5 requests per minute.",
     "security": [
      {
       "bearer": []
@@ -29527,7 +29573,7 @@
     "tags": [
      "Automations"
     ],
-    "description": "Requires `server.automations.manage`.",
+    "description": "Requires `server.automations.manage`. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -31122,6 +31168,7 @@
     "tags": [
      "Notifications"
     ],
+    "description": "At most 10 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -31742,7 +31789,7 @@
     "tags": [
      "Notifications"
     ],
-    "description": "Requires `admin.alerts.manage`.",
+    "description": "Requires `admin.alerts.manage`. At most 10 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -33568,7 +33615,7 @@
     "tags": [
      "Webhooks"
     ],
-    "description": "Requires `admin.settings.manage`.",
+    "description": "Requires `admin.settings.manage`. At most 20 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -33655,7 +33702,7 @@
     "tags": [
      "Webhooks"
     ],
-    "description": "Requires `admin.settings.manage`.",
+    "description": "Requires `admin.settings.manage`. At most 20 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -34429,7 +34476,7 @@
     "tags": [
      "Webhooks"
     ],
-    "description": "Requires `server.settings.update`.",
+    "description": "Requires `server.settings.update`. At most 20 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -34525,7 +34572,7 @@
     "tags": [
      "Webhooks"
     ],
-    "description": "Requires `server.settings.update`.",
+    "description": "Requires `server.settings.update`. At most 20 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -35421,7 +35468,7 @@
     "tags": [
      "Servers"
     ],
-    "description": "Requires `server.console.read`.",
+    "description": "Requires `server.console.read`. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -35530,6 +35577,7 @@
     "tags": [
      "Servers"
     ],
+    "description": "Works without a key. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -37451,6 +37499,7 @@
     "tags": [
      "Status"
     ],
+    "description": "Works without a key. At most 60 requests per minute.",
     "security": [],
     "responses": {
      "200": {
@@ -37781,6 +37830,7 @@
     "tags": [
      "Tickets"
     ],
+    "description": "At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -38473,6 +38523,7 @@
     "tags": [
      "Tickets"
     ],
+    "description": "At most 30 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -38891,7 +38942,7 @@
     "tags": [
      "Tickets"
     ],
-    "description": "Requires `admin.tickets.read`.",
+    "description": "Requires `admin.tickets.read`. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -40464,7 +40515,7 @@
     "tags": [
      "Git"
     ],
-    "description": "Requires `server.git.manage`.",
+    "description": "Requires `server.git.manage`. At most 20 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -41178,7 +41229,7 @@
     "tags": [
      "Websites"
     ],
-    "description": "Requires `server.startup.update`.",
+    "description": "Requires `server.startup.update`. At most 20 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -41448,7 +41499,7 @@
     "tags": [
      "Websites"
     ],
-    "description": "Requires `server.network.manage`.",
+    "description": "Requires `server.network.manage`. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -41619,7 +41670,7 @@
     "tags": [
      "Websites"
     ],
-    "description": "Requires `server.network.manage`.",
+    "description": "Requires `server.network.manage`. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -43035,6 +43086,7 @@
     "tags": [
      "Extensions"
     ],
+    "description": "Works without a key.",
     "parameters": [
      {
       "schema": {
@@ -43104,6 +43156,7 @@
     "tags": [
      "Extensions"
     ],
+    "description": "At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -44025,6 +44078,7 @@
     "tags": [
      "Minecraft"
     ],
+    "description": "At most 120 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -44459,7 +44513,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.files.read`.",
+    "description": "Requires `server.files.read`. At most 1200 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -44576,7 +44630,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.players.read`.",
+    "description": "Requires `server.players.read`. At most 60 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -45299,7 +45353,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.content.manage`.",
+    "description": "Requires `server.content.manage`. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -45515,7 +45569,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.content.read`.",
+    "description": "Requires `server.content.read`. At most 30 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -45906,7 +45960,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.content.read`.",
+    "description": "Requires `server.content.read`. At most 60 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -46060,7 +46114,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.content.read`.",
+    "description": "Requires `server.content.read`. At most 60 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -46206,7 +46260,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.content.read`.",
+    "description": "Requires `server.content.read`. At most 60 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -46342,7 +46396,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.content.manage`.",
+    "description": "Requires `server.content.manage`. At most 30 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -46491,7 +46545,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.content.manage`.",
+    "description": "Requires `server.content.manage`. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -46743,7 +46797,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.content.read`.",
+    "description": "Requires `server.content.read`. At most 20 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -47036,7 +47090,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.players.manage`.",
+    "description": "Requires `server.players.manage`. At most 120 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -47430,7 +47484,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.players.manage`.",
+    "description": "Requires `server.players.manage`. At most 60 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -49261,7 +49315,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.content.manage`.",
+    "description": "Requires `server.content.manage`. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -49485,7 +49539,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.content.manage`.",
+    "description": "Requires `server.content.manage`. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -49810,7 +49864,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.console.read`.",
+    "description": "Requires `server.console.read`. At most 30 requests per minute.",
     "parameters": [
      {
       "schema": {
@@ -49943,7 +49997,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.console.send`.",
+    "description": "Requires `server.console.send`. At most 5 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -50467,7 +50521,7 @@
     "tags": [
      "Minecraft"
     ],
-    "description": "Requires `server.content.manage`.",
+    "description": "Requires `server.content.manage`. At most 10 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -50949,6 +51003,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "security": [
      {
       "bearer": []
@@ -51056,6 +51111,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "parameters": [
      {
       "schema": {
@@ -51172,6 +51228,7 @@
     "tags": [
      "Account"
     ],
+    "description": "Only for people who are signed in. API keys are refused.",
     "parameters": [
      {
       "schema": {
@@ -52711,7 +52768,7 @@
     "tags": [
      "System"
     ],
-    "description": "Requires `admin.settings.manage`.",
+    "description": "Requires `admin.settings.manage`. At most 6 requests per minute.",
     "requestBody": {
      "required": true,
      "content": {
@@ -52960,7 +53017,7 @@
     "tags": [
      "System"
     ],
-    "description": "Requires `admin.settings.manage`.",
+    "description": "Requires `admin.settings.manage`. At most 6 requests per minute.",
     "security": [
      {
       "bearer": []
@@ -61480,6 +61537,15 @@
     "parameters": [
      {
       "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "path",
+      "required": false,
+      "description": "A folder. Without it, the folder of the server itself"
+     },
+     {
+      "schema": {
        "type": "string",
        "pattern": "^([0-9a-f]{8}|[0-9a-f-]{36})$"
       },
@@ -61494,6 +61560,97 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "entries": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "kind": {
+              "type": "string",
+              "enum": [
+               "file",
+               "dir",
+               "link",
+               "other"
+              ]
+             },
+             "size": {
+              "type": "number",
+              "description": "Bytes"
+             },
+             "mode": {
+              "type": "string",
+              "description": "Permissions, such as `644`"
+             },
+             "modified": {
+              "type": "number",
+              "description": "Unix time in milliseconds"
+             },
+             "target": {
+              "description": "Where a link points to",
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "etag": {
+              "type": "string",
+              "description": "Changes with every change of the file"
+             },
+             "protected": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "name",
+             "kind",
+             "size",
+             "mode",
+             "modified",
+             "target",
+             "etag"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "disk": {
+           "type": "object",
+           "properties": {
+            "used": {
+             "type": "number",
+             "description": "Bytes"
+            },
+            "limit": {
+             "type": "number",
+             "description": "Bytes"
+            }
+           },
+           "required": [
+            "used",
+            "limit"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "entries",
+          "disk"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -61543,8 +61700,17 @@
     "tags": [
      "Files and console"
     ],
-    "description": "Requires `server.files.read`.",
+    "description": "Up to 8 MB. The header `ETag` is the version of the file. Requires `server.files.read`.",
     "parameters": [
+     {
+      "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "description": "Path inside the folder of the server, such as `plugins/config.yml`"
+     },
      {
       "schema": {
        "type": "string",
@@ -61561,6 +61727,17 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "description": "The content"
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -61608,8 +61785,29 @@
     "tags": [
      "Files and console"
     ],
-    "description": "Requires `server.files.write`.",
+    "description": "Up to 8 MB. The body is the new content as it is. With `If-Match: <etag>`, a file that changed in the meantime is not overwritten and the answer is 412. With `If-None-Match: *`, only a new file is written. Requires `server.files.write`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "type": "string",
+        "description": "The content"
+       }
+      }
+     },
+     "description": "The content"
+    },
     "parameters": [
+     {
+      "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "description": "Path inside the folder of the server, such as `plugins/config.yml`"
+     },
      {
       "schema": {
        "type": "string",
@@ -61626,6 +61824,63 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "kind": {
+           "type": "string",
+           "enum": [
+            "file",
+            "dir",
+            "link",
+            "other"
+           ]
+          },
+          "size": {
+           "type": "number",
+           "description": "Bytes"
+          },
+          "mode": {
+           "type": "string",
+           "description": "Permissions, such as `644`"
+          },
+          "modified": {
+           "type": "number",
+           "description": "Unix time in milliseconds"
+          },
+          "target": {
+           "description": "Where a link points to",
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "etag": {
+           "type": "string",
+           "description": "Changes with every change of the file"
+          }
+         },
+         "required": [
+          "name",
+          "kind",
+          "size",
+          "mode",
+          "modified",
+          "target",
+          "etag"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -61675,8 +61930,35 @@
     "tags": [
      "Files and console"
     ],
-    "description": "Requires `server.files.read`.",
+    "description": "One file with `path`, or a ZIP archive with `root` and `paths`. Single files support `Range`. Requires `server.files.read`.",
     "parameters": [
+     {
+      "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "path",
+      "required": false,
+      "description": "Path inside the folder of the server, such as `plugins/config.yml`"
+     },
+     {
+      "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "root",
+      "required": false,
+      "description": "A folder. Without it, the folder of the server itself"
+     },
+     {
+      "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "paths",
+      "required": false,
+      "description": "JSON list of names in `root`, such as `[\"world\",\"logs\"]`"
+     },
      {
       "schema": {
        "type": "string",
@@ -61693,6 +61975,16 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -61746,6 +62038,15 @@
     "parameters": [
      {
       "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "description": "Path inside the folder of the server, such as `plugins/config.yml`"
+     },
+     {
+      "schema": {
        "type": "string",
        "pattern": "^([0-9a-f]{8}|[0-9a-f-]{36})$"
       },
@@ -61760,6 +62061,63 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "kind": {
+           "type": "string",
+           "enum": [
+            "file",
+            "dir",
+            "link",
+            "other"
+           ]
+          },
+          "size": {
+           "type": "number",
+           "description": "Bytes"
+          },
+          "mode": {
+           "type": "string",
+           "description": "Permissions, such as `644`"
+          },
+          "modified": {
+           "type": "number",
+           "description": "Unix time in milliseconds"
+          },
+          "target": {
+           "description": "Where a link points to",
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "etag": {
+           "type": "string",
+           "description": "Changes with every change of the file"
+          }
+         },
+         "required": [
+          "name",
+          "kind",
+          "size",
+          "mode",
+          "modified",
+          "target",
+          "etag"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -61813,6 +62171,15 @@
     "parameters": [
      {
       "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "description": "Path inside the folder of the server, such as `plugins/config.yml`"
+     },
+     {
+      "schema": {
        "type": "string",
        "pattern": "^([0-9a-f]{8}|[0-9a-f-]{36})$"
       },
@@ -61827,6 +62194,51 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "entries": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "size": {
+              "type": "number",
+              "description": "Bytes"
+             },
+             "dir": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "name",
+             "size",
+             "dir"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "truncated": {
+           "type": "boolean",
+           "description": "The archive has more than 5000 entries"
+          }
+         },
+         "required": [
+          "entries",
+          "truncated"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -61877,6 +62289,25 @@
      "Files and console"
     ],
     "description": "Requires `server.files.write`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "path": {
+          "type": "string",
+          "description": "Path inside the folder of the server, such as `plugins/config.yml`"
+         }
+        },
+        "required": [
+         "path"
+        ]
+       }
+      }
+     }
+    },
     "parameters": [
      {
       "schema": {
@@ -61894,6 +62325,9 @@
      }
     ],
     "responses": {
+     "204": {
+      "description": "Default Response"
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -61944,6 +62378,48 @@
      "Files and console"
     ],
     "description": "Requires `server.files.write`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "root": {
+          "default": "",
+          "description": "Folder that the paths start in",
+          "type": "string"
+         },
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "from": {
+             "type": "string"
+            },
+            "to": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "from",
+            "to"
+           ]
+          }
+         },
+         "overwrite": {
+          "default": false,
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "items"
+        ]
+       }
+      }
+     }
+    },
     "parameters": [
      {
       "schema": {
@@ -61961,6 +62437,9 @@
      }
     ],
     "responses": {
+     "204": {
+      "description": "Default Response"
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62011,6 +62490,45 @@
      "Files and console"
     ],
     "description": "Requires `server.files.write`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "root": {
+          "default": "",
+          "description": "Folder that the paths start in",
+          "type": "string"
+         },
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "path": {
+             "type": "string"
+            },
+            "mode": {
+             "type": "string",
+             "description": "Such as `755`"
+            }
+           },
+           "required": [
+            "path",
+            "mode"
+           ]
+          }
+         }
+        },
+        "required": [
+         "items"
+        ]
+       }
+      }
+     }
+    },
     "parameters": [
      {
       "schema": {
@@ -62028,6 +62546,9 @@
      }
     ],
     "responses": {
+     "204": {
+      "description": "Default Response"
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62078,6 +62599,36 @@
      "Files and console"
     ],
     "description": "Requires `server.files.delete`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "root": {
+          "default": "",
+          "description": "Folder that the paths start in",
+          "type": "string"
+         },
+         "paths": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "permanent": {
+          "default": false,
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "paths"
+        ]
+       }
+      }
+     }
+    },
     "parameters": [
      {
       "schema": {
@@ -62095,6 +62646,29 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "trash": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           },
+           "description": "Entries of the recycle bin"
+          }
+         },
+         "required": [
+          "trash"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62149,6 +62723,39 @@
      {
       "schema": {
        "type": "string",
+       "maxLength": 200
+      },
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "description": "What to look for"
+     },
+     {
+      "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "root",
+      "required": false,
+      "description": "A folder. Without it, the folder of the server itself"
+     },
+     {
+      "schema": {
+       "default": "false",
+       "type": "string",
+       "enum": [
+        "true",
+        "false"
+       ]
+      },
+      "in": "query",
+      "name": "content",
+      "required": false,
+      "description": "Also search in files up to 4 MB"
+     },
+     {
+      "schema": {
+       "type": "string",
        "pattern": "^([0-9a-f]{8}|[0-9a-f-]{36})$"
       },
       "in": "path",
@@ -62162,6 +62769,98 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "matches": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "kind": {
+              "type": "string",
+              "enum": [
+               "file",
+               "dir",
+               "link",
+               "other"
+              ]
+             },
+             "size": {
+              "type": "number",
+              "description": "Bytes"
+             },
+             "mode": {
+              "type": "string",
+              "description": "Permissions, such as `644`"
+             },
+             "modified": {
+              "type": "number",
+              "description": "Unix time in milliseconds"
+             },
+             "target": {
+              "description": "Where a link points to",
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "etag": {
+              "type": "string",
+              "description": "Changes with every change of the file"
+             },
+             "path": {
+              "type": "string"
+             },
+             "line": {
+              "type": [
+               "number",
+               "null"
+              ]
+             },
+             "text": {
+              "type": [
+               "string",
+               "null"
+              ]
+             }
+            },
+            "required": [
+             "name",
+             "kind",
+             "size",
+             "mode",
+             "modified",
+             "target",
+             "etag",
+             "path",
+             "line",
+             "text"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "truncated": {
+           "type": "boolean",
+           "description": "There is more than 300 matches or 20 seconds allow"
+          }
+         },
+         "required": [
+          "matches",
+          "truncated"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62215,6 +62914,15 @@
     "parameters": [
      {
       "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "path",
+      "required": false,
+      "description": "A folder. Without it, the folder of the server itself"
+     },
+     {
+      "schema": {
        "type": "string",
        "pattern": "^([0-9a-f]{8}|[0-9a-f-]{36})$"
       },
@@ -62229,6 +62937,30 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "bytes": {
+           "type": "number",
+           "description": "Bytes"
+          },
+          "entries": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "bytes",
+          "entries"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62278,7 +63010,40 @@
     "tags": [
      "Files and console"
     ],
-    "description": "Requires `server.files.write`.",
+    "description": "The same path, size and fingerprint continue an upload that was interrupted at `offset`. Requires `server.files.write`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "path": {
+          "type": "string",
+          "description": "Path inside the folder of the server, such as `plugins/config.yml`"
+         },
+         "size": {
+          "type": "number",
+          "description": "Bytes"
+         },
+         "overwrite": {
+          "default": false,
+          "type": "boolean"
+         },
+         "fingerprint": {
+          "default": "",
+          "description": "Your own mark for the file, such as its checksum",
+          "type": "string"
+         }
+        },
+        "required": [
+         "path",
+         "size"
+        ]
+       }
+      }
+     }
+    },
     "parameters": [
      {
       "schema": {
@@ -62296,6 +63061,35 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "offset": {
+           "type": "number",
+           "description": "Bytes that have already arrived"
+          },
+          "chunkSize": {
+           "type": "number",
+           "description": "Bytes to send with each request"
+          }
+         },
+         "required": [
+          "id",
+          "offset",
+          "chunkSize"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62345,7 +63139,19 @@
     "tags": [
      "Files and console"
     ],
-    "description": "Requires `server.files.write`.",
+    "description": "The body is the part itself. The header `Upload-Offset` says where it starts and has to be the last `offset`. The file appears when the last part has arrived. Requires `server.files.write`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "type": "string",
+        "description": "The content"
+       }
+      }
+     },
+     "description": "The content"
+    },
     "parameters": [
      {
       "schema": {
@@ -62371,6 +63177,29 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "offset": {
+           "type": "number"
+          },
+          "done": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "offset",
+          "done"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62444,6 +63273,9 @@
      }
     ],
     "responses": {
+     "204": {
+      "description": "Default Response"
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62511,6 +63343,63 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "path": {
+              "type": "string"
+             },
+             "size": {
+              "type": "number",
+              "description": "Bytes"
+             },
+             "kind": {
+              "type": "string"
+             },
+             "deletedAt": {
+              "type": "number",
+              "description": "Unix time in seconds"
+             },
+             "userId": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "path",
+             "size",
+             "kind",
+             "deletedAt",
+             "userId"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "retentionHours": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "items",
+          "retentionHours"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62561,6 +63450,25 @@
      "Files and console"
     ],
     "description": "Requires `server.files.write`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ids": {
+          "description": "Entries of the recycle bin",
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
     "parameters": [
      {
       "schema": {
@@ -62578,6 +63486,28 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "paths": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "required": [
+          "paths"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62627,7 +63557,26 @@
     "tags": [
      "Files and console"
     ],
-    "description": "Requires `server.files.delete`.",
+    "description": "Without `ids`, everything in it is deleted. Requires `server.files.delete`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ids": {
+          "description": "Entries of the recycle bin",
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
     "parameters": [
      {
       "schema": {
@@ -62645,6 +63594,9 @@
      }
     ],
     "responses": {
+     "204": {
+      "description": "Default Response"
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62698,6 +63650,15 @@
     "parameters": [
      {
       "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "description": "Path inside the folder of the server, such as `plugins/config.yml`"
+     },
+     {
+      "schema": {
        "type": "string",
        "pattern": "^([0-9a-f]{8}|[0-9a-f-]{36})$"
       },
@@ -62712,6 +63673,46 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "path": {
+            "type": "string"
+           },
+           "size": {
+            "type": "number",
+            "description": "Bytes"
+           },
+           "at": {
+            "type": "number",
+            "description": "Unix time in seconds"
+           },
+           "userId": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "id",
+           "path",
+           "size",
+           "at",
+           "userId"
+          ],
+          "additionalProperties": false
+         }
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62765,6 +63766,15 @@
     "parameters": [
      {
       "schema": {
+       "type": "string"
+      },
+      "in": "query",
+      "name": "id",
+      "required": true,
+      "description": "The version"
+     },
+     {
+      "schema": {
        "type": "string",
        "pattern": "^([0-9a-f]{8}|[0-9a-f-]{36})$"
       },
@@ -62779,6 +63789,17 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "description": "The content"
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62832,6 +63853,29 @@
     "parameters": [
      {
       "schema": {
+       "default": 5000,
+       "type": "integer",
+       "minimum": -9007199254740991,
+       "maximum": 9007199254740991
+      },
+      "in": "query",
+      "name": "lines",
+      "required": false
+     },
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "text"
+       ]
+      },
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "description": "Plain text without colors instead of JSON"
+     },
+     {
+      "schema": {
        "type": "string",
        "pattern": "^([0-9a-f]{8}|[0-9a-f-]{36})$"
       },
@@ -62846,6 +63890,52 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "lines": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "s": {
+              "type": "number",
+              "description": "Number of the line"
+             },
+             "t": {
+              "type": "number",
+              "description": "Unix time in milliseconds"
+             },
+             "x": {
+              "type": "string",
+              "description": "The text, with color codes"
+             },
+             "c": {
+              "description": "Code of a message from Airlink itself",
+              "type": "string"
+             }
+            },
+            "required": [
+             "s",
+             "t",
+             "x"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "lines"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62913,6 +64003,72 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "state": {
+           "type": "string"
+          },
+          "cpu": {
+           "type": "number",
+           "description": "Percent of one core"
+          },
+          "memory": {
+           "type": "number",
+           "description": "Bytes"
+          },
+          "disk": {
+           "type": "number",
+           "description": "Bytes"
+          },
+          "netRx": {
+           "type": "number",
+           "description": "Bytes per second"
+          },
+          "netTx": {
+           "type": "number",
+           "description": "Bytes per second"
+          },
+          "players": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "maxPlayers": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "startedAt": {
+           "description": "Unix time in seconds",
+           "type": [
+            "number",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "state",
+          "cpu",
+          "memory",
+          "disk",
+          "netRx",
+          "netTx",
+          "players",
+          "maxPlayers",
+          "startedAt"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {
@@ -62980,6 +64136,69 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "list": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "pid": {
+              "type": "number"
+             },
+             "parent": {
+              "type": "number"
+             },
+             "name": {
+              "type": "string"
+             },
+             "exe": {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "args": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "cpuMs": {
+              "type": "number",
+              "description": "Processor time so far, in milliseconds"
+             },
+             "memory": {
+              "type": "number",
+              "description": "Bytes"
+             }
+            },
+            "required": [
+             "pid",
+             "parent",
+             "name",
+             "exe",
+             "args",
+             "cpuMs",
+             "memory"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "list"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
      "4XX": {
       "description": "Default Response",
       "content": {

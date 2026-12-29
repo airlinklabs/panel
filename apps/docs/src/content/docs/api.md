@@ -4,9 +4,18 @@ title: API
 description: Everything the panel can do is in its API.
 ---
 
-The panel uses the same API that you can use. The [reference](../reference/servers/) lists all requests. Your panel has the description for tools (OpenAPI 3.1) at `/api/v1/openapi.json`.
+The panel uses the same API that you can use.
+
+- [Servers, files and console](../api-servers/): examples for what is needed most
+- [Live events](../api-events/): follow what happens instead of asking again and again
+- [All requests](../requests/): every address with the right it needs. The API reference in the menu has the details and an example for each
+- [Rights](../permissions/): what a key can be allowed to do
+
+Your panel has the description for tools (OpenAPI 3.1) at `/api/v1/openapi.json`. With it, Postman, Insomnia and generators for clients know every request.
 
 ## Sign in
+
+All addresses begin with the one of your panel and `/api/v1`. The examples use `PANEL` for the panel, such as `https://panel.example.com`, and `KEY` for the key.
 
 Create a key under **Account → API keys**. Choose what it can do, and if you want an expiry date and allowed IP addresses. A key can never do more than you can. It is shown only once.
 
@@ -14,9 +23,19 @@ Create a key under **Account → API keys**. Choose what it can do, and if you w
 curl -sS --fail-with-body "$PANEL/api/v1/servers" -H "Authorization: Bearer $KEY"
 ```
 
+Keys cannot change what protects the account: its password, email address, second factor and other keys. The reference says so at these requests.
+
+## Values
+
+- **IDs** are UUIDs. For a server, the short ID from the address bar works too, such as `1a2b3c4d`.
+- **Sizes** are in bytes, and a CPU of `100` is one core.
+- **Times** are in UTC, such as `2026-10-02T12:00:00.000Z`.
+- **Changes** with `PATCH` only need the fields that change.
+- Requests with a body need the header `Content-Type: application/json`.
+
 ## Lists
 
-Lists return `items` and `nextCursor`. Send it as `cursor` to get the next page, until it is `null`. `limit` is at most 100.
+Most lists return `items` and `nextCursor`. Send it as `cursor` to get the next page, until it is `null`. `limit` is at most 100.
 
 ```bash
 curl -sS --fail-with-body "$PANEL/api/v1/servers?limit=20&search=survival" -H "Authorization: Bearer $KEY" |
@@ -45,10 +64,13 @@ Errors follow RFC 9457. `code` never changes for the same problem, so use it in 
 | 409    | It does not fit the current state                     |
 | 422    | Something in the request is wrong                     |
 | 429    | Too many requests. Wait as long as `Retry-After` says |
+| 503    | The node of the server is offline                     |
+
+A key can send 600 requests per minute, unless the [configuration](../configuration/) says otherwise. Some requests have a lower limit of their own, which the reference shows. The headers `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` of each answer say where you are.
 
 ## Tasks
 
-Things that take longer return a `jobId`. Ask for its state:
+Things that take longer return a `jobId`. The task is over when its `status` is `succeeded`, `failed` or `cancelled`. If it failed, `errorCode` says why.
 
 ```bash
 SERVER_ID=$(curl -sS --fail-with-body "$PANEL/api/v1/servers" -H "Authorization: Bearer $KEY" | jq -r '.items[0].id')
@@ -59,24 +81,7 @@ curl -sS --fail-with-body "$PANEL/api/v1/jobs/$JOB_ID" -H "Authorization: Bearer
 
 ## Send a request again safely
 
-Add an `Idempotency-Key` with a value of your own to requests that create something. A repeated request with the same key returns the first answer.
-
-## Live events
-
-Open a WebSocket at `/api/v1/events` and say what you want to follow. Everything about your own account always comes.
-
-```js title="follow.mjs"
-const ws = new WebSocket(`${process.env.PANEL.replace(/^http/, 'ws')}/api/v1/events`, {
-  headers: { authorization: `Bearer ${process.env.KEY}` },
-})
-ws.onopen = () => ws.send(JSON.stringify({ subscribe: [`server:${process.env.SERVER_ID}`] }))
-ws.onmessage = (e) => {
-  const { topic, type, data } = JSON.parse(e.data)
-  console.log(topic, type, data)
-}
-```
-
-`headers` works in Node.js. Browsers use the login of the panel instead. To be called when something happens, use [webhooks](../webhooks/).
+Add an `Idempotency-Key` with a value of your own to requests that create something. For 24 hours, a repeated request with the same key returns the first answer instead of doing it twice. If the answer contained a secret, the repeated request fails with `already_processed`.
 
 ## Changes
 

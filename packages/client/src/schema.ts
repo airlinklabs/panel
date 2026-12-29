@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Claim a name
-         * @description Requires `server.network.manage`.
+         * @description Requires `server.network.manage`. At most 10 requests per minute.
          */
         post: operations["postServersServerIdSubdomains"];
         delete?: never;
@@ -99,7 +99,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the login page needs to know */
+        /**
+         * What the login page needs to know
+         * @description Works without a key.
+         */
         get: operations["getAuthConfig"];
         put?: never;
         post?: never;
@@ -118,7 +121,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create the first administrator */
+        /**
+         * Create the first administrator
+         * @description Works without a key. At most 10 requests per minute.
+         */
         post: operations["postAuthSetup"];
         delete?: never;
         options?: never;
@@ -135,7 +141,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Log in with a password */
+        /**
+         * Log in with a password
+         * @description Works without a key. At most 30 requests per minute.
+         */
         post: operations["postAuthLogin"];
         delete?: never;
         options?: never;
@@ -152,7 +161,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Finish a login with a TOTP or recovery code */
+        /**
+         * Finish a login with a TOTP or recovery code
+         * @description Works without a key. At most 20 requests per minute.
+         */
         post: operations["postAuthLoginSecondFactor"];
         delete?: never;
         options?: never;
@@ -169,7 +181,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Log out */
+        /**
+         * Log out
+         * @description Only for people who are signed in. API keys are refused.
+         */
         post: operations["postAuthLogout"];
         delete?: never;
         options?: never;
@@ -186,7 +201,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm identity for sensitive actions */
+        /**
+         * Confirm identity for sensitive actions
+         * @description Only for people who are signed in. API keys are refused. At most 20 requests per minute.
+         */
         post: operations["postAuthElevate"];
         delete?: never;
         options?: never;
@@ -203,7 +221,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create an account */
+        /**
+         * Create an account
+         * @description Works without a key. At most 10 requests per minute.
+         */
         post: operations["postAuthRegister"];
         delete?: never;
         options?: never;
@@ -218,7 +239,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Look up an invitation */
+        /**
+         * Look up an invitation
+         * @description Works without a key. At most 30 requests per minute.
+         */
         get: operations["getAuthInvite"];
         put?: never;
         post?: never;
@@ -237,7 +261,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Accept an invitation with the current account */
+        /**
+         * Accept an invitation with the current account
+         * @description Only for people who are signed in. API keys are refused.
+         */
         post: operations["postAuthInviteAccept"];
         delete?: never;
         options?: never;
@@ -254,7 +281,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm an email address */
+        /**
+         * Confirm an email address
+         * @description Works without a key. At most 20 requests per minute.
+         */
         post: operations["postAuthVerify"];
         delete?: never;
         options?: never;
@@ -271,7 +301,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Request a password reset */
+        /**
+         * Request a password reset
+         * @description Works without a key. At most 5 requests per minute.
+         */
         post: operations["postAuthPasswordForgot"];
         delete?: never;
         options?: never;
@@ -288,7 +321,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in with a link from a billing system or customer portal */
+        /**
+         * Sign in with a link from a billing system or customer portal
+         * @description Works without a key. At most 20 requests per minute.
+         */
         post: operations["postAuthLink"];
         delete?: never;
         options?: never;
@@ -305,7 +341,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Choose a new password with a reset token */
+        /**
+         * Choose a new password with a reset token
+         * @description Works without a key. At most 10 requests per minute.
+         */
         post: operations["postAuthPasswordReset"];
         delete?: never;
         options?: never;
@@ -320,7 +359,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Start a login with an external provider */
+        /**
+         * Start a login with an external provider
+         * @description Works without a key. At most 30 requests per minute.
+         */
         get: operations["getAuthOidcSlugStart"];
         put?: never;
         post?: never;
@@ -337,7 +379,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Return from an external provider */
+        /**
+         * Return from an external provider
+         * @description Works without a key. At most 30 requests per minute.
+         */
         get: operations["getAuthOidcSlugCallback"];
         put?: never;
         post?: never;
@@ -358,7 +403,10 @@ export interface paths {
         get: operations["getAccount"];
         put?: never;
         post?: never;
-        /** Delete this account */
+        /**
+         * Delete this account
+         * @description Only for people who are signed in. API keys are refused.
+         */
         delete: operations["deleteAccount"];
         options?: never;
         head?: never;
@@ -375,7 +423,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change the password and sign out other devices */
+        /**
+         * Change the password and sign out other devices
+         * @description Only for people who are signed in. API keys are refused. At most 10 requests per minute.
+         */
         post: operations["postAccountPassword"];
         delete?: never;
         options?: never;
@@ -392,7 +443,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change the email address */
+        /**
+         * Change the email address
+         * @description Only for people who are signed in. API keys are refused. At most 5 requests per minute.
+         */
         post: operations["postAccountEmail"];
         delete?: never;
         options?: never;
@@ -444,9 +498,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Begin TOTP setup */
+        /**
+         * Begin TOTP setup
+         * @description Only for people who are signed in. API keys are refused.
+         */
         post: operations["postAccountTotp"];
-        /** Turn off TOTP */
+        /**
+         * Turn off TOTP
+         * @description Only for people who are signed in. API keys are refused.
+         */
         delete: operations["deleteAccountTotp"];
         options?: never;
         head?: never;
@@ -462,7 +522,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Turn on TOTP and get recovery codes */
+        /**
+         * Turn on TOTP and get recovery codes
+         * @description Only for people who are signed in. API keys are refused.
+         */
         post: operations["postAccountTotpConfirm"];
         delete?: never;
         options?: never;
@@ -479,7 +542,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replace all recovery codes */
+        /**
+         * Replace all recovery codes
+         * @description Only for people who are signed in. API keys are refused.
+         */
         post: operations["postAccountRecoveryCodes"];
         delete?: never;
         options?: never;
@@ -497,7 +563,10 @@ export interface paths {
         /** List passkeys */
         get: operations["getAccountPasskeys"];
         put?: never;
-        /** Finish adding a passkey */
+        /**
+         * Finish adding a passkey
+         * @description Only for people who are signed in. API keys are refused.
+         */
         post: operations["postAccountPasskeys"];
         delete?: never;
         options?: never;
@@ -514,7 +583,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Begin adding a passkey */
+        /**
+         * Begin adding a passkey
+         * @description Only for people who are signed in. API keys are refused.
+         */
         post: operations["postAccountPasskeysOptions"];
         delete?: never;
         options?: never;
@@ -532,7 +604,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a passkey */
+        /**
+         * Remove a passkey
+         * @description Only for people who are signed in. API keys are refused.
+         */
         delete: operations["deleteAccountPasskeysId"];
         options?: never;
         head?: never;
@@ -548,7 +623,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Begin a passkey login */
+        /**
+         * Begin a passkey login
+         * @description Works without a key. At most 30 requests per minute.
+         */
         post: operations["postAuthPasskeyOptions"];
         delete?: never;
         options?: never;
@@ -565,7 +643,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Log in with a passkey */
+        /**
+         * Log in with a passkey
+         * @description Works without a key. At most 30 requests per minute.
+         */
         post: operations["postAuthPasskey"];
         delete?: never;
         options?: never;
@@ -583,7 +664,10 @@ export interface paths {
         /** List API keys */
         get: operations["getAccountApiKeys"];
         put?: never;
-        /** Create an API key. The key is shown once. */
+        /**
+         * Create an API key. The key is shown once.
+         * @description Only for people who are signed in. API keys are refused.
+         */
         post: operations["postAccountApiKeys"];
         delete?: never;
         options?: never;
@@ -702,7 +786,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set the profile picture */
+        /**
+         * Set the profile picture
+         * @description At most 10 requests per minute.
+         */
         put: operations["putAccountAvatar"];
         post?: never;
         /** Remove the profile picture */
@@ -721,7 +808,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload a picture for a server card or the look of the panel */
+        /**
+         * Upload a picture for a server card or the look of the panel
+         * @description At most 20 requests per minute.
+         */
         post: operations["postAccountPictures"];
         delete?: never;
         options?: never;
@@ -736,7 +826,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** An uploaded picture */
+        /**
+         * An uploaded picture
+         * @description Works without a key.
+         */
         get: operations["getPicturesPictureId"];
         put?: never;
         post?: never;
@@ -770,7 +863,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download all data stored about this account */
+        /**
+         * Download all data stored about this account
+         * @description At most 5 requests per minute.
+         */
         get: operations["getAccountExport"];
         put?: never;
         post?: never;
@@ -809,7 +905,7 @@ export interface paths {
         };
         /**
          * Export the activity log as CSV
-         * @description Requires `admin.audit.read`.
+         * @description Requires `admin.audit.read`. At most 10 requests per minute.
          */
         get: operations["getAdminAuditExport"];
         put?: never;
@@ -967,7 +1063,7 @@ export interface paths {
         put?: never;
         /**
          * Compare with the update URL
-         * @description Requires `admin.images.manage`.
+         * @description Requires `admin.images.manage`. At most 30 requests per minute.
          */
         post: operations["postAdminImagesImageIdCheckUpdate"];
         delete?: never;
@@ -1299,7 +1395,10 @@ export interface paths {
         /** List servers */
         get: operations["getServers"];
         put?: never;
-        /** Create a server within the account quota */
+        /**
+         * Create a server within the account quota
+         * @description At most 20 requests per minute.
+         */
         post: operations["postServers"];
         delete?: never;
         options?: never;
@@ -1564,7 +1663,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Use a download link */
+        /**
+         * Use a download link
+         * @description Works without a key. At most 120 requests per minute.
+         */
         get: operations["getDownloadLink"];
         put?: never;
         post?: never;
@@ -1789,7 +1891,7 @@ export interface paths {
         };
         /**
          * Export server activity as CSV
-         * @description Requires `server.activity.read`.
+         * @description Requires `server.activity.read`. At most 10 requests per minute.
          */
         get: operations["getServersServerIdActivityExport"];
         put?: never;
@@ -1835,7 +1937,7 @@ export interface paths {
         put?: never;
         /**
          * Invite someone to the server
-         * @description Requires `server.users.manage`.
+         * @description Requires `server.users.manage`. At most 30 requests per minute.
          */
         post: operations["postServersServerIdUsers"];
         delete?: never;
@@ -2069,7 +2171,7 @@ export interface paths {
         put?: never;
         /**
          * Create a link that signs this user in once, for billing systems and customer portals
-         * @description Requires `admin.users.impersonate`.
+         * @description Requires `admin.users.impersonate`. At most 60 requests per minute.
          */
         post: operations["postAdminUsersUserIdLoginLink"];
         delete?: never;
@@ -2087,7 +2189,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Return to your own account */
+        /**
+         * Return to your own account
+         * @description Only for people who are signed in. API keys are refused.
+         */
         post: operations["postAccountStopImpersonating"];
         delete?: never;
         options?: never;
@@ -2274,7 +2379,7 @@ export interface paths {
         put?: never;
         /**
          * Link that opens a file in the editor of the computer. It works once.
-         * @description Requires `server.files.read`.
+         * @description Requires `server.files.read`. Only for people who are signed in. API keys are refused.
          */
         post: operations["postServersServerIdDesktopEdit"];
         delete?: never;
@@ -2294,7 +2399,7 @@ export interface paths {
         put?: never;
         /**
          * Link that opens the console in a terminal window of the computer. It works once.
-         * @description Requires `server.console.read`.
+         * @description Requires `server.console.read`. Only for people who are signed in. API keys are refused.
          */
         post: operations["postServersServerIdDesktopConsole"];
         delete?: never;
@@ -2312,7 +2417,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Exchange a link for a key that only reaches files or the console and ends after 12 hours */
+        /**
+         * Exchange a link for a key that only reaches files or the console and ends after 12 hours
+         * @description Works without a key. At most 30 requests per minute.
+         */
         post: operations["postDesktopOpen"];
         delete?: never;
         options?: never;
@@ -2329,7 +2437,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Link that connects the desktop app of this computer. It works once. */
+        /**
+         * Link that connects the desktop app of this computer. It works once.
+         * @description Only for people who are signed in. API keys are refused. At most 30 requests per minute.
+         */
         post: operations["postDesktopConnect"];
         delete?: never;
         options?: never;
@@ -2346,7 +2457,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The desktop app exchanges the link for its key */
+        /**
+         * The desktop app exchanges the link for its key
+         * @description Works without a key. At most 30 requests per minute.
+         */
         post: operations["postDesktopConnectClaim"];
         delete?: never;
         options?: never;
@@ -2363,7 +2477,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The desktop app asks for access. Somebody has to agree in the browser. */
+        /**
+         * The desktop app asks for access. Somebody has to agree in the browser.
+         * @description Works without a key. At most 10 requests per minute.
+         */
         post: operations["postDesktopLinks"];
         delete?: never;
         options?: never;
@@ -2378,7 +2495,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Which device asks for access */
+        /**
+         * Which device asks for access
+         * @description Only for people who are signed in. API keys are refused. At most 30 requests per minute.
+         */
         get: operations["getDesktopLinksCode"];
         put?: never;
         post?: never;
@@ -2397,7 +2517,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Let the desktop app in */
+        /**
+         * Let the desktop app in
+         * @description Only for people who are signed in. API keys are refused. At most 30 requests per minute.
+         */
         post: operations["postDesktopLinksCodeApprove"];
         delete?: never;
         options?: never;
@@ -2414,7 +2537,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Do not let the desktop app in */
+        /**
+         * Do not let the desktop app in
+         * @description Only for people who are signed in. API keys are refused. At most 30 requests per minute.
+         */
         post: operations["postDesktopLinksCodeDeny"];
         delete?: never;
         options?: never;
@@ -2431,7 +2557,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The desktop app picks up its key. It works once. */
+        /**
+         * The desktop app picks up its key. It works once.
+         * @description Works without a key. At most 120 requests per minute.
+         */
         post: operations["postDesktopLinksClaim"];
         delete?: never;
         options?: never;
@@ -2573,7 +2702,7 @@ export interface paths {
         };
         /**
          * Download a backup as .tar.gz
-         * @description Requires `server.backups.download`.
+         * @description Requires `server.backups.download`. At most 20 requests per minute.
          */
         get: operations["getServersServerIdBackupsBackupIdDownload"];
         put?: never;
@@ -2647,7 +2776,7 @@ export interface paths {
         put?: never;
         /**
          * Create a database
-         * @description Requires `server.databases.manage`.
+         * @description Requires `server.databases.manage`. At most 20 requests per minute.
          */
         post: operations["postServersServerIdDatabases"];
         delete?: never;
@@ -2831,7 +2960,7 @@ export interface paths {
         put?: never;
         /**
          * Run one SQL statement, read-only unless stated otherwise
-         * @description Requires `server.databases.browse`.
+         * @description Requires `server.databases.browse`. At most 60 requests per minute.
          */
         post: operations["postServersServerIdDatabasesDatabaseIdQuery"];
         delete?: never;
@@ -3388,7 +3517,7 @@ export interface paths {
         put?: never;
         /**
          * Send a test message to yourself
-         * @description Requires `admin.settings.manage`.
+         * @description Requires `admin.settings.manage`. At most 5 requests per minute.
          */
         post: operations["postAdminSettingsMailTest"];
         delete?: never;
@@ -3528,7 +3657,7 @@ export interface paths {
         put?: never;
         /**
          * Run now, ignoring triggers and conditions
-         * @description Requires `server.automations.manage`.
+         * @description Requires `server.automations.manage`. At most 30 requests per minute.
          */
         post: operations["postServersServerIdAutomationsAutomationIdRun"];
         delete?: never;
@@ -3714,7 +3843,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send a test notification */
+        /**
+         * Send a test notification
+         * @description At most 10 requests per minute.
+         */
         post: operations["postNotificationsChannelsChannelIdTest"];
         delete?: never;
         options?: never;
@@ -3781,7 +3913,7 @@ export interface paths {
         put?: never;
         /**
          * Send a test notification
-         * @description Requires `admin.alerts.manage`.
+         * @description Requires `admin.alerts.manage`. At most 10 requests per minute.
          */
         post: operations["postAdminNotificationChannelsChannelIdTest"];
         delete?: never;
@@ -3997,7 +4129,7 @@ export interface paths {
         put?: never;
         /**
          * Send a test event
-         * @description Requires `admin.settings.manage`.
+         * @description Requires `admin.settings.manage`. At most 20 requests per minute.
          */
         post: operations["postAdminWebhooksWebhookIdTest"];
         delete?: never;
@@ -4017,7 +4149,7 @@ export interface paths {
         put?: never;
         /**
          * Send a delivery again
-         * @description Requires `admin.settings.manage`.
+         * @description Requires `admin.settings.manage`. At most 20 requests per minute.
          */
         post: operations["postAdminWebhooksWebhookIdDeliveriesDeliveryIdRetry"];
         delete?: never;
@@ -4105,7 +4237,7 @@ export interface paths {
         put?: never;
         /**
          * Send a test event
-         * @description Requires `server.settings.update`.
+         * @description Requires `server.settings.update`. At most 20 requests per minute.
          */
         post: operations["postServersServerIdWebhooksWebhookIdTest"];
         delete?: never;
@@ -4125,7 +4257,7 @@ export interface paths {
         put?: never;
         /**
          * Send a delivery again
-         * @description Requires `server.settings.update`.
+         * @description Requires `server.settings.update`. At most 20 requests per minute.
          */
         post: operations["postServersServerIdWebhooksWebhookIdDeliveriesDeliveryIdRetry"];
         delete?: never;
@@ -4239,7 +4371,7 @@ export interface paths {
         put?: never;
         /**
          * Share recent console output with secrets removed
-         * @description Requires `server.console.read`.
+         * @description Requires `server.console.read`. At most 10 requests per minute.
          */
         post: operations["postServersServerIdConsoleShare"];
         delete?: never;
@@ -4255,7 +4387,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read a shared console log */
+        /**
+         * Read a shared console log
+         * @description Works without a key. At most 30 requests per minute.
+         */
         get: operations["getSharedToken"];
         put?: never;
         post?: never;
@@ -4415,7 +4550,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Public status page */
+        /**
+         * Public status page
+         * @description Works without a key. At most 60 requests per minute.
+         */
         get: operations["getStatus"];
         put?: never;
         post?: never;
@@ -4435,7 +4573,10 @@ export interface paths {
         /** Tickets */
         get: operations["getTickets"];
         put?: never;
-        /** Open a ticket */
+        /**
+         * Open a ticket
+         * @description At most 10 requests per minute.
+         */
         post: operations["postTickets"];
         delete?: never;
         options?: never;
@@ -4470,7 +4611,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reply, or leave an internal note */
+        /**
+         * Reply, or leave an internal note
+         * @description At most 30 requests per minute.
+         */
         post: operations["postTicketsTicketIdMessages"];
         delete?: never;
         options?: never;
@@ -4540,7 +4684,7 @@ export interface paths {
         put?: never;
         /**
          * Check an attachment for malware
-         * @description Requires `admin.tickets.read`.
+         * @description Requires `admin.tickets.read`. At most 30 requests per minute.
          */
         post: operations["postTicketsTicketIdAttachmentsAttachmentIdScan"];
         delete?: never;
@@ -4769,7 +4913,7 @@ export interface paths {
         put?: never;
         /**
          * Deploy the newest or an earlier commit
-         * @description Requires `server.git.manage`.
+         * @description Requires `server.git.manage`. At most 20 requests per minute.
          */
         post: operations["postServersServerIdGitDeploy"];
         delete?: never;
@@ -4850,7 +4994,7 @@ export interface paths {
         put?: never;
         /**
          * Build the website and put it online. Fetches a connected repository first.
-         * @description Requires `server.startup.update`.
+         * @description Requires `server.startup.update`. At most 20 requests per minute.
          */
         post: operations["postServersServerIdSitePublish"];
         delete?: never;
@@ -4874,7 +5018,7 @@ export interface paths {
         put?: never;
         /**
          * Add an address to a website
-         * @description Requires `server.network.manage`.
+         * @description Requires `server.network.manage`. At most 10 requests per minute.
          */
         post: operations["postServersServerIdAddresses"];
         delete?: never;
@@ -4894,7 +5038,7 @@ export interface paths {
         put?: never;
         /**
          * Check the DNS records of an address. An own domain works once its TXT record is found.
-         * @description Requires `server.network.manage`.
+         * @description Requires `server.network.manage`. At most 30 requests per minute.
          */
         post: operations["postServersServerIdAddressesAddressIdCheck"];
         delete?: never;
@@ -5130,7 +5274,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Name, branding, theme and interface parts of plugins */
+        /**
+         * Name, branding, theme and interface parts of plugins
+         * @description Works without a key.
+         */
         get: operations["getAppearance"];
         put?: never;
         post?: never;
@@ -5149,7 +5296,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Report that an interface part failed */
+        /**
+         * Report that an interface part failed
+         * @description At most 10 requests per minute.
+         */
         post: operations["postExtensionsReport"];
         delete?: never;
         options?: never;
@@ -5272,7 +5422,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pictures of items */
+        /**
+         * Pictures of items
+         * @description At most 120 requests per minute.
+         */
         get: operations["getMinecraftItems"];
         put?: never;
         post?: never;
@@ -5362,7 +5515,7 @@ export interface paths {
         };
         /**
          * One region of 512×512 blocks as a picture
-         * @description Requires `server.files.read`.
+         * @description Requires `server.files.read`. At most 1200 requests per minute.
          */
         get: operations["getServersServerIdMinecraftMapTile"];
         put?: never;
@@ -5382,7 +5535,7 @@ export interface paths {
         };
         /**
          * Where online players are
-         * @description Requires `server.players.read`.
+         * @description Requires `server.players.read`. At most 60 requests per minute.
          */
         get: operations["getServersServerIdMinecraftMapPlayers"];
         put?: never;
@@ -5492,7 +5645,7 @@ export interface paths {
         put?: never;
         /**
          * Change software or version
-         * @description Requires `server.content.manage`.
+         * @description Requires `server.content.manage`. At most 10 requests per minute.
          */
         post: operations["postServersServerIdMinecraftSoftware"];
         delete?: never;
@@ -5532,7 +5685,7 @@ export interface paths {
         put?: never;
         /**
          * What a change would mean
-         * @description Requires `server.content.read`.
+         * @description Requires `server.content.read`. At most 30 requests per minute.
          */
         post: operations["postServersServerIdMinecraftSoftwareCheck"];
         delete?: never;
@@ -5590,7 +5743,7 @@ export interface paths {
         };
         /**
          * Search a content source
-         * @description Requires `server.content.read`.
+         * @description Requires `server.content.read`. At most 60 requests per minute.
          */
         get: operations["getServersServerIdMinecraftContentSearch"];
         put?: never;
@@ -5610,7 +5763,7 @@ export interface paths {
         };
         /**
          * Details and versions of a project
-         * @description Requires `server.content.read`.
+         * @description Requires `server.content.read`. At most 60 requests per minute.
          */
         get: operations["getServersServerIdMinecraftContentProject"];
         put?: never;
@@ -5632,7 +5785,7 @@ export interface paths {
         put?: never;
         /**
          * What an installation would do
-         * @description Requires `server.content.read`.
+         * @description Requires `server.content.read`. At most 60 requests per minute.
          */
         post: operations["postServersServerIdMinecraftContentPlan"];
         delete?: never;
@@ -5652,7 +5805,7 @@ export interface paths {
         put?: never;
         /**
          * Install or update with dependencies
-         * @description Requires `server.content.manage`.
+         * @description Requires `server.content.manage`. At most 30 requests per minute.
          */
         post: operations["postServersServerIdMinecraftContentInstall"];
         delete?: never;
@@ -5672,7 +5825,7 @@ export interface paths {
         put?: never;
         /**
          * Install a modpack
-         * @description Requires `server.content.manage`.
+         * @description Requires `server.content.manage`. At most 10 requests per minute.
          */
         post: operations["postServersServerIdMinecraftContentModpack"];
         delete?: never;
@@ -5710,7 +5863,7 @@ export interface paths {
         };
         /**
          * Available updates
-         * @description Requires `server.content.read`.
+         * @description Requires `server.content.read`. At most 20 requests per minute.
          */
         get: operations["getServersServerIdMinecraftUpdates"];
         put?: never;
@@ -5772,7 +5925,7 @@ export interface paths {
         put?: never;
         /**
          * Change inventory, health, level or place of a player
-         * @description Requires `server.players.manage`.
+         * @description Requires `server.players.manage`. At most 120 requests per minute.
          */
         post: operations["postServersServerIdMinecraftPlayersUuidEdit"];
         delete?: never;
@@ -5792,7 +5945,7 @@ export interface paths {
         put?: never;
         /**
          * Whitelist, operator, ban or kick
-         * @description Requires `server.players.manage`.
+         * @description Requires `server.players.manage`. At most 60 requests per minute.
          */
         post: operations["postServersServerIdMinecraftPlayersAction"];
         delete?: never;
@@ -6068,7 +6221,7 @@ export interface paths {
         put?: never;
         /**
          * Merge packs into one and host it. The first pack has the highest priority.
-         * @description Requires `server.content.manage`.
+         * @description Requires `server.content.manage`. At most 10 requests per minute.
          */
         post: operations["postServersServerIdMinecraftResourcepacksMerge"];
         delete?: never;
@@ -6088,7 +6241,7 @@ export interface paths {
         put?: never;
         /**
          * Take a pack from a store and host it
-         * @description Requires `server.content.manage`.
+         * @description Requires `server.content.manage`. At most 10 requests per minute.
          */
         post: operations["postServersServerIdMinecraftResourcepacksStore"];
         delete?: never;
@@ -6146,7 +6299,7 @@ export interface paths {
         };
         /**
          * Ticks per second and tick time
-         * @description Requires `server.console.read`.
+         * @description Requires `server.console.read`. At most 30 requests per minute.
          */
         get: operations["getServersServerIdMinecraftPerformance"];
         put?: never;
@@ -6168,7 +6321,7 @@ export interface paths {
         put?: never;
         /**
          * Record a profile with spark. The result is uploaded to spark.lucko.me.
-         * @description Requires `server.console.send`.
+         * @description Requires `server.console.send`. At most 5 requests per minute.
          */
         post: operations["postServersServerIdMinecraftPerformanceSpark"];
         delete?: never;
@@ -6228,7 +6381,7 @@ export interface paths {
         put?: never;
         /**
          * Run a guided setup. It undoes its changes if the check at the end fails.
-         * @description Requires `server.content.manage`.
+         * @description Requires `server.content.manage`. At most 10 requests per minute.
          */
         post: operations["postServersServerIdMinecraftSetupsSetup"];
         delete?: never;
@@ -6288,7 +6441,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List actions that an AI client wants to run */
+        /**
+         * List actions that an AI client wants to run
+         * @description Only for people who are signed in. API keys are refused.
+         */
         get: operations["getAccountApprovals"];
         put?: never;
         post?: never;
@@ -6305,7 +6461,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read one waiting action */
+        /**
+         * Read one waiting action
+         * @description Only for people who are signed in. API keys are refused.
+         */
         get: operations["getAccountApprovalsApprovalId"];
         put?: never;
         post?: never;
@@ -6324,7 +6483,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve or deny an action of an AI client */
+        /**
+         * Approve or deny an action of an AI client
+         * @description Only for people who are signed in. API keys are refused.
+         */
         post: operations["postAccountApprovalsApprovalIdDecision"];
         delete?: never;
         options?: never;
@@ -6483,7 +6645,7 @@ export interface paths {
         put?: never;
         /**
          * Move the panel to a domain with an automatic certificate. The old address keeps working if this fails.
-         * @description Requires `admin.settings.manage`.
+         * @description Requires `admin.settings.manage`. At most 6 requests per minute.
          */
         post: operations["postAdminSystemAddress"];
         delete?: never;
@@ -6523,7 +6685,7 @@ export interface paths {
         put?: never;
         /**
          * Look for updates now
-         * @description Requires `admin.settings.manage`.
+         * @description Requires `admin.settings.manage`. At most 6 requests per minute.
          */
         post: operations["postAdminSystemUpdatesCheck"];
         delete?: never;
@@ -7472,12 +7634,12 @@ export interface paths {
         };
         /**
          * Read a text file
-         * @description Requires `server.files.read`.
+         * @description Up to 8 MB. The header `ETag` is the version of the file. Requires `server.files.read`.
          */
         get: operations["getServersServerIdFilesContent"];
         /**
          * Write a file. Send If-Match to detect changes made elsewhere.
-         * @description Requires `server.files.write`.
+         * @description Up to 8 MB. The body is the new content as it is. With `If-Match: <etag>`, a file that changed in the meantime is not overwritten and the answer is 412. With `If-None-Match: *`, only a new file is written. Requires `server.files.write`.
          */
         put: operations["putServersServerIdFilesContent"];
         post?: never;
@@ -7496,7 +7658,7 @@ export interface paths {
         };
         /**
          * Download a file, or several as an archive
-         * @description Requires `server.files.read`.
+         * @description One file with `path`, or a ZIP archive with `root` and `paths`. Single files support `Range`. Requires `server.files.read`.
          */
         get: operations["getServersServerIdFilesDownload"];
         put?: never;
@@ -7678,7 +7840,7 @@ export interface paths {
         put?: never;
         /**
          * Start or resume an upload
-         * @description Requires `server.files.write`.
+         * @description The same path, size and fingerprint continue an upload that was interrupted at `offset`. Requires `server.files.write`.
          */
         post: operations["postServersServerIdFilesUploads"];
         delete?: never;
@@ -7706,7 +7868,7 @@ export interface paths {
         head?: never;
         /**
          * Send the next part of an upload
-         * @description Requires `server.files.write`.
+         * @description The body is the part itself. The header `Upload-Offset` says where it starts and has to be the last `offset`. The file appears when the last part has arrived. Requires `server.files.write`.
          */
         patch: operations["patchServersServerIdFilesUploadsUpload"];
         trace?: never;
@@ -7762,7 +7924,7 @@ export interface paths {
         put?: never;
         /**
          * Empty the recycle bin
-         * @description Requires `server.files.delete`.
+         * @description Without `ids`, everything in it is deleted. Requires `server.files.delete`.
          */
         post: operations["postServersServerIdFilesTrashEmpty"];
         delete?: never;
@@ -12593,12 +12755,15 @@ export interface operations {
                 cursor?: string;
                 limit?: number;
                 search?: string;
+                /** @description `others`: servers of other people that you may open because of a role or a ticket */
                 scope?: "mine" | "all" | "others";
+                /** @description `site`: websites, which are listed on their own */
                 kind?: "server" | "site" | "all";
                 status?: string;
                 nodeId?: string;
                 ownerId?: string;
                 imageId?: string;
+                /** @description The id that a billing system gave the server */
                 externalId?: string;
                 sort?: "name" | "created";
             };
@@ -32231,7 +32396,10 @@ export interface operations {
     };
     getServersServerIdFiles: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A folder. Without it, the folder of the server itself */
+                path?: string;
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -32240,6 +32408,38 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entries: {
+                            name: string;
+                            /** @enum {string} */
+                            kind: "file" | "dir" | "link" | "other";
+                            /** @description Bytes */
+                            size: number;
+                            /** @description Permissions, such as `644` */
+                            mode: string;
+                            /** @description Unix time in milliseconds */
+                            modified: number;
+                            /** @description Where a link points to */
+                            target: string | null;
+                            /** @description Changes with every change of the file */
+                            etag: string;
+                            protected?: boolean;
+                        }[];
+                        disk: {
+                            /** @description Bytes */
+                            used: number;
+                            /** @description Bytes */
+                            limit: number;
+                        };
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32261,7 +32461,10 @@ export interface operations {
     };
     getServersServerIdFilesContent: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Path inside the folder of the server, such as `plugins/config.yml` */
+                path: string;
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -32270,6 +32473,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32291,15 +32503,46 @@ export interface operations {
     };
     putServersServerIdFilesContent: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Path inside the folder of the server, such as `plugins/config.yml` */
+                path: string;
+            };
             header?: never;
             path: {
                 serverId: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description The content */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        name: string;
+                        /** @enum {string} */
+                        kind: "file" | "dir" | "link" | "other";
+                        /** @description Bytes */
+                        size: number;
+                        /** @description Permissions, such as `644` */
+                        mode: string;
+                        /** @description Unix time in milliseconds */
+                        modified: number;
+                        /** @description Where a link points to */
+                        target: string | null;
+                        /** @description Changes with every change of the file */
+                        etag: string;
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32321,7 +32564,14 @@ export interface operations {
     };
     getServersServerIdFilesDownload: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Path inside the folder of the server, such as `plugins/config.yml` */
+                path?: string;
+                /** @description A folder. Without it, the folder of the server itself */
+                root?: string;
+                /** @description JSON list of names in `root`, such as `["world","logs"]` */
+                paths?: string;
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -32330,6 +32580,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32351,7 +32610,10 @@ export interface operations {
     };
     getServersServerIdFilesStat: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Path inside the folder of the server, such as `plugins/config.yml` */
+                path: string;
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -32360,6 +32622,29 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        name: string;
+                        /** @enum {string} */
+                        kind: "file" | "dir" | "link" | "other";
+                        /** @description Bytes */
+                        size: number;
+                        /** @description Permissions, such as `644` */
+                        mode: string;
+                        /** @description Unix time in milliseconds */
+                        modified: number;
+                        /** @description Where a link points to */
+                        target: string | null;
+                        /** @description Changes with every change of the file */
+                        etag: string;
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32381,7 +32666,10 @@ export interface operations {
     };
     getServersServerIdFilesArchive: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Path inside the folder of the server, such as `plugins/config.yml` */
+                path: string;
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -32390,6 +32678,24 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entries: {
+                            name: string;
+                            /** @description Bytes */
+                            size: number;
+                            dir: boolean;
+                        }[];
+                        /** @description The archive has more than 5000 entries */
+                        truncated: boolean;
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32418,8 +32724,22 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Path inside the folder of the server, such as `plugins/config.yml` */
+                    path: string;
+                };
+            };
+        };
         responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32448,8 +32768,31 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Folder that the paths start in
+                     * @default
+                     */
+                    root?: string;
+                    items: {
+                        from: string;
+                        to: string;
+                    }[];
+                    /** @default false */
+                    overwrite?: boolean;
+                };
+            };
+        };
         responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32478,8 +32821,30 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Folder that the paths start in
+                     * @default
+                     */
+                    root?: string;
+                    items: {
+                        path: string;
+                        /** @description Such as `755` */
+                        mode: string;
+                    }[];
+                };
+            };
+        };
         responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32508,8 +32873,33 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Folder that the paths start in
+                     * @default
+                     */
+                    root?: string;
+                    paths: string[];
+                    /** @default false */
+                    permanent?: boolean;
+                };
+            };
+        };
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Entries of the recycle bin */
+                        trash: string[];
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32531,7 +32921,14 @@ export interface operations {
     };
     getServersServerIdFilesSearch: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description What to look for */
+                q: string;
+                /** @description A folder. Without it, the folder of the server itself */
+                root?: string;
+                /** @description Also search in files up to 4 MB */
+                content?: "true" | "false";
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -32540,6 +32937,36 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        matches: {
+                            name: string;
+                            /** @enum {string} */
+                            kind: "file" | "dir" | "link" | "other";
+                            /** @description Bytes */
+                            size: number;
+                            /** @description Permissions, such as `644` */
+                            mode: string;
+                            /** @description Unix time in milliseconds */
+                            modified: number;
+                            /** @description Where a link points to */
+                            target: string | null;
+                            /** @description Changes with every change of the file */
+                            etag: string;
+                            path: string;
+                            line: number | null;
+                            text: string | null;
+                        }[];
+                        /** @description There is more than 300 matches or 20 seconds allow */
+                        truncated: boolean;
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32561,7 +32988,10 @@ export interface operations {
     };
     getServersServerIdFilesSize: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A folder. Without it, the folder of the server itself */
+                path?: string;
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -32570,6 +33000,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Bytes */
+                        bytes: number;
+                        entries: number;
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32598,8 +33041,39 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Path inside the folder of the server, such as `plugins/config.yml` */
+                    path: string;
+                    /** @description Bytes */
+                    size: number;
+                    /** @default false */
+                    overwrite?: boolean;
+                    /**
+                     * @description Your own mark for the file, such as its checksum
+                     * @default
+                     */
+                    fingerprint?: string;
+                };
+            };
+        };
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @description Bytes that have already arrived */
+                        offset: number;
+                        /** @description Bytes to send with each request */
+                        chunkSize: number;
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32632,6 +33106,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
             "4XX": {
                 headers: {
                     [name: string]: unknown;
@@ -32660,8 +33141,25 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description The content */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        offset: number;
+                        done: boolean;
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32693,6 +33191,27 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            path: string;
+                            /** @description Bytes */
+                            size: number;
+                            kind: string;
+                            /** @description Unix time in seconds */
+                            deletedAt: number;
+                            userId: string;
+                        }[];
+                        retentionHours: number;
+                    };
+                };
+            };
+            /** @description Default Response */
             "4XX": {
                 headers: {
                     [name: string]: unknown;
@@ -32720,8 +33239,26 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Entries of the recycle bin */
+                    ids?: string[];
+                };
+            };
+        };
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        paths: string[];
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32750,8 +33287,22 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Entries of the recycle bin */
+                    ids?: string[];
+                };
+            };
+        };
         responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32773,7 +33324,10 @@ export interface operations {
     };
     getServersServerIdFilesVersions: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Path inside the folder of the server, such as `plugins/config.yml` */
+                path: string;
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -32782,6 +33336,23 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        path: string;
+                        /** @description Bytes */
+                        size: number;
+                        /** @description Unix time in seconds */
+                        at: number;
+                        userId: string;
+                    }[];
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32803,7 +33374,10 @@ export interface operations {
     };
     getServersServerIdFilesVersionsContent: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The version */
+                id: string;
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -32812,6 +33386,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32833,7 +33416,11 @@ export interface operations {
     };
     getServersServerIdConsoleLog: {
         parameters: {
-            query?: never;
+            query?: {
+                lines?: number;
+                /** @description Plain text without colors instead of JSON */
+                format?: "text";
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -32842,6 +33429,26 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        lines: {
+                            /** @description Number of the line */
+                            s: number;
+                            /** @description Unix time in milliseconds */
+                            t: number;
+                            /** @description The text, with color codes */
+                            x: string;
+                            /** @description Code of a message from Airlink itself */
+                            c?: string;
+                        }[];
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {
@@ -32873,6 +33480,31 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        state: string;
+                        /** @description Percent of one core */
+                        cpu: number;
+                        /** @description Bytes */
+                        memory: number;
+                        /** @description Bytes */
+                        disk: number;
+                        /** @description Bytes per second */
+                        netRx: number;
+                        /** @description Bytes per second */
+                        netTx: number;
+                        players: number | null;
+                        maxPlayers: number | null;
+                        /** @description Unix time in seconds */
+                        startedAt: number | null;
+                    };
+                };
+            };
+            /** @description Default Response */
             "4XX": {
                 headers: {
                     [name: string]: unknown;
@@ -32902,6 +33534,27 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        list: {
+                            pid: number;
+                            parent: number;
+                            name: string;
+                            exe: string | null;
+                            args: string[];
+                            /** @description Processor time so far, in milliseconds */
+                            cpuMs: number;
+                            /** @description Bytes */
+                            memory: number;
+                        }[];
+                    };
+                };
+            };
             /** @description Default Response */
             "4XX": {
                 headers: {

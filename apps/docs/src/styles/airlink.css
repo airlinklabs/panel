@@ -10,3 +10,7 @@
   --sl-color-accent: #47566b;
   --sl-color-accent-high: #1b2430;
 }
+/* Long addresses in the list of requests. */
+.sl-markdown-content td br + code {
+  overflow-wrap: anywhere;
+}

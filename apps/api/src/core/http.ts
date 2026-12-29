@@ -47,6 +47,15 @@ export interface Ctx<P, Pa, Q, B> {
   reply: FastifyReply
 }
 
+/** Describes a `raw` route in the API document. Nothing here is checked when a request arrives. */
+export interface RouteDocs {
+  about?: string
+  querystring?: S
+  body?: S
+  consumes?: string[]
+  response?: Record<number, S | { content: Record<string, { schema: S }> }>
+}
+
 export interface RouteDef<P extends Policy, Pa, Q, B, R> {
   summary: string
   policy: P
@@ -60,6 +69,7 @@ export interface RouteDef<P extends Policy, Pa, Q, B, R> {
   rate?: number
   hidden?: boolean
   raw?: boolean
+  docs?: RouteDocs
   /** The answer contains a secret shown once, so it is never kept for idempotent replays. */
   secret?: boolean
   bodyLimit?: number
@@ -75,6 +85,19 @@ declare module 'fastify' {
     /** The password came from the installer and has to be replaced before anything else. */
     firstPassword: boolean
   }
+}
+
+/** What the API document says about a route besides its input and output. */
+function describe(policy: Policy, rate?: number, about?: string) {
+  const list = [
+    about,
+    'public' in policy && 'Works without a key.',
+    'server' in policy && policy.server !== true && `Requires \`${policy.server}\`.`,
+    'admin' in policy && `Requires \`${policy.admin}\`.`,
+    'noApiKey' in policy && policy.noApiKey && 'Only for people who are signed in. API keys are refused.',
+    rate && `At most ${rate} ${rate === 1 ? 'request' : 'requests'} per minute.`,
+  ].filter(Boolean)
+  return list.length ? list.join(' ') : undefined
 }
 
 const buckets = new Map<string, { n: number; reset: number }>()
@@ -144,12 +167,8 @@ export function router(app: FastifyInstance, prefix: string, tag: string) {
         tags: [tag],
         summary: def.summary,
         hide: def.hidden,
-        description:
-          'server' in policy && policy.server !== true
-            ? `Requires \`${policy.server}\`.`
-            : 'admin' in policy
-              ? `Requires \`${policy.admin}\`.`
-              : undefined,
+        description: describe(policy, def.rate, def.docs?.about),
+        docs: def.docs,
         operationId: `${method.toLowerCase()}${url.replace('/api/v1', '').replace(/[:/_-]+(\w)?/g, (_, c) => (c ?? '').toUpperCase())}`,
         security: 'public' in policy ? [] : [{ bearer: [] }],
         ...(names.length ? { params } : {}),
