@@ -1,6 +1,6 @@
 import { serverPermissions } from '@airlink/schemas/permissions'
 import type { Item, Result } from '../lib/api.ts'
-import { ago, GB, id, MB, noise, publish, wave } from './core.ts'
+import { ago, GB, id, MB, nextMonth, noise, publish, wave } from './core.ts'
 
 export type Server = Result<'/servers/{serverId}'>
 export type Job = Item<Result<'/jobs'>>
@@ -307,6 +307,7 @@ const server = (
       io: 500,
       pids: 512,
       network: 0,
+      traffic: { max: 0, count: 'both', after: 'slow', slow: 1_000_000 },
       cpuset: '',
       oomKill: true,
     },
@@ -316,6 +317,7 @@ const server = (
     prefs: { favorite: false, folderId: null, tags: [], position: 0 },
     background: '',
     ownBackground: '',
+    traffic: { received: 12 * GB, sent: 41 * GB, used: 53 * GB, over: false, resetsAt: nextMonth() },
     createdAt: ago(60 * 24 * 90),
     permissions: Object.keys(serverPermissions),
     featureLimits: { databases: 3, backups: 7, allocations: 4, subdomains: 1, locked: [], siteTypes: null },

@@ -958,6 +958,17 @@ export interface TotpSecrets {
   user_id: string;
 }
 
+export interface Traffic {
+  kind: string;
+  over: Generated<boolean>;
+  period: Timestamp;
+  rx: Generated<Int8>;
+  seen_rx: Int8;
+  seen_tx: Int8;
+  subject_id: string;
+  tx: Generated<Int8>;
+}
+
 export interface UserRoles {
   id: string;
   role_id: string;
@@ -1133,6 +1144,7 @@ export interface Vms {
   status: Generated<string>;
   suspend_reason: string | null;
   suspended_at: Timestamp | null;
+  traffic: Generated<Json>;
   uefi: Generated<boolean>;
   updated_at: Generated<Timestamp>;
   vcpus: number;
@@ -1283,6 +1295,7 @@ export interface DB {
   ticket_messages: TicketMessages;
   tickets: Tickets;
   totp_secrets: TotpSecrets;
+  traffic: Traffic;
   user_roles: UserRoles;
   users: Users;
   vm_addresses: VmAddresses;

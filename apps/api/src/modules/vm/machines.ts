@@ -1,5 +1,6 @@
 import {
   changeOf,
+  trafficLimit,
   vmBackupPlan,
   vmCloud,
   vmDiskSize,
@@ -26,6 +27,7 @@ import { type Actor, canAdmin, nodeScope } from '../../core/policy.ts'
 import { publicAddress } from '../../core/tunnel.ts'
 import { db } from '../../db/index.ts'
 import { history } from '../metrics.ts'
+import { checkTraffic, trafficView, viewTraffic } from '../traffic.ts'
 import { addressing, type StoredCloud, sha512crypt } from './cloudinit.ts'
 import {
   assertIdle,
@@ -123,6 +125,9 @@ const detail = summary.extend({
     .nullable(),
   firewall: vmFirewall,
   limits: vmLimits,
+  /** The limit for a month, and `traffic` what was used of it. */
+  trafficLimit,
+  traffic: trafficView,
   backup: vmBackupPlan,
   createdAt: iso,
 })
@@ -181,6 +186,7 @@ export const createVm = z.object({
   uefi: z.boolean().default(false),
   firewall: vmFirewall.prefault({}),
   limits: vmLimits.prefault({}),
+  trafficLimit: trafficLimit.prefault({}),
   /** Memory and CPU that others have booked do not matter, for machines that take turns. Storage does. */
   shared: z.boolean().default(false),
   /** Give the machine a name by the rule of its node. */
@@ -259,6 +265,7 @@ async function create(actor: Actor, b: z.output<typeof createVm>) {
         memory: b.memory,
         cpu_percent: b.cpuPercent,
         network_bps: b.network,
+        traffic: JSON.stringify(b.trafficLimit),
         mac: newMac(),
         uefi: b.uefi,
         image_id: image.kind === 'cloud' ? image.id : null,
@@ -523,6 +530,8 @@ export default function machines(app: FastifyInstance) {
           : null,
         firewall: vmFirewall.parse(v.firewall),
         limits: limitsOf(v.limits),
+        trafficLimit: trafficLimit.parse(v.traffic ?? {}),
+        traffic: await viewTraffic(v.id, v.traffic),
         backup: vmBackupPlan.parse(v.backup),
         createdAt: v.created_at,
       }
@@ -545,6 +554,7 @@ export default function machines(app: FastifyInstance) {
         .optional(),
       uefi: z.boolean().optional(),
       limits: changeOf(vmLimits).optional(),
+      trafficLimit: changeOf(trafficLimit).optional(),
     }),
     handler: async ({ actor, params, body: b }) => {
       const { name, ...rest } = b
@@ -577,11 +587,17 @@ export default function machines(app: FastifyInstance) {
           ...(b.cpuPercent !== undefined ? { cpu_percent: b.cpuPercent } : {}),
           ...(b.network !== undefined ? { network_bps: b.network } : {}),
           ...(b.uefi !== undefined ? { uefi: b.uefi } : {}),
+          ...(b.trafficLimit
+            ? {
+                traffic: JSON.stringify({ ...trafficLimit.parse(vm.traffic ?? {}), ...b.trafficLimit }),
+              }
+            : {}),
           ...(b.limits ? { limits: JSON.stringify({ ...vmLimits.parse(vm.limits), ...b.limits }) } : {}),
         })
         .where('id', '=', vm.id)
         .execute()
       if (b.ownerId && b.ownerId !== vm.owner_id) closeScreens(vm.node_id, vm.id, vm.owner_id)
+      if (b.trafficLimit) await checkTraffic('vm', [vm.id], false)
       await changed(actor, vm, 'update', b)
     },
   })

@@ -5,6 +5,7 @@ import { defineCron } from '../core/jobs.ts'
 import { getSetting } from '../core/settings.ts'
 import { db } from '../db/index.ts'
 import { usage } from './servers.ts'
+import { recordTraffic } from './traffic.ts'
 
 const safe = (n: number, max = Number.MAX_SAFE_INTEGER) =>
   Number.isFinite(n) ? Math.min(max, Math.max(0, n)) : 0
@@ -46,6 +47,13 @@ onNode('metrics', async (nodeId, m) => {
       players: u.players,
     })
   }
+  // Older daemons do not send it.
+  await recordTraffic(
+    'server',
+    (m.traffic ?? [])
+      .filter((t) => mine.has(t.serverId))
+      .map((t) => ({ id: t.serverId, rx: t.rx, tx: t.tx })),
+  )
   if (m.node) {
     const n = m.node
     rows.push({

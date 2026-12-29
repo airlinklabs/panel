@@ -74,6 +74,12 @@ Every change by a person, API key, plugin or automation is listed, with the addr
 
 Click the pencil at the top of a server, or choose **Edit** in its menu under **Admin → Servers**. There you change what was set when it was created: name, owner, egg, limits, available features, runtime, start command and variables. To change the node, choose **Move to another node** in the same menu.
 
+### Speed and traffic
+
+Among the limits of a server you find **Network speed in Mbit/s**, for each direction, and **Traffic per month**. When the traffic of a month is used up, the node slows the network of the server down or switches it off, whichever you choose. The owner gets a message. On the first day of the next month (UTC) it works normally again. The page **Network** of the server shows how much was used.
+
+Both need the program `tc` and the firewall of the daemon on the node, which is on by default. The daemon has to be as new as the panel. [Virtual machines](../virtual-machines/#speed-and-traffic) have the same settings.
+
 After you change the egg, the files stay. The start command and the runtime follow the new egg if you had not changed them.
 
 ## Backgrounds of server cards

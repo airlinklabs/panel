@@ -2,7 +2,7 @@ import type { VmFirewall, VmNaming } from '@airlink/schemas'
 import { Link, useParams } from '@tanstack/react-router'
 import { Trash2 } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
-import { GiB, NumberInput, SizeInput } from '../app/inputs.tsx'
+import { GiB, NumberInput, SizeInput, TrafficNote, TrafficUse } from '../app/inputs.tsx'
 import { showJob } from '../app/jobs.tsx'
 import { Slot } from '../app/plugins.tsx'
 import { useMe } from '../app/session.tsx'
@@ -156,6 +156,7 @@ function Frame({ children }: { children: (v: VmDetail) => ReactNode }) {
             <span className="font-mono text-sm wrap-anywhere">{v.stat.error}</span>
           </Note>
         )}
+        <TrafficNote use={v.traffic} limit={v.trafficLimit} />
         <Slot name="vm.top" vm={v} />
       </div>
       {children(v)}
@@ -201,6 +202,7 @@ function OverviewBody({ v }: { v: VmDetail }) {
                   <Meter value={value} max={max} label={label} plain />
                 </div>
               ))}
+              <TrafficUse use={v.traffic} limit={v.trafficLimit} />
             </div>
           </Panel>
           <VmLogin v={v} />

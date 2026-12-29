@@ -3,7 +3,14 @@ import { ArrowDown, ArrowUp, Globe, Plus, ScrollText, Settings, Shield, Star, Tr
 import { useEffect, useState } from 'react'
 import { ActivityList } from '../../app/activity.tsx'
 import { Avatar } from '../../app/avatar.tsx'
-import { Lines, NumberInput, type Variable, VariableField } from '../../app/inputs.tsx'
+import {
+  Lines,
+  NumberInput,
+  TrafficNote,
+  TrafficUse,
+  type Variable,
+  VariableField,
+} from '../../app/inputs.tsx'
 import { JobStatus, showJob } from '../../app/jobs.tsx'
 import { Permissions } from '../../app/permissions.tsx'
 import { PluginPage, PluginTab, Slot, usePluginPlace } from '../../app/plugins.tsx'
@@ -203,6 +210,10 @@ export function NetworkPage() {
   return (
     <div className="grid gap-5">
       <PageHeader title={t('Network')} />
+      <TrafficNote use={s.traffic} limit={s.limits.traffic} />
+      <Panel title={t('Usage')}>
+        <TrafficUse use={s.traffic} limit={s.limits.traffic} />
+      </Panel>
       <Panel
         flush
         title={t('Ports')}

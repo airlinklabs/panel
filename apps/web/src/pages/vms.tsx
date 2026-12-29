@@ -2,11 +2,19 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowRightLeft, Ban, CircleCheck, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { EditVm } from '../app/edit-vm.tsx'
-import { GiB, NumberInput, SizeInput, UserPicker, type UserRow } from '../app/inputs.tsx'
+import {
+  GiB,
+  NumberInput,
+  SizeInput,
+  SpeedField,
+  startTraffic,
+  TrafficFields,
+  UserPicker,
+  type UserRow,
+} from '../app/inputs.tsx'
 import { showJob } from '../app/jobs.tsx'
 import { useCan, useMe } from '../app/session.tsx'
 import {
-  BitInput,
   type CloudDraft,
   CloudFields,
   Experimental,
@@ -448,6 +456,7 @@ export function NewVm() {
   const [cloud, setCloud] = useState<CloudDraft | null>(null)
   const [cpuPercent, setPercent] = useState(0)
   const [network, setNetwork] = useState(0)
+  const [traffic, setTraffic] = useState(startTraffic)
   const [uefi, setUefi] = useState(false)
   const [autoName, setAuto] = useState(true)
   const [limits, setLimits] = useState({ backups: 3, forwards: 4 })
@@ -504,6 +513,7 @@ export function NewVm() {
               memory,
               cpuPercent,
               network,
+              trafficLimit: traffic,
               disks: [
                 { poolId: pool.id, size: disk },
                 ...more.map((m) => ({ ...m, poolId: m.poolId || pool.id })),
@@ -695,6 +705,10 @@ export function NewVm() {
               </Select>
             </Field>
           </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <SpeedField name="network" value={network} onChange={setNetwork} />
+            <TrafficFields name="trafficLimit" value={traffic} onChange={setTraffic} />
+          </div>
           {four.find((n) => n.id === n4)?.nat && (
             <p className="mt-3 text-sm text-dim">
               {t(
@@ -736,9 +750,6 @@ export function NewVm() {
                 value={cpuPercent || null}
                 onChange={setPercent}
               />
-            </Field>
-            <Field label={t('Network in Mbit/s')}>
-              <BitInput value={network} onChange={setNetwork} />
             </Field>
             <Field label={t('Backups the owner may keep')}>
               <NumberInput

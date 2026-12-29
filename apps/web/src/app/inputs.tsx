@@ -1,9 +1,20 @@
-import type { ServerLimits, ServerPermission } from '@airlink/schemas'
+import type { ServerLimits, ServerPermission, TrafficLimit } from '@airlink/schemas'
 import { X } from 'lucide-react'
 import { useId, useState } from 'react'
 import { type Item, type Result, useApi } from '../lib/api.ts'
+import { bytes, dateTime, number } from '../lib/format.ts'
 import { t } from '../lib/i18n.ts'
-import { Checkbox, Field, IconButton, Input, Select, Textarea, useDebounced } from '../ui/core.tsx'
+import {
+  Checkbox,
+  Field,
+  IconButton,
+  Input,
+  Meter,
+  Note,
+  Select,
+  Textarea,
+  useDebounced,
+} from '../ui/core.tsx'
 
 export const GiB = 1024 ** 3
 export const MiB = 1024 ** 2
@@ -131,6 +142,130 @@ export function VariableField({
     </Field>
   )
 }
+export const startTraffic: TrafficLimit = { max: 0, count: 'both', after: 'slow', slow: 1_000_000 }
+/** Bits per second, typed in Mbit/s. */
+export function BitInput({
+  value,
+  onChange,
+  required,
+  id,
+}: {
+  value: number
+  onChange: (v: number) => void
+  required?: boolean
+  id?: string
+}) {
+  return (
+    <Input
+      {...(id ? { id } : {})}
+      type="number"
+      min={required ? 0.064 : 0}
+      step="any"
+      required={required}
+      placeholder={required ? '' : t('No limit')}
+      value={value ? value / 1e6 : ''}
+      onChange={(e) => onChange(Math.round(Number(e.target.value) * 1e6))}
+    />
+  )
+}
+export const SpeedField = ({
+  value,
+  onChange,
+  name,
+}: {
+  value: number
+  onChange: (v: number) => void
+  name: string
+}) => (
+  <Field label={t('Network speed in Mbit/s')} name={name} hint={t('For each direction.')}>
+    <BitInput value={value} onChange={onChange} />
+  </Field>
+)
+/** The limit for a month. What happens after it only shows when there is one. */
+export function TrafficFields({
+  value: l,
+  onChange,
+  name,
+}: {
+  value: TrafficLimit
+  onChange: (l: TrafficLimit) => void
+  name: string
+}) {
+  const set = (p: Partial<TrafficLimit>) => onChange({ ...l, ...p })
+  return (
+    <>
+      <Field label={t('Traffic per month')} name={`${name}.max`}>
+        <SizeInput value={l.max} onChange={(max) => set({ max })} />
+      </Field>
+      {l.max > 0 && (
+        <>
+          <Field label={t('What counts')} name={`${name}.count`}>
+            <Select
+              value={l.count}
+              onChange={(e) => set({ count: e.target.value as TrafficLimit['count'] })}
+              options={[
+                { value: 'both', label: t('Received and sent') },
+                { value: 'out', label: t('Only sent') },
+                { value: 'in', label: t('Only received') },
+              ]}
+            />
+          </Field>
+          <Field label={t('When it is used up')} name={`${name}.after`}>
+            <Select
+              value={l.after}
+              onChange={(e) => set({ after: e.target.value as TrafficLimit['after'] })}
+              options={[
+                { value: 'slow', label: t('Slow the network down') },
+                { value: 'off', label: t('Switch the network off') },
+              ]}
+            />
+          </Field>
+          {l.after === 'slow' && (
+            <Field label={t('Speed after that in Mbit/s')} name={`${name}.slow`}>
+              <BitInput required value={l.slow} onChange={(slow) => set({ slow })} />
+            </Field>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+/** What was used this month. `limit` is what the administrator set. */
+export function TrafficUse({
+  use: u,
+  limit: l,
+}: {
+  use: { received: number; sent: number; used: number; over: boolean; resetsAt: string }
+  limit: TrafficLimit
+}) {
+  return (
+    <div className="grid gap-1">
+      <div className="flex justify-between gap-2">
+        <span className="text-dim">{t('Traffic this month')}</span>
+        <span>{l.max ? `${bytes(u.used)} / ${bytes(l.max)}` : bytes(u.used)}</span>
+      </div>
+      {l.max > 0 && <Meter value={u.used} max={l.max} label={t('Traffic this month')} />}
+      <p className="text-sm text-dim">
+        {`↓ ${bytes(u.received)} · ↑ ${bytes(u.sent)}`}
+        {l.max > 0 && l.count === 'out' && ` · ${t('only sent data counts')}`}
+        {l.max > 0 && l.count === 'in' && ` · ${t('only received data counts')}`}
+      </p>
+    </div>
+  )
+}
+// Months are counted in UTC. Elsewhere the same moment can still be the day before.
+const monthEnd = (v: string) => dateTime(v, { dateStyle: 'medium', timeZone: 'UTC' })
+export const TrafficNote = ({ use, limit: l }: Parameters<typeof TrafficUse>[0]) =>
+  use.over ? (
+    <Note kind="warn" title={t('The traffic for this month is used up')}>
+      {l.after === 'off'
+        ? t('The network is off until {date}.', { date: monthEnd(use.resetsAt) })
+        : t('The network is limited to {speed} Mbit/s until {date}.', {
+            speed: number(l.slow / 1e6, l.slow % 1e6 ? 2 : 0),
+            date: monthEnd(use.resetsAt),
+          })}
+    </Note>
+  ) : null
 export type Limits = Pick<ServerLimits, 'memory' | 'disk' | 'cpu'> & Partial<ServerLimits>
 export const startLimits: Limits = { memory: 2 * GiB, disk: 10 * GiB, cpu: 0 }
 export function LimitFields({
@@ -167,6 +302,21 @@ export function LimitFields({
         </Field>
       </div>
       {advanced && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          {/* Servers store bytes per second, machines bits. */}
+          <SpeedField
+            name="limits.network"
+            value={(l.network ?? 0) * 8}
+            onChange={(v) => set({ network: Math.round(v / 8) })}
+          />
+          <TrafficFields
+            name="limits.traffic"
+            value={l.traffic ?? startTraffic}
+            onChange={(traffic) => set({ traffic })}
+          />
+        </div>
+      )}
+      {advanced && (
         <details>
           <summary className="text-dim">{t('Advanced limits')}</summary>
           <div className="mt-3 grid gap-4 sm:grid-cols-3">
@@ -178,15 +328,6 @@ export function LimitFields({
             </Field>
             <Field label={t('Processes')} name="limits.pids">
               <NumberInput min={16} max={65536} value={l.pids ?? 512} onChange={(pids) => set({ pids })} />
-            </Field>
-            <Field label={t('Bandwidth in Mbit/s')} name="limits.network">
-              <Input
-                type="number"
-                min={0}
-                placeholder={t('No limit')}
-                value={l.network ? l.network / 125_000 : ''}
-                onChange={(e) => set({ network: Math.round(Number(e.target.value) * 125_000) })}
-              />
             </Field>
             <Field label={t('Pinned cores')} name="limits.cpuset" hint={t('For example 0-3 or 0,2.')}>
               <Input

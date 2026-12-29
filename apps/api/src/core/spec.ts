@@ -145,7 +145,8 @@ export async function buildSpec(id: string): Promise<SpecInit> {
       diskBytes: BigInt(l.disk),
       ioWeight: l.io,
       pids: l.pids,
-      networkBps: BigInt(l.network),
+      // The panel stores bytes, the node wants bits.
+      networkBps: BigInt(l.network) * 8n,
       cpuset: l.cpuset,
       oomKillDisabled: !l.oomKill,
     },

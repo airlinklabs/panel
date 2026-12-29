@@ -3,6 +3,22 @@ import { allServerPermissions } from './permissions.ts'
 
 /** Kinds of websites. */
 export const siteTypes = ['static', 'build', 'php', 'wordpress', 'node', 'python'] as const
+/** How much may go through the network in a calendar month (UTC), and what happens after that. */
+export const trafficLimit = z.object({
+  /** Bytes. 0: no limit. */
+  max: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),
+  /** What counts, seen from the server or machine. */
+  count: z.enum(['both', 'in', 'out']).default('both'),
+  /** What happens to the network when it is used up. */
+  after: z.enum(['slow', 'off']).default('slow'),
+  /** Bits per second after the limit, with `slow`. */
+  slow: z
+    .number()
+    .int()
+    .min(64_000)
+    .max(10 ** 12)
+    .default(1_000_000),
+})
 /** Sizes are bytes. CPU is percent of one core. 0 means unlimited unless noted. */
 export const serverLimits = z.object({
   // Docker needs a few megabytes, and a tiny number is nearly always a mistake in the unit.
@@ -16,7 +32,9 @@ export const serverLimits = z.object({
   cpu: z.number().int().min(0).max(100_000).default(0),
   io: z.number().int().min(0).max(1000).default(500),
   pids: z.number().int().min(16).max(65_536).default(512),
+  /** Bytes per second in each direction. */
   network: z.number().int().min(0).default(0),
+  traffic: trafficLimit.prefault({}),
   cpuset: z
     .string()
     .regex(/^[0-9,-]*$/)
@@ -48,6 +66,7 @@ export const userQuota = z.object({
   databases: z.number().int().min(0).default(0),
   allocations: z.number().int().min(0).default(1),
 })
+export type TrafficLimit = z.infer<typeof trafficLimit>
 export type ServerLimits = z.infer<typeof serverLimits>
 export type FeatureLimits = z.infer<typeof featureLimits>
 export type CrashPolicy = z.infer<typeof crashPolicy>

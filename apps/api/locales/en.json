@@ -34,6 +34,8 @@
   "notify.server.suspended.body": "{reason}",
   "notify.server.shared.title": "You have access to {server}",
   "notify.server.shared.body": "{inviter} gave you access.",
+  "notify.traffic.limit.title": "The traffic of {name} for this month is used up",
+  "notify.traffic.limit.body": "All {limit} are used. Its page shows what happens until the next month begins.",
   "notify.backup.succeeded.title": "Backup of {server} finished",
   "notify.backup.succeeded.body": "{name}",
   "notify.backup.failed.title": "Backup of {server} failed",

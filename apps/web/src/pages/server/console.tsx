@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { TrafficNote } from '../../app/inputs.tsx'
 import { Slot } from '../../app/plugins.tsx'
 import { isOn } from '../../app/servers.tsx'
 import { canNative, canPop, NativeSetup, openConsole, setNative, useNative } from '../../app/windows.tsx'
@@ -159,6 +160,7 @@ export default function Console({ full }: { full?: boolean }) {
   const set = (p: Partial<View>) => setView({ ...view, ...p })
   return (
     <div className={full ? 'flex min-h-0 flex-1 flex-col' : 'grid gap-4'}>
+      <TrafficNote use={s.traffic} limit={s.limits.traffic} />
       {cause && (
         <Note
           kind="bad"

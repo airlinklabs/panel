@@ -6173,6 +6173,41 @@
             "minimum": 0,
             "maximum": 9007199254740991
            },
+           "traffic": {
+            "default": {},
+            "type": "object",
+            "properties": {
+             "max": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+             },
+             "count": {
+              "default": "both",
+              "type": "string",
+              "enum": [
+               "both",
+               "in",
+               "out"
+              ]
+             },
+             "after": {
+              "default": "slow",
+              "type": "string",
+              "enum": [
+               "slow",
+               "off"
+              ]
+             },
+             "slow": {
+              "default": 1000000,
+              "type": "integer",
+              "minimum": 64000,
+              "maximum": 1000000000000
+             }
+            }
+           },
            "cpuset": {
             "default": "",
             "type": "string",
@@ -13076,6 +13111,47 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
                },
+               "traffic": {
+                "type": "object",
+                "properties": {
+                 "max": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                 },
+                 "count": {
+                  "default": "both",
+                  "type": "string",
+                  "enum": [
+                   "both",
+                   "in",
+                   "out"
+                  ]
+                 },
+                 "after": {
+                  "default": "slow",
+                  "type": "string",
+                  "enum": [
+                   "slow",
+                   "off"
+                  ]
+                 },
+                 "slow": {
+                  "default": 1000000,
+                  "type": "integer",
+                  "minimum": 64000,
+                  "maximum": 1000000000000
+                 }
+                },
+                "required": [
+                 "max",
+                 "count",
+                 "after",
+                 "slow"
+                ],
+                "additionalProperties": false
+               },
                "cpuset": {
                 "default": "",
                 "type": "string",
@@ -13094,6 +13170,7 @@
                "io",
                "pids",
                "network",
+               "traffic",
                "cpuset",
                "oomKill"
               ],
@@ -13362,6 +13439,41 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+           },
+           "traffic": {
+            "default": {},
+            "type": "object",
+            "properties": {
+             "max": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+             },
+             "count": {
+              "default": "both",
+              "type": "string",
+              "enum": [
+               "both",
+               "in",
+               "out"
+              ]
+             },
+             "after": {
+              "default": "slow",
+              "type": "string",
+              "enum": [
+               "slow",
+               "off"
+              ]
+             },
+             "slow": {
+              "default": 1000000,
+              "type": "integer",
+              "minimum": 64000,
+              "maximum": 1000000000000
+             }
+            }
            },
            "cpuset": {
             "default": "",
@@ -13673,6 +13785,41 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+           },
+           "traffic": {
+            "default": {},
+            "type": "object",
+            "properties": {
+             "max": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+             },
+             "count": {
+              "default": "both",
+              "type": "string",
+              "enum": [
+               "both",
+               "in",
+               "out"
+              ]
+             },
+             "after": {
+              "default": "slow",
+              "type": "string",
+              "enum": [
+               "slow",
+               "off"
+              ]
+             },
+             "slow": {
+              "default": 1000000,
+              "type": "integer",
+              "minimum": 64000,
+              "maximum": 1000000000000
+             }
+            }
            },
            "cpuset": {
             "default": "",
@@ -14306,6 +14453,47 @@
              "minimum": 0,
              "maximum": 9007199254740991
             },
+            "traffic": {
+             "type": "object",
+             "properties": {
+              "max": {
+               "default": 0,
+               "type": "integer",
+               "minimum": 0,
+               "maximum": 9007199254740991
+              },
+              "count": {
+               "default": "both",
+               "type": "string",
+               "enum": [
+                "both",
+                "in",
+                "out"
+               ]
+              },
+              "after": {
+               "default": "slow",
+               "type": "string",
+               "enum": [
+                "slow",
+                "off"
+               ]
+              },
+              "slow": {
+               "default": 1000000,
+               "type": "integer",
+               "minimum": 64000,
+               "maximum": 1000000000000
+              }
+             },
+             "required": [
+              "max",
+              "count",
+              "after",
+              "slow"
+             ],
+             "additionalProperties": false
+            },
             "cpuset": {
              "default": "",
              "type": "string",
@@ -14324,6 +14512,7 @@
             "io",
             "pids",
             "network",
+            "traffic",
             "cpuset",
             "oomKill"
            ],
@@ -14624,6 +14813,35 @@
           },
           "eula": {
            "type": "boolean"
+          },
+          "traffic": {
+           "type": "object",
+           "properties": {
+            "received": {
+             "type": "number"
+            },
+            "sent": {
+             "type": "number"
+            },
+            "used": {
+             "type": "number"
+            },
+            "over": {
+             "type": "boolean"
+            },
+            "resetsAt": {
+             "type": "string",
+             "format": "date-time"
+            }
+           },
+           "required": [
+            "received",
+            "sent",
+            "used",
+            "over",
+            "resetsAt"
+           ],
+           "additionalProperties": false
           }
          },
          "required": [
@@ -14653,7 +14871,8 @@
           "imageVersion",
           "ownBackground",
           "sftp",
-          "eula"
+          "eula",
+          "traffic"
          ],
          "additionalProperties": false
         }
@@ -14966,6 +15185,40 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+           },
+           "traffic": {
+            "type": "object",
+            "properties": {
+             "max": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+             },
+             "count": {
+              "default": "both",
+              "type": "string",
+              "enum": [
+               "both",
+               "in",
+               "out"
+              ]
+             },
+             "after": {
+              "default": "slow",
+              "type": "string",
+              "enum": [
+               "slow",
+               "off"
+              ]
+             },
+             "slow": {
+              "default": 1000000,
+              "type": "integer",
+              "minimum": 64000,
+              "maximum": 1000000000000
+             }
+            }
            },
            "cpuset": {
             "type": "string",
@@ -31892,6 +32145,7 @@
             "server.installed",
             "server.suspended",
             "server.shared",
+            "traffic.limit",
             "backup.succeeded",
             "backup.failed",
             "automation.message",
@@ -32151,6 +32405,7 @@
             "server.installed",
             "server.suspended",
             "server.shared",
+            "traffic.limit",
             "backup.succeeded",
             "backup.failed",
             "automation.message",
@@ -32513,6 +32768,7 @@
             "server.installed",
             "server.suspended",
             "server.shared",
+            "traffic.limit",
             "backup.succeeded",
             "backup.failed",
             "automation.message",
@@ -32773,6 +33029,7 @@
             "server.installed",
             "server.suspended",
             "server.shared",
+            "traffic.limit",
             "backup.succeeded",
             "backup.failed",
             "automation.message",
@@ -36922,6 +37179,47 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
                },
+               "traffic": {
+                "type": "object",
+                "properties": {
+                 "max": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                 },
+                 "count": {
+                  "default": "both",
+                  "type": "string",
+                  "enum": [
+                   "both",
+                   "in",
+                   "out"
+                  ]
+                 },
+                 "after": {
+                  "default": "slow",
+                  "type": "string",
+                  "enum": [
+                   "slow",
+                   "off"
+                  ]
+                 },
+                 "slow": {
+                  "default": 1000000,
+                  "type": "integer",
+                  "minimum": 64000,
+                  "maximum": 1000000000000
+                 }
+                },
+                "required": [
+                 "max",
+                 "count",
+                 "after",
+                 "slow"
+                ],
+                "additionalProperties": false
+               },
                "cpuset": {
                 "default": "",
                 "type": "string",
@@ -36940,6 +37238,7 @@
                "io",
                "pids",
                "network",
+               "traffic",
                "cpuset",
                "oomKill"
               ],
@@ -37259,6 +37558,41 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
+             },
+             "traffic": {
+              "default": {},
+              "type": "object",
+              "properties": {
+               "max": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+               },
+               "count": {
+                "default": "both",
+                "type": "string",
+                "enum": [
+                 "both",
+                 "in",
+                 "out"
+                ]
+               },
+               "after": {
+                "default": "slow",
+                "type": "string",
+                "enum": [
+                 "slow",
+                 "off"
+                ]
+               },
+               "slow": {
+                "default": 1000000,
+                "type": "integer",
+                "minimum": 64000,
+                "maximum": 1000000000000
+               }
+              }
              },
              "cpuset": {
               "default": "",
@@ -37597,6 +37931,41 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
+             },
+             "traffic": {
+              "default": {},
+              "type": "object",
+              "properties": {
+               "max": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+               },
+               "count": {
+                "default": "both",
+                "type": "string",
+                "enum": [
+                 "both",
+                 "in",
+                 "out"
+                ]
+               },
+               "after": {
+                "default": "slow",
+                "type": "string",
+                "enum": [
+                 "slow",
+                 "off"
+                ]
+               },
+               "slow": {
+                "default": 1000000,
+                "type": "integer",
+                "minimum": 64000,
+                "maximum": 1000000000000
+               }
+              }
              },
              "cpuset": {
               "default": "",
@@ -43312,6 +43681,41 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+           },
+           "traffic": {
+            "default": {},
+            "type": "object",
+            "properties": {
+             "max": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+             },
+             "count": {
+              "default": "both",
+              "type": "string",
+              "enum": [
+               "both",
+               "in",
+               "out"
+              ]
+             },
+             "after": {
+              "default": "slow",
+              "type": "string",
+              "enum": [
+               "slow",
+               "off"
+              ]
+             },
+             "slow": {
+              "default": 1000000,
+              "type": "integer",
+              "minimum": 64000,
+              "maximum": 1000000000000
+             }
+            }
            },
            "cpuset": {
             "default": "",
@@ -58897,6 +59301,41 @@
            }
           }
          },
+         "trafficLimit": {
+          "default": {},
+          "type": "object",
+          "properties": {
+           "max": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+           },
+           "count": {
+            "default": "both",
+            "type": "string",
+            "enum": [
+             "both",
+             "in",
+             "out"
+            ]
+           },
+           "after": {
+            "default": "slow",
+            "type": "string",
+            "enum": [
+             "slow",
+             "off"
+            ]
+           },
+           "slow": {
+            "default": 1000000,
+            "type": "integer",
+            "minimum": 64000,
+            "maximum": 1000000000000
+           }
+          }
+         },
          "shared": {
           "default": false,
           "type": "boolean"
@@ -59645,6 +60084,76 @@
            ],
            "additionalProperties": false
           },
+          "trafficLimit": {
+           "type": "object",
+           "properties": {
+            "max": {
+             "default": 0,
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9007199254740991
+            },
+            "count": {
+             "default": "both",
+             "type": "string",
+             "enum": [
+              "both",
+              "in",
+              "out"
+             ]
+            },
+            "after": {
+             "default": "slow",
+             "type": "string",
+             "enum": [
+              "slow",
+              "off"
+             ]
+            },
+            "slow": {
+             "default": 1000000,
+             "type": "integer",
+             "minimum": 64000,
+             "maximum": 1000000000000
+            }
+           },
+           "required": [
+            "max",
+            "count",
+            "after",
+            "slow"
+           ],
+           "additionalProperties": false
+          },
+          "traffic": {
+           "type": "object",
+           "properties": {
+            "received": {
+             "type": "number"
+            },
+            "sent": {
+             "type": "number"
+            },
+            "used": {
+             "type": "number"
+            },
+            "over": {
+             "type": "boolean"
+            },
+            "resetsAt": {
+             "type": "string",
+             "format": "date-time"
+            }
+           },
+           "required": [
+            "received",
+            "sent",
+            "used",
+            "over",
+            "resetsAt"
+           ],
+           "additionalProperties": false
+          },
           "backup": {
            "type": "object",
            "properties": {
@@ -59723,6 +60232,8 @@
           "dns",
           "firewall",
           "limits",
+          "trafficLimit",
+          "traffic",
           "backup",
           "createdAt"
          ],
@@ -59849,6 +60360,36 @@
            },
            "mail": {
             "type": "boolean"
+           }
+          }
+         },
+         "trafficLimit": {
+          "type": "object",
+          "properties": {
+           "max": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+           },
+           "count": {
+            "type": "string",
+            "enum": [
+             "both",
+             "in",
+             "out"
+            ]
+           },
+           "after": {
+            "type": "string",
+            "enum": [
+             "slow",
+             "off"
+            ]
+           },
+           "slow": {
+            "type": "integer",
+            "minimum": 64000,
+            "maximum": 1000000000000
            }
           }
          }

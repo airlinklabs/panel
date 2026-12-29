@@ -14,6 +14,7 @@ export const notificationKinds = [
   'server.installed',
   'server.suspended',
   'server.shared',
+  'traffic.limit',
   'backup.succeeded',
   'backup.failed',
   'automation.message',

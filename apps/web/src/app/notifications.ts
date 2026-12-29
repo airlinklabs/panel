@@ -4,6 +4,10 @@ const texts: Record<string, [string, string?]> = {
   'server.crash': [msg('{server} crashed'), '{reason}'],
   'server.installed': [msg('{server} is ready'), msg('The installation has finished.')],
   'server.suspended': [msg('{server} was suspended'), '{reason}'],
+  'traffic.limit': [
+    msg('The traffic of {name} for this month is used up'),
+    msg('All {limit} are used. Its page shows what happens until the next month begins.'),
+  ],
   'server.shared': [msg('You have access to {server}'), msg('{inviter} gave you access.')],
   'backup.succeeded': [msg('Backup of {server} finished'), '{name}'],
   'backup.failed': [msg('Backup of {server} failed'), '{reason}'],
@@ -35,6 +39,7 @@ export const kindNames: Record<string, string> = {
   'server.crash': msg('Server crashed'),
   'server.installed': msg('Server installed'),
   'server.suspended': msg('Server suspended'),
+  'traffic.limit': msg('Traffic used up'),
   'server.shared': msg('Server shared with you'),
   'backup.succeeded': msg('Backup done'),
   'backup.failed': msg('Backup failed'),

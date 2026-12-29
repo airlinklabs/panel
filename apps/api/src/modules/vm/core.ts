@@ -9,6 +9,7 @@ import { capabilities, command, isOnline, nodeToken, onConnect, onNode } from '.
 import { type Actor, canAdmin } from '../../core/policy.ts'
 import { publicAddress } from '../../core/tunnel.ts'
 import { type Db, db } from '../../db/index.ts'
+import { networkNow, onTrafficChange, recordTraffic, trafficOf } from '../traffic.ts'
 import { addressing, cloudInit, type StoredCloud } from './cloudinit.ts'
 
 export const cidrOf = (v: string) => (v.includes('/') ? v : `${v}/${v.includes(':') ? 128 : 32}`)
@@ -265,7 +266,8 @@ export async function buildVms(nodeId: string) {
     .where('node_id', '=', nodeId)
     .where('status', '!=', 'deleting')
     .execute()
-  const parts = await vmParts(vms.map((v) => v.id))
+  const ids = vms.map((v) => v.id)
+  const [parts, traffic] = await Promise.all([vmParts(ids), trafficOf(ids)])
   return {
     host: h.host,
     vms: vms.map((v) => {
@@ -306,7 +308,7 @@ export async function buildVms(nodeId: string) {
         vcpus: v.vcpus,
         memory: big(v.memory),
         cpuPercent: v.cpu_percent,
-        networkBps: big(v.network_bps),
+        ...networkNow(v.traffic, traffic.get(v.id), Number(v.network_bps)),
         mac: v.mac,
         disks: mine(parts.disks).map((d) => ({ id: d.id, poolId: d.pool_id, size: big(d.size) })),
         addresses: addresses.map((a) => ({
@@ -352,6 +354,10 @@ export async function pushAll(nodeId: string) {
   await Promise.all([...all].filter((n): n is string => !!n).map((n) => push(n).catch(() => false)))
 }
 onConnect(async (nodeId) => void (await push(nodeId)))
+onTrafficChange('vm', async (id) => {
+  const v = await db.selectFrom('vms').select('node_id').where('id', '=', id).executeTakeFirst()
+  if (v) await push(v.node_id)
+})
 
 // ── What nodes report ─────────────────────────────────────────────────────────
 const safe = (n: unknown) => {
@@ -407,6 +413,12 @@ onNode('vmReport', async (nodeId, r) => {
         .onConflict((c) => c.doNothing())
         .execute()
   }
+  // Older daemons do not count.
+  if (capabilities(nodeId).includes('traffic'))
+    await recordTraffic(
+      'vm',
+      r.vms.filter((v) => mine.has(v.id)).map((v) => ({ id: v.id, rx: v.totalRx, tx: v.totalTx })),
+    )
   for (const p of r.pools)
     if (/^[0-9a-f-]{36}$/.test(p.id))
       await db

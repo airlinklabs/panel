@@ -1,5 +1,5 @@
 import type { Result } from '../lib/api.ts'
-import { ago, drop, find, GB, get, id, MB, on, unavailable, wave } from './core.ts'
+import { ago, drop, find, GB, get, id, MB, nextMonth, on, unavailable, wave } from './core.ts'
 import { nodes, self } from './world.ts'
 
 type Vm = Result<'/vms/{vmId}'>
@@ -104,6 +104,8 @@ const vm = (
     suspendReason: null,
     cpuPercent: 0,
     network: 0,
+    trafficLimit: { max: 1000 * GB, count: 'both', after: 'slow', slow: 10_000_000 },
+    traffic: { received: 84 * GB, sent: 231 * GB, used: 315 * GB, over: false, resetsAt: nextMonth() },
     uefi: false,
     mac: `52:54:00:00:00:0${n}`,
     username: img.os,

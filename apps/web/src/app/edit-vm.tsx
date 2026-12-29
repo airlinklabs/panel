@@ -4,11 +4,10 @@ import { api, refresh, useApi } from '../lib/api.ts'
 import { bytes, number } from '../lib/format.ts'
 import { t } from '../lib/i18n.ts'
 import { Checkbox, Dialog, Field, Form, Input, Load, toast } from '../ui/core.tsx'
-import { NumberInput, SizeInput, UserPicker, type UserRow } from './inputs.tsx'
+import { NumberInput, SizeInput, SpeedField, TrafficFields, UserPicker, type UserRow } from './inputs.tsx'
 import { showJob } from './jobs.tsx'
 import {
   AddressFields,
-  BitInput,
   type CloudDraft,
   CloudFields,
   FirewallFields,
@@ -44,6 +43,7 @@ function EditForm({ v, onClose }: { v: VmDetail; onClose: () => void }) {
     memory: v.memory,
     cpuPercent: v.cpuPercent,
     network: v.network,
+    trafficLimit: v.trafficLimit,
     uefi: v.uefi,
     limits: v.limits,
   })
@@ -137,6 +137,12 @@ function EditForm({ v, onClose }: { v: VmDetail; onClose: () => void }) {
             />
           </Field>
         ))}
+        <SpeedField name="network" value={r.network} onChange={(network) => setR({ ...r, network })} />
+        <TrafficFields
+          name="trafficLimit"
+          value={r.trafficLimit}
+          onChange={(trafficLimit) => setR({ ...r, trafficLimit })}
+        />
       </div>
       <details>
         <summary className="text-dim">{t('Advanced limits')}</summary>
@@ -148,9 +154,6 @@ function EditForm({ v, onClose }: { v: VmDetail; onClose: () => void }) {
               value={r.cpuPercent || null}
               onChange={(cpuPercent) => setR({ ...r, cpuPercent })}
             />
-          </Field>
-          <Field label={t('Network in Mbit/s')}>
-            <BitInput value={r.network} onChange={(network) => setR({ ...r, network })} />
           </Field>
           <Field label={t('Backups the owner may keep')}>
             <NumberInput

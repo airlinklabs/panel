@@ -12,6 +12,9 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 - **Fixed:** after opening a page of a plugin, the menu leads to other pages again
 - **Login of a machine:** the overview shows address, user name and password to copy, and both can be changed there. The password is stored encrypted and only the owner can see it
 - **Free virtual machines:** they get a safe password by themselves, so nobody has to enter a password or an SSH key (Free hosting 2.1)
+- **Traffic per month:** virtual machines, servers and websites can have a limit. When it is reached, the network becomes slow or goes off until the next month, and the owner gets a message. Their pages show what was used
+- **Network speed:** the setting is now next to memory and disk instead of under the advanced limits. The limit of servers was eight times stricter than what you entered. **Servers with such a limit get faster after the update**. Uploads now also reach the speed that is set
+- **Network graph of machines:** shows the speed. Before, it showed everything since the start
 - **Disks of a node:** the page Storage of the virtualization shows every disk and what it is used for. Free space in LVM, also in thin pools as on Proxmox, can be used as storage
 - **Join your Discord server:** whoever signs in with Discord can be added to a Discord server you choose. Off until you turn it on in the login service
 - **Documentation of the API:** examples for servers, files, the console and live events, a list of all requests and rights, and an example for every request. Requests for files and the console are now also described in `openapi.json`

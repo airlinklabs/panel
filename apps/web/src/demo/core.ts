@@ -51,6 +51,8 @@ export const id = () => {
 }
 /** ISO time, some minutes ago. Negative values are in the future. */
 export const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+export const nextMonth = (now = new Date()) =>
+  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString()
 export const GB = 1024 ** 3
 export const MB = 1024 ** 2
 export const wave = (n: number, period: number, shift = 0) =>

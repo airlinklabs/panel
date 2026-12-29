@@ -102,6 +102,17 @@ Choose what the name is for, such as SSH. A name itself knows no ports. If you t
 
 It works on the node, so nothing inside a machine can turn it off. Owners set their own rules under **Network**, for both directions. Mail to port 25 is blocked at first, because hacked machines send spam through it. If the owner should not be able to allow it, edit the machine and untick **The owner may allow outgoing mail** under **Advanced limits**. A machine can never send from an address that is not its own.
 
+## Speed and traffic
+
+Both are set when you create a machine, or later under **Edit**. They work at once, also while the machine runs.
+
+- **Network speed in Mbit/s** is the most that a machine can receive and send, for each direction.
+- **Traffic per month** is how much it may transfer in a calendar month. You choose whether received data, sent data or both count.
+
+When the traffic is used up, the node either slows the network down to a speed you choose or switches it off. The owner gets a message, and the page of the machine shows it. On the first day of the next month (UTC) everything works normally again. You can also raise the limit at any time.
+
+The panel counts what goes through the network card of the machine. That includes traffic to other machines on the same node. If the panel is offline, the node counts on, but a limit that is reached meanwhile only takes effect when the panel is back.
+
 ## Overallocation
 
 In the settings of a node you choose how much more than there really is may be given out, for processors, memory and disks. At first that is 300 % more for processors, nothing for memory and 100 % for disks. The memory of servers counts too.

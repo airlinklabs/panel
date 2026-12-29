@@ -34,6 +34,8 @@
   "notify.server.suspended.body": "{reason}",
   "notify.server.shared.title": "Du hast Zugriff auf {server}",
   "notify.server.shared.body": "{inviter} hat dir Zugriff gegeben.",
+  "notify.traffic.limit.title": "Der Traffic von {name} für diesen Monat ist aufgebraucht",
+  "notify.traffic.limit.body": "Alle {limit} sind verbraucht. Auf der Seite steht, was bis zum nächsten Monat gilt.",
   "notify.backup.succeeded.title": "Backup von {server} fertig",
   "notify.backup.succeeded.body": "{name}",
   "notify.backup.failed.title": "Backup von {server} fehlgeschlagen",

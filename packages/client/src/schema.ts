@@ -10949,6 +10949,23 @@ export interface operations {
                         pids?: number;
                         /** @default 0 */
                         network?: number;
+                        /** @default {} */
+                        traffic?: {
+                            /** @default 0 */
+                            max?: number;
+                            /**
+                             * @default both
+                             * @enum {string}
+                             */
+                            count?: "both" | "in" | "out";
+                            /**
+                             * @default slow
+                             * @enum {string}
+                             */
+                            after?: "slow" | "off";
+                            /** @default 1000000 */
+                            slow?: number;
+                        };
                         /** @default  */
                         cpuset?: string;
                         /** @default true */
@@ -13335,6 +13352,22 @@ export interface operations {
                                 pids: number;
                                 /** @default 0 */
                                 network: number;
+                                traffic: {
+                                    /** @default 0 */
+                                    max: number;
+                                    /**
+                                     * @default both
+                                     * @enum {string}
+                                     */
+                                    count: "both" | "in" | "out";
+                                    /**
+                                     * @default slow
+                                     * @enum {string}
+                                     */
+                                    after: "slow" | "off";
+                                    /** @default 1000000 */
+                                    slow: number;
+                                };
                                 /** @default  */
                                 cpuset: string;
                                 /** @default true */
@@ -13416,6 +13449,23 @@ export interface operations {
                         pids?: number;
                         /** @default 0 */
                         network?: number;
+                        /** @default {} */
+                        traffic?: {
+                            /** @default 0 */
+                            max?: number;
+                            /**
+                             * @default both
+                             * @enum {string}
+                             */
+                            count?: "both" | "in" | "out";
+                            /**
+                             * @default slow
+                             * @enum {string}
+                             */
+                            after?: "slow" | "off";
+                            /** @default 1000000 */
+                            slow?: number;
+                        };
                         /** @default  */
                         cpuset?: string;
                         /** @default true */
@@ -13512,6 +13562,23 @@ export interface operations {
                         pids?: number;
                         /** @default 0 */
                         network?: number;
+                        /** @default {} */
+                        traffic?: {
+                            /** @default 0 */
+                            max?: number;
+                            /**
+                             * @default both
+                             * @enum {string}
+                             */
+                            count?: "both" | "in" | "out";
+                            /**
+                             * @default slow
+                             * @enum {string}
+                             */
+                            after?: "slow" | "off";
+                            /** @default 1000000 */
+                            slow?: number;
+                        };
                         /** @default  */
                         cpuset?: string;
                         /** @default true */
@@ -13705,6 +13772,22 @@ export interface operations {
                             pids: number;
                             /** @default 0 */
                             network: number;
+                            traffic: {
+                                /** @default 0 */
+                                max: number;
+                                /**
+                                 * @default both
+                                 * @enum {string}
+                                 */
+                                count: "both" | "in" | "out";
+                                /**
+                                 * @default slow
+                                 * @enum {string}
+                                 */
+                                after: "slow" | "off";
+                                /** @default 1000000 */
+                                slow: number;
+                            };
                             /** @default  */
                             cpuset: string;
                             /** @default true */
@@ -13768,6 +13851,14 @@ export interface operations {
                             username: string;
                         } | null;
                         eula: boolean;
+                        traffic: {
+                            received: number;
+                            sent: number;
+                            used: number;
+                            over: boolean;
+                            /** Format: date-time */
+                            resetsAt: string;
+                        };
                     };
                 };
             };
@@ -13908,6 +13999,22 @@ export interface operations {
                         io?: number;
                         pids?: number;
                         network?: number;
+                        traffic?: {
+                            /** @default 0 */
+                            max?: number;
+                            /**
+                             * @default both
+                             * @enum {string}
+                             */
+                            count?: "both" | "in" | "out";
+                            /**
+                             * @default slow
+                             * @enum {string}
+                             */
+                            after?: "slow" | "off";
+                            /** @default 1000000 */
+                            slow?: number;
+                        };
                         cpuset?: string;
                         oomKill?: boolean;
                     };
@@ -20874,7 +20981,7 @@ export interface operations {
                 "application/json": {
                     name: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     channel: {
                         /** @enum {string} */
                         kind: "email";
@@ -20996,7 +21103,7 @@ export interface operations {
                 "application/json": {
                     name?: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     enabled?: boolean;
                 };
             };
@@ -21121,7 +21228,7 @@ export interface operations {
                 "application/json": {
                     name: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     channel: {
                         /** @enum {string} */
                         kind: "email";
@@ -21243,7 +21350,7 @@ export interface operations {
                 "application/json": {
                     name?: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     enabled?: boolean;
                 };
             };
@@ -22894,6 +23001,22 @@ export interface operations {
                                 pids: number;
                                 /** @default 0 */
                                 network: number;
+                                traffic: {
+                                    /** @default 0 */
+                                    max: number;
+                                    /**
+                                     * @default both
+                                     * @enum {string}
+                                     */
+                                    count: "both" | "in" | "out";
+                                    /**
+                                     * @default slow
+                                     * @enum {string}
+                                     */
+                                    after: "slow" | "off";
+                                    /** @default 1000000 */
+                                    slow: number;
+                                };
                                 /** @default  */
                                 cpuset: string;
                                 /** @default true */
@@ -22990,6 +23113,23 @@ export interface operations {
                             pids?: number;
                             /** @default 0 */
                             network?: number;
+                            /** @default {} */
+                            traffic?: {
+                                /** @default 0 */
+                                max?: number;
+                                /**
+                                 * @default both
+                                 * @enum {string}
+                                 */
+                                count?: "both" | "in" | "out";
+                                /**
+                                 * @default slow
+                                 * @enum {string}
+                                 */
+                                after?: "slow" | "off";
+                                /** @default 1000000 */
+                                slow?: number;
+                            };
                             /** @default  */
                             cpuset?: string;
                             /** @default true */
@@ -23100,6 +23240,23 @@ export interface operations {
                             pids?: number;
                             /** @default 0 */
                             network?: number;
+                            /** @default {} */
+                            traffic?: {
+                                /** @default 0 */
+                                max?: number;
+                                /**
+                                 * @default both
+                                 * @enum {string}
+                                 */
+                                count?: "both" | "in" | "out";
+                                /**
+                                 * @default slow
+                                 * @enum {string}
+                                 */
+                                after?: "slow" | "off";
+                                /** @default 1000000 */
+                                slow?: number;
+                            };
                             /** @default  */
                             cpuset?: string;
                             /** @default true */
@@ -25321,6 +25478,23 @@ export interface operations {
                         pids?: number;
                         /** @default 0 */
                         network?: number;
+                        /** @default {} */
+                        traffic?: {
+                            /** @default 0 */
+                            max?: number;
+                            /**
+                             * @default both
+                             * @enum {string}
+                             */
+                            count?: "both" | "in" | "out";
+                            /**
+                             * @default slow
+                             * @enum {string}
+                             */
+                            after?: "slow" | "off";
+                            /** @default 1000000 */
+                            slow?: number;
+                        };
                         /** @default  */
                         cpuset?: string;
                         /** @default true */
@@ -31414,6 +31588,23 @@ export interface operations {
                         /** @default true */
                         mail?: boolean;
                     };
+                    /** @default {} */
+                    trafficLimit?: {
+                        /** @default 0 */
+                        max?: number;
+                        /**
+                         * @default both
+                         * @enum {string}
+                         */
+                        count?: "both" | "in" | "out";
+                        /**
+                         * @default slow
+                         * @enum {string}
+                         */
+                        after?: "slow" | "off";
+                        /** @default 1000000 */
+                        slow?: number;
+                    };
                     /** @default false */
                     shared?: boolean;
                     /** @default true */
@@ -31639,6 +31830,30 @@ export interface operations {
                             /** @default true */
                             mail: boolean;
                         };
+                        trafficLimit: {
+                            /** @default 0 */
+                            max: number;
+                            /**
+                             * @default both
+                             * @enum {string}
+                             */
+                            count: "both" | "in" | "out";
+                            /**
+                             * @default slow
+                             * @enum {string}
+                             */
+                            after: "slow" | "off";
+                            /** @default 1000000 */
+                            slow: number;
+                        };
+                        traffic: {
+                            received: number;
+                            sent: number;
+                            used: number;
+                            over: boolean;
+                            /** Format: date-time */
+                            resetsAt: string;
+                        };
                         backup: {
                             /**
                              * @default never
@@ -31742,6 +31957,14 @@ export interface operations {
                         forwards?: number;
                         images?: string[] | null;
                         mail?: boolean;
+                    };
+                    trafficLimit?: {
+                        max?: number;
+                        /** @enum {string} */
+                        count?: "both" | "in" | "out";
+                        /** @enum {string} */
+                        after?: "slow" | "off";
+                        slow?: number;
                     };
                 };
             };

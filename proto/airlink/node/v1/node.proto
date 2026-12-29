@@ -91,6 +91,7 @@ message Limits {
   uint64 network_bps = 7;      // 0 = unlimited
   string cpuset = 8;
   bool oom_kill_disabled = 9;
+  bool network_off = 10;       // The traffic of the month is used up: no way in or out
 }
 message Port { string ip = 1; uint32 port = 2; string protocol = 3; bool primary = 4; }
 message Mount { string source = 1; string target = 2; bool read_only = 3; }
@@ -224,7 +225,9 @@ message ServerEvent {
   string state = 3; string detail_json = 4; int64 at_ms = 5;
 }
 message ConsoleMatch { string server_id = 1; string pattern = 2; string line = 3; }
-message MetricsBatch { repeated ServerMetrics servers = 1; NodeInfo node = 2; int64 at_ms = 3; }
+message MetricsBatch { repeated ServerMetrics servers = 1; NodeInfo node = 2; int64 at_ms = 3; repeated Traffic traffic = 4; }
+// Bytes since the server is on this node. The sums never go back, also not after a restart. Stopped servers are included.
+message Traffic { string server_id = 1; uint64 rx = 2; uint64 tx = 3; }
 message ServerMetrics {
   string server_id = 1; double cpu_percent = 2; uint64 memory = 3; uint64 disk = 4;
   uint64 net_rx = 5; uint64 net_tx = 6; sint32 players = 7; uint64 uptime_seconds = 8;
@@ -295,6 +298,7 @@ message VmSpec {
   bool boot_iso = 15;
   string meta_data = 16; string user_data = 17; string network_config = 18;
   bool suspended = 19;
+  bool network_off = 20;        // The traffic of the month is used up: no way in or out
 }
 message VmDisk { string id = 1; string pool_id = 2; uint64 size = 3; }
 message VmAddress { string ip = 1; string gateway = 2; }
@@ -323,5 +327,6 @@ message VmReport { repeated VmStat vms = 1; repeated VmPoolStat pools = 2; repea
 message VmStat {
   string id = 1; string state = 2; double cpu_percent = 3; uint64 memory = 4; uint64 disk = 5;
   uint64 net_rx = 6; uint64 net_tx = 7; uint64 uptime_seconds = 8; string error = 9; uint64 disk_read = 10; uint64 disk_write = 11;
+  uint64 total_rx = 12; uint64 total_tx = 13; // Bytes since the machine is on this node. net_rx and net_tx are per second
 }
 message VmPoolStat { string id = 1; uint64 total = 2; uint64 used = 3; string error = 4; }

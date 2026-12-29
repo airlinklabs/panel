@@ -6,6 +6,7 @@ import {
   featureLimits,
   type ImageSpec,
   serverLimits,
+  trafficLimit,
   userQuota,
 } from '@airlink/schemas'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
@@ -51,6 +52,7 @@ import { type Db, db } from '../db/index.ts'
 import { auditCsv, auditQuery, auditView, listAudit } from './audit.ts'
 import { nodeRoutes } from './node-api.ts'
 import { capacity, nodeQuery, pickStorage, placeServer, poolId } from './nodes.ts'
+import { checkTraffic, onTrafficChange, trafficView, viewTraffic } from './traffic.ts'
 
 const statuses = z.enum([
   'offline',
@@ -131,6 +133,7 @@ export const detail = summary.extend({
   ownBackground: z.string(),
   sftp: z.object({ host: z.string(), port: z.number(), username: z.string() }).nullable(),
   eula: z.boolean(),
+  traffic: trafficView,
 })
 
 /** Newest measurement per server, kept in memory because it changes every few seconds. */
@@ -291,6 +294,7 @@ export async function applyNow(id: string) {
     .executeTakeFirstOrThrow()
   await command(s.node_id, { case: 'applyServer', value: { spec: (await buildSpec(id)) as any } })
 }
+onTrafficChange('server', touchServer)
 setSyncBuilder(async (nodeId) => {
   const rows = await db
     .selectFrom('servers')
@@ -1016,7 +1020,16 @@ export default function servers(app: FastifyInstance) {
             skipInstall: false,
             shared: false,
             background: '',
-            limits: { ...body.limits, swap: 0, network: 0, cpuset: '', oomKill: true, io: 500, pids: 512 },
+            limits: {
+              ...body.limits,
+              swap: 0,
+              network: 0,
+              traffic: trafficLimit.parse({}),
+              cpuset: '',
+              oomKill: true,
+              io: 500,
+              pids: 512,
+            },
             extraPorts: 0,
             featureLimits: {
               databases: q.databases,
@@ -1095,6 +1108,7 @@ export default function servers(app: FastifyInstance) {
             : null,
         ownBackground: s.background,
         eula: (s.normalized as unknown as ImageSpec).features.includes('eula'),
+        traffic: await viewTraffic(s.id, (s.limits as any)?.traffic),
       }
     },
   })
@@ -1239,6 +1253,7 @@ export default function servers(app: FastifyInstance) {
           },
         ),
       })
+      if (limits) await checkTraffic('server', [s.id], false)
       await touchServer(s.id)
     },
   })

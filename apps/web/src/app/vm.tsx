@@ -158,17 +158,6 @@ export const VmCard = ({ v, owner }: { v: Vm; owner: boolean }) => (
 )
 
 // ── Forms ─────────────────────────────────────────────────────────────────────
-export function BitInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
-  return (
-    <Input
-      type="number"
-      min={0}
-      placeholder={t('No limit')}
-      value={value ? value / 1e6 : ''}
-      onChange={(e) => onChange(Math.round(Number(e.target.value) * 1e6))}
-    />
-  )
-}
 export interface CloudDraft extends Omit<VmCloud, 'password'> {
   password?: string | undefined
 }
