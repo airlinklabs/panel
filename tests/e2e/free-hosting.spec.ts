@@ -143,7 +143,9 @@ test('free websites and machines next to free servers', async ({ page: p, browse
   await call('PUT', `${own}/admin/config`, { images: [await echoEgg(call)], memory: 128 })
 
   // What administrators set
-  await p.goto(`/x/${ID}/manage`)
+  // Old links still work.
+  await p.goto(`/admin/x/${ID}/manage`)
+  await expect(p).toHaveURL(/\/admin\/free-hosting$/)
   await p.getByRole('tab', { name: 'Websites' }).click()
   await p.getByRole('switch', { name: 'Offer free websites' }).click()
   await p.getByRole('checkbox', { name: 'PHP', exact: true }).uncheck()
@@ -169,6 +171,7 @@ test('free websites and machines next to free servers', async ({ page: p, browse
   await f.waitForURL('**/')
   const mine = api(f)
   await f.goto(`/x/${ID}/server`)
+  await expect(f).toHaveURL(/\d\/free-hosting$/)
   await expect(f.getByRole('tab', { name: 'Virtual machines' })).toHaveCount(0)
   await f.getByRole('tab', { name: 'Websites' }).click()
   await f.getByLabel('Name', { exact: true }).fill('My page')
@@ -194,9 +197,9 @@ test('free websites and machines next to free servers', async ({ page: p, browse
   await expect(call('POST', `${own}/sites/${site.id}/renew`)).rejects.toThrow('409')
 
   expect([
-    ...(await fits(p, `/x/${ID}/manage`)),
-    ...(await fits(f, `/x/${ID}/server`)),
-    ...(await fits(f, `/p/${ID}/start`)),
+    ...(await fits(p, '/admin/free-hosting')),
+    ...(await fits(f, '/free-hosting')),
+    ...(await fits(f, '/p/free-hosting')),
   ]).toEqual([])
 
   // What is allowed also counts for websites that exist.

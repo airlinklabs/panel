@@ -30,9 +30,17 @@ test('a plugin with a setting, a page and a part on the node', async ({ page: p 
   await dialog(p).getByLabel('Notes per server').fill('1')
   await dialog(p).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(p.getByRole('dialog')).toHaveCount(0)
+  // Wide enough that no tab moves into the menu.
+  await p.setViewportSize({ width: 2200, height: 900 })
   await p.goto(`/servers/${s.shortId}`)
   await p.getByRole('link', { name: 'Notes' }).first().click()
   await expect(p.getByRole('main')).toContainText(/note/i)
+  await expect(p).toHaveURL(/\/servers\/[^/]+\/notes$/)
+  // It also opens from its address, and the one from before leads there.
+  await p.reload()
+  await expect(p.getByRole('main')).toContainText(/note/i)
+  await p.goto(`/servers/${s.shortId}/plugin/dev.airlink.notes/`)
+  await expect(p).toHaveURL(/\/servers\/[^/]+\/notes$/)
   await p.goto('/admin/extensions')
   await menu(p, 'Actions for Notes', 'Remove')
   await dialog(p).getByRole('button', { name: 'Remove' }).click()
@@ -107,6 +115,7 @@ test('plugins, themes and the store', async ({ page: p }) => {
     name: unique('docs'),
     scopes: ['admin.extensions.manage', 'admin.servers.read'],
   })
+  await p.setViewportSize({ width: 2200, height: 900 })
   for (const [page, installed] of [
     ['plugins', 'com.example.hello 1.0.0'],
     ['themes', 'com.example.sea 1.0.0'],

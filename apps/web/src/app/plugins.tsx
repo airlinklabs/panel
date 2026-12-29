@@ -1,9 +1,11 @@
+import { useParams, useRouterState } from '@tanstack/react-router'
 import * as React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import * as ReactDOM from 'react-dom'
 import { raw } from '../lib/api.ts'
 import { ago, bytes, dateTime, number } from '../lib/format.ts'
 import { t, useLocale } from '../lib/i18n.ts'
+import { type Area, findPage, pluginPath } from '../lib/plugin-path.ts'
 import * as ui from '../ui/core.tsx'
 import { label, type PluginUi, useConfig, useLook, useMaybeMe, useMe } from './session.tsx'
 
@@ -165,6 +167,15 @@ export function PluginTab({ plugin, ...props }: { plugin: string; [k: string]: u
   ) : (
     <ui.EmptyState title={t('Not found')} />
   )
+}
+/** The page of a plugin that the address means, and `to` when it has a shorter or newer address. */
+export function usePluginPlace(area: Area) {
+  const { plugins } = useLook()
+  const { plugin, page, server } = useParams({ strict: false }) as Record<string, string | undefined>
+  const path = useRouterState({ select: (s) => s.location.pathname })
+  const at = plugin ? findPage(plugins, area, plugin, page) : null
+  const best = at && pluginPath(plugins, at.plugin, at.area, at.page, server)
+  return { at, to: best && best !== path.replace(/\/+$/, '') ? best : null }
 }
 export function PluginPage({
   plugin,

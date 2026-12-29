@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from '@tanstack/react-router'
+import { Navigate, useNavigate } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp, Globe, Plus, ScrollText, Settings, Shield, Star, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ActivityList } from '../../app/activity.tsx'
@@ -6,7 +6,7 @@ import { Avatar } from '../../app/avatar.tsx'
 import { Lines, NumberInput, type Variable, VariableField } from '../../app/inputs.tsx'
 import { JobStatus, showJob } from '../../app/jobs.tsx'
 import { Permissions } from '../../app/permissions.tsx'
-import { PluginPage, PluginTab, Slot } from '../../app/plugins.tsx'
+import { PluginPage, PluginTab, Slot, usePluginPlace } from '../../app/plugins.tsx'
 import { isOn, power } from '../../app/servers.tsx'
 import { useMe } from '../../app/session.tsx'
 import { SftpInfo } from '../../app/sftp.tsx'
@@ -1463,9 +1463,26 @@ export function SettingsPage() {
   )
 }
 export function PluginView() {
-  const { plugin, page } = useParams({ strict: false }) as { plugin: string; page?: string }
-  const inServer = place.pathname.startsWith('/servers/')
-  return inServer ? <ServerPlugin plugin={plugin} page={page} /> : <PluginPage plugin={plugin} page={page!} />
+  const area = place.pathname.startsWith('/servers/')
+    ? 'server'
+    : place.pathname.startsWith('/admin/')
+      ? 'admin'
+      : 'user'
+  const { at, to } = usePluginPlace(area)
+  if (to) return <Navigate to={to} search hash replace />
+  if (!at)
+    return (
+      <EmptyState
+        title={t('Page not found')}
+        hint={t('Check the address, or go back to your servers.')}
+        action={<LinkButton to="/">{t('Servers')}</LinkButton>}
+      />
+    )
+  return area === 'server' ? (
+    <ServerPlugin plugin={at.plugin.id} page={at.page} />
+  ) : (
+    <PluginPage plugin={at.plugin.id} page={at.page!} />
+  )
 }
 function ServerPlugin({ plugin, page }: { plugin: string; page: string | undefined }) {
   const s = useServer()

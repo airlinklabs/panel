@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router'
 import { t } from '../lib/i18n.ts'
 import { history, place } from '../lib/place.ts'
+import { reserve } from '../lib/plugin-path.ts'
 import { Button, EmptyState } from '../ui/core.tsx'
 import { Elevate } from './elevate.tsx'
 import { useStartPage } from './public.tsx'
@@ -111,6 +112,7 @@ const tree = root.addChildren([
   page(root, '/confirmed', auth, 'Confirmed'),
   page(root, '/invite', auth, 'Invite'),
   page(root, '/status', () => import('../pages/status.tsx'), 'Status'),
+  page(root, '/p/$plugin', () => import('./public.tsx'), 'PublicPage'),
   page(root, '/p/$plugin/$page', () => import('./public.tsx'), 'PublicPage'),
   page(root, '/shared/$token', () => import('../pages/status.tsx'), 'SharedLog'),
   bare.addChildren([
@@ -142,6 +144,9 @@ const tree = root.addChildren([
       page(server, '/worlds', () => import('../pages/server/worlds.tsx'), 'Worlds'),
       page(server, '/config', mcMore, 'GameSettings'),
       page(server, '/performance', mcMore, 'Performance'),
+      page(server, '/$plugin', manage, 'PluginView'),
+      page(server, '/$plugin/$page', manage, 'PluginView'),
+      // Addresses of plugins up to 3.0.0-beta.1. They lead to the short ones.
       page(server, '/plugin/$plugin', manage, 'PluginView'),
       page(server, '/plugin/$plugin/$page', manage, 'PluginView'),
     ]),
@@ -156,6 +161,8 @@ const tree = root.addChildren([
     page(priv, '/account/approvals/$approval', accMore, 'Approvals'),
     page(priv, '/tickets', support, 'Tickets'),
     page(priv, '/tickets/$ticket', support, 'TicketPage'),
+    page(priv, '/$plugin', manage, 'PluginView'),
+    page(priv, '/$plugin/$page', manage, 'PluginView'),
     page(priv, '/x/$plugin/$page', manage, 'PluginView'),
     page(priv, '/vms/$vm', vm, 'Overview'),
     page(priv, '/vms/$vm/network', vm, 'NetworkPage'),
@@ -201,6 +208,8 @@ const tree = root.addChildren([
       page(admin, '/system', sys, 'SystemPage'),
       page(admin, '/migrations', () => import('../pages/admin/migrations.tsx')),
       page(admin, '/migrations/$migration', () => import('../pages/admin/migrations.tsx'), 'MigrationPage'),
+      page(admin, '/$plugin', manage, 'PluginView'),
+      page(admin, '/$plugin/$page', manage, 'PluginView'),
       page(admin, '/x/$plugin/$page', manage, 'PluginView'),
     ]),
   ]),
@@ -211,3 +220,4 @@ export const router = createRouter({
   defaultPreload: 'intent',
   scrollRestoration: true,
 })
+reserve(Object.keys(router.routesByPath))

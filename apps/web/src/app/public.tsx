@@ -1,34 +1,35 @@
-import { Link, Navigate, useParams } from '@tanstack/react-router'
+import { Link, Navigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { getLocale, languages, setLocale, t, useLocale } from '../lib/i18n.ts'
 import { go, place } from '../lib/place.ts'
+import { pluginPath } from '../lib/plugin-path.ts'
 import { EmptyState, LinkButton, Logo, Select } from '../ui/core.tsx'
 import { PoweredBy } from './footer.tsx'
-import { PluginPage } from './plugins.tsx'
+import { PluginPage, usePluginPlace } from './plugins.tsx'
 import { label, useConfig, useLook, useMaybeMe } from './session.tsx'
 
 /** The address where visitors without a login land, when a plugin brings such a page. */
 export function useStartPage() {
   const { plugins } = useLook()
   for (const p of plugins)
-    for (const x of p.pages) if (p.module && x.scope === 'public' && x.start) return `/p/${p.id}/${x.path}`
+    for (const x of p.pages)
+      if (p.module && x.scope === 'public' && x.start) return pluginPath(plugins, p, 'public', x.path)
   return null
 }
 /** Pages of plugins that open without a login. The frame belongs to the panel, so signing in always works. */
 export function PublicPage() {
-  const { plugin, page } = useParams({ strict: false }) as { plugin: string; page: string }
+  const { at, to } = usePluginPlace('public')
   const look = useLook()
   const config = useConfig()
   const me = useMaybeMe()
   const locale = useLocale()
-  const found = look.plugins
-    .find((p) => p.id === plugin)
-    ?.pages.find((x) => x.path === page && x.scope === 'public')
+  const found = at?.plugin.pages.find((x) => x.path === at.page && x.scope === 'public')
   useEffect(() => {
     document.title = found ? `${label(found.label, locale)} · ${look.name}` : look.name
   }, [found, locale, look.name])
   // The start page of a plugin that is gone must not keep people from signing in.
   if (!found && !look.plugins.length && !place.search) return <Navigate to="/login" replace />
+  if (to) return <Navigate to={to} search hash replace />
   const legal = Object.entries({
     terms: t('Terms'),
     privacy: t('Privacy'),
@@ -66,7 +67,7 @@ export function PublicPage() {
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-12">
         {found ? (
-          <PluginPage plugin={plugin} page={page} skip={() => go('/login')} />
+          <PluginPage plugin={at!.plugin.id} page={found.path} skip={() => go('/login')} />
         ) : (
           <EmptyState title={t('Page not found')} />
         )}

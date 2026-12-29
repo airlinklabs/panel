@@ -59,6 +59,7 @@ import { ago, dateTime } from '../lib/format.ts'
 import { t, useLocale } from '../lib/i18n.ts'
 import { useConnection } from '../lib/live.ts'
 import { go, place } from '../lib/place.ts'
+import { pluginPath } from '../lib/plugin-path.ts'
 import { useMode, usePrefs } from '../lib/prefs.ts'
 import { part } from '../lib/theme.ts'
 import {
@@ -151,7 +152,12 @@ export function useGlobalNav(): Group[] {
         ...look.plugins.flatMap((p) =>
           p.pages
             .filter((x) => x.scope === 'user')
-            .map((x) => ({ to: `/x/${p.id}/${x.path}`, label: label(x.label, locale), icon: Puzzle })),
+            .map((x) => ({
+              to: pluginPath(look.plugins, p, 'user', x.path),
+              label: label(x.label, locale),
+              icon: Puzzle,
+              exact: true,
+            })),
         ),
       ],
     },
@@ -318,7 +324,12 @@ export function useAdminNav(): Group[] {
   const extra = look.plugins.flatMap((p) =>
     p.pages
       .filter((x) => x.scope === 'admin' && (!x.permission || can(x.permission)))
-      .map((x) => ({ to: `/admin/x/${p.id}/${x.path}`, label: label(x.label, locale), icon: Puzzle })),
+      .map((x) => ({
+        to: pluginPath(look.plugins, p, 'admin', x.path),
+        label: label(x.label, locale),
+        icon: Puzzle,
+        exact: true,
+      })),
   )
   if (!mine.length && !extra.length) return []
   return [
@@ -445,14 +456,26 @@ export function useServerNav(): Group[] {
           {
             label: t('Plugins'),
             items: [
-              ...tabs.map((x) => ({ to: `${b}/plugin/${x.id}`, label: x.label, icon: Puzzle })),
+              ...tabs.map((x) => ({
+                to: pluginPath(
+                  look.plugins,
+                  look.plugins.find((p) => p.id === x.id)!,
+                  'server',
+                  undefined,
+                  s.id,
+                ),
+                label: x.label,
+                icon: Puzzle,
+                exact: true,
+              })),
               ...look.plugins.flatMap((p) =>
                 p.pages
                   .filter((x) => x.scope === 'server' && (!x.permission || s.can(x.permission)))
                   .map((x) => ({
-                    to: `${b}/plugin/${p.id}/${x.path}`,
+                    to: pluginPath(look.plugins, p, 'server', x.path, s.id),
                     label: label(x.label, locale),
                     icon: Puzzle,
+                    exact: true,
                   })),
               ),
             ],

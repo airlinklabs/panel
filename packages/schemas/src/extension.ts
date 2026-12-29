@@ -104,7 +104,7 @@ export const extensionManifest = z.object({
       z.object({
         path: z.string().regex(/^[a-z0-9-]{1,40}$/),
         label: text,
-        /** `public` pages open without a login, under `/p/<id>/<path>`. */
+        /** `public` pages open without a login, under `/p/<name>`. */
         scope: z.enum(['server', 'admin', 'user', 'public']),
         /** Visitors who are not signed in land on this public page first. */
         start: z.boolean().optional(),

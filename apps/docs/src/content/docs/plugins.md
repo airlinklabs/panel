@@ -141,7 +141,9 @@ Places: `server.tab`, `server.top` (above every page of a server), `vm.top` (abo
 
 Pages from `pages` in the manifest appear in the menu of a server (`"scope": "server"`), of the administration (`admin`) or of the account (`user`).
 
-Pages with the scope `public` are for visitors too, at `/p/<id>/<path>`. With `"start": true`, visitors who open the panel see this page instead of the sign-in. If it does not want to be shown, it calls the function `skip` from its props. `usePanel()` tells it the name of the panel, whether people can create accounts, and whether someone is signed in. Routes for such a page need `{ access: 'public' }`: everyone on the internet can call them.
+Their addresses are short. The name is the last part of the id, so the first page of `dev.airlink.notes` is at `/notes`, `/admin/notes` or `/servers/<server>/notes`. Every further page adds its `path`, such as `/admin/notes/statistics`. If the panel or another plugin already uses the name, the address has the whole id with dashes, such as `/admin/dev-airlink-notes`. To link to a page from your plugin, use `/x/<id>/<path>`: it always leads to the right address.
+
+Pages with the scope `public` are for visitors too, at `/p/<name>`. Links to `/p/<id>/<path>` lead there. With `"start": true`, visitors who open the panel see this page instead of the sign-in. If it does not want to be shown, it calls the function `skip` from its props. `usePanel()` tells it the name of the panel, whether people can create accounts, and whether someone is signed in. Routes for such a page need `{ access: 'public' }`: everyone on the internet can call them.
 
 ## The part on the node
 
