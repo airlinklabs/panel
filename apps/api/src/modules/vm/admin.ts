@@ -1,7 +1,6 @@
-import { vmNaming, vmOver, vmPoolKind, vmRole } from '@airlink/schemas'
+import { type StorageKind, storageKind, vmNaming, vmOver, vmPoolKind, vmRole } from '@airlink/schemas'
 import type { FastifyInstance } from 'fastify'
 import ipaddr from 'ipaddr.js'
-import { sql } from 'kysely'
 import { z } from 'zod'
 import { audit } from '../../core/audit.ts'
 import { encrypt, uuidv7 } from '../../core/crypto.ts'
@@ -11,7 +10,9 @@ import { iso, router } from '../../core/http.ts'
 import { defineCron, enqueue } from '../../core/jobs.ts'
 import { type Actor, canAdmin } from '../../core/policy.ts'
 import { db } from '../../db/index.ts'
+import { addStorage, changeStorage, checkNode, removeStorage } from '../storage.ts'
 import {
+  booked,
   hostRow,
   linksOf,
   namingOf,
@@ -94,6 +95,7 @@ export const catalogue = [
   },
 ]
 
+const isVmKind = (k: string) => (vmPoolKind.options as string[]).includes(k)
 const contains = (cidr: string, ip: string) => {
   const [a, b] = [ipaddr.parse(ip), ipaddr.parseCIDR(cidr)]
   return a.kind() === b[0].kind() && (a as any).match(b)
@@ -109,7 +111,8 @@ const poolView = z.object({
   nodeId: z.string(),
   name: z.string(),
   mount: z.string(),
-  kinds: z.array(vmPoolKind),
+  /** Also what it keeps for servers. */
+  kinds: z.array(storageKind),
   total: z.number(),
   used: z.number(),
   promised: z.number(),
@@ -310,11 +313,7 @@ export default function vmAdmin(app: FastifyInstance) {
             .select(['node_id', (e) => e.fn.countAll<number>().as('n')])
             .groupBy('node_id')
             .execute(),
-          db
-            .selectFrom('vm_disks')
-            .select(['pool_id', sql<string>`sum(size)`.as('n')])
-            .groupBy('pool_id')
-            .execute(),
+          booked(),
           db
             .selectFrom('vm_addresses')
             .select(['network_id', (e) => e.fn.countAll<number>().as('n')])
@@ -350,10 +349,10 @@ export default function vmAdmin(app: FastifyInstance) {
           nodeId: p.node_id,
           name: p.name,
           mount: p.mount,
-          kinds: p.kinds as z.infer<typeof vmPoolKind>[],
+          kinds: p.kinds as StorageKind[],
           total: Number(p.total),
           used: Number(p.used),
-          promised: Number(disks.find((d) => d.pool_id === p.id)?.n ?? 0),
+          promised: disks.get(p.id) ?? 0,
           error: p.error,
         })),
         networks: networks.map((n) => {
@@ -424,14 +423,7 @@ export default function vmAdmin(app: FastifyInstance) {
     response: report,
     handler: async ({ actor, params }) => {
       const n = await nodeOf(actor, (params as any).nodeId)
-      if (isOnline(n.id) && !capabilities(n.id).includes('kvm')) throw conflict('daemon_too_old')
-      const r = await command(n.id, { case: 'vmCheck', value: {} }, 60_000)
-      await db
-        .insertInto('vm_hosts')
-        .values({ node_id: n.id, report: JSON.stringify(r) })
-        .onConflict((c) => c.column('node_id').doUpdateSet({ report: JSON.stringify(r) }))
-        .execute()
-      return r
+      return checkNode(n.id)
     },
   })
   route('POST /nodes/:nodeId/enable', {
@@ -452,8 +444,19 @@ export default function vmAdmin(app: FastifyInstance) {
         .onConflict((c) => c.column('node_id').doUpdateSet(set))
         .execute()
       // Something to start with: the data folder as storage, and a private network behind the address of the node.
-      if (!(await db.selectFrom('vm_pools').select('id').where('node_id', '=', n.id).executeTakeFirst()))
-        await db.insertInto('vm_pools').values({ id: uuidv7(), node_id: n.id, name: 'local' }).execute()
+      const pools = await db
+        .selectFrom('vm_pools')
+        .select(['id', 'mount', 'kinds'])
+        .where('node_id', '=', n.id)
+        .orderBy('created_at')
+        .execute()
+      const data = pools.find((p) => !p.mount)
+      if (data && !pools.some((p) => p.kinds.some(isVmKind)))
+        await db
+          .updateTable('vm_pools')
+          .set({ kinds: [...data.kinds, ...vmPoolKind.options] })
+          .where('id', '=', data.id)
+          .execute()
       if (!(await db.selectFrom('vm_networks').select('id').where('node_id', '=', n.id).executeTakeFirst())) {
         const busy = ((r.addresses ?? []) as { ip: string; prefix: number }[]).map(
           (a) => `${a.ip}/${a.prefix}`,
@@ -572,65 +575,14 @@ export default function vmAdmin(app: FastifyInstance) {
     body: z.object({
       name,
       kinds: z.array(vmPoolKind).min(1),
-      mount: z.string().max(400).optional(),
-      device: z.string().max(200).optional(),
+      mount: z.string().min(1).max(400).optional(),
+      device: z.string().min(1).max(200).optional(),
     }),
     response: z.object({ jobId: z.string().nullable() }),
     handler: async ({ actor, params, body: b }) => {
       const n = await nodeOf(actor, (params as any).nodeId)
       if (!(await hostRow(n.id))?.enabled) throw conflict('vm_disabled')
-      if (
-        await db
-          .selectFrom('vm_pools')
-          .select('id')
-          .where('node_id', '=', n.id)
-          .where('name', '=', b.name)
-          .executeTakeFirst()
-      )
-        throw conflict('name_taken')
-      const r = await command(n.id, { case: 'vmCheck', value: {} }, 60_000)
-      await db
-        .updateTable('vm_hosts')
-        .set({ report: JSON.stringify(r) })
-        .where('node_id', '=', n.id)
-        .execute()
-      await audit(actor, {
-        action: 'vm.pool.create',
-        targetType: 'node',
-        targetId: n.id,
-        changes: { node: n.name, name: b.name, mount: b.mount, device: b.device },
-      })
-      if (b.device) {
-        // Older daemons do not report free space in LVM.
-        if (![...r.disks, ...(r.spaces ?? [])].some((d: any) => d.path === b.device))
-          throw conflict('disk_not_empty')
-        const jobId = await enqueue({
-          type: 'vm.disk',
-          actorId: actor.userId,
-          nodeId: n.id,
-          concurrencyKey: `vm-host:${n.id}`,
-          input: { op: 'prepare_disk', device: b.device, name: b.name, kinds: b.kinds, label: b.name },
-        })
-        return { jobId }
-      }
-      if (b.mount && !r.mounts.some((m: any) => m.path === b.mount)) throw notFound('mount')
-      if (
-        b.mount &&
-        (await db
-          .selectFrom('vm_pools')
-          .select('id')
-          .where('node_id', '=', n.id)
-          .where('mount', '=', b.mount)
-          .executeTakeFirst())
-      )
-        throw conflict('mount_taken')
-      await db
-        .insertInto('vm_pools')
-        .values({ id: uuidv7(), node_id: n.id, name: b.name, mount: b.mount ?? '', kinds: b.kinds })
-        .execute()
-        .catch(taken)
-      await push(n.id)
-      return { jobId: null }
+      return addStorage(actor, n, b)
     },
   })
   const poolOf = async (actor: Actor, params: unknown) => {
@@ -644,38 +596,31 @@ export default function vmAdmin(app: FastifyInstance) {
     return p
   }
   route('PATCH /pools/:poolId', {
-    summary: 'Change what a storage is used for',
+    summary: 'Change what a storage is used for by virtual machines',
     policy: manage,
-    body: z.object({ name: name.optional(), kinds: z.array(vmPoolKind).min(1).optional() }),
+    body: z.object({ name: name.optional(), kinds: z.array(vmPoolKind).optional() }),
     handler: async ({ actor, params, body }) => {
       const p = await poolOf(actor, params)
-      await db
-        .updateTable('vm_pools')
-        .set({ id: p.id, ...body })
-        .where('id', '=', p.id)
-        .execute()
-        .catch(taken)
-      await audit(actor, {
-        action: 'vm.pool.update',
-        targetType: 'node',
-        targetId: p.node_id,
-        changes: { name: p.name, ...body },
+      // What it keeps for servers is decided on the page of the node.
+      const rest = p.kinds.filter((k) => !isVmKind(k)) as StorageKind[]
+      await changeStorage(actor, p, {
+        ...body,
+        ...(body.kinds ? { kinds: [...rest, ...body.kinds] } : {}),
       })
     },
   })
   route('DELETE /pools/:poolId', {
-    summary: 'Stop using a storage. Its files stay on the node.',
+    summary: 'Stop using a storage for virtual machines. Its files stay on the node.',
     policy: strict,
     handler: async ({ actor, params }) => {
       const p = await poolOf(actor, params)
-      await db.deleteFrom('vm_pools').where('id', '=', p.id).execute().catch(taken)
-      await push(p.node_id)
-      await audit(actor, {
-        action: 'vm.pool.delete',
-        targetType: 'node',
-        targetId: p.node_id,
-        changes: { name: p.name },
-      })
+      const rest = p.kinds.filter((k) => !isVmKind(k)) as StorageKind[]
+      if (p.mount && !rest.length) return removeStorage(actor, p)
+      // Servers still need it.
+      for (const t of ['vm_disks', 'vm_backups'] as const)
+        if (await db.selectFrom(t).select('id').where('pool_id', '=', p.id).limit(1).executeTakeFirst())
+          throw conflict('in_use')
+      await changeStorage(actor, p, { kinds: rest })
     },
   })
 

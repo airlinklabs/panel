@@ -9655,6 +9655,66 @@
             ],
             "additionalProperties": false
            },
+           "storages": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "name": {
+               "type": "string"
+              },
+              "mount": {
+               "type": "string"
+              },
+              "kinds": {
+               "type": "array",
+               "items": {
+                "type": "string",
+                "enum": [
+                 "servers",
+                 "server_backups",
+                 "disks",
+                 "images",
+                 "backups"
+                ]
+               }
+              },
+              "total": {
+               "type": "number"
+              },
+              "used": {
+               "type": "number"
+              },
+              "booked": {
+               "type": "number"
+              },
+              "servers": {
+               "type": "number"
+              },
+              "error": {
+               "type": [
+                "string",
+                "null"
+               ]
+              }
+             },
+             "required": [
+              "id",
+              "name",
+              "mount",
+              "kinds",
+              "total",
+              "used",
+              "booked",
+              "servers",
+              "error"
+             ],
+             "additionalProperties": false
+            }
+           },
            "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -9682,6 +9742,7 @@
            "servers",
            "allocated",
            "ports",
+           "storages",
            "createdAt"
           ],
           "additionalProperties": false
@@ -10193,6 +10254,66 @@
            ],
            "additionalProperties": false
           },
+          "storages": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "mount": {
+              "type": "string"
+             },
+             "kinds": {
+              "type": "array",
+              "items": {
+               "type": "string",
+               "enum": [
+                "servers",
+                "server_backups",
+                "disks",
+                "images",
+                "backups"
+               ]
+              }
+             },
+             "total": {
+              "type": "number"
+             },
+             "used": {
+              "type": "number"
+             },
+             "booked": {
+              "type": "number"
+             },
+             "servers": {
+              "type": "number"
+             },
+             "error": {
+              "type": [
+               "string",
+               "null"
+              ]
+             }
+            },
+            "required": [
+             "id",
+             "name",
+             "mount",
+             "kinds",
+             "total",
+             "used",
+             "booked",
+             "servers",
+             "error"
+            ],
+            "additionalProperties": false
+           }
+          },
           "createdAt": {
            "type": "string",
            "format": "date-time"
@@ -10220,6 +10341,7 @@
           "servers",
           "allocated",
           "ports",
+          "storages",
           "createdAt"
          ],
          "additionalProperties": false
@@ -11585,6 +11707,411 @@
     }
    }
   },
+  "/api/v1/admin/nodes/{nodeId}/storages/check": {
+   "post": {
+    "operationId": "postAdminNodesNodeIdStoragesCheck",
+    "summary": "Look for the disks of a node",
+    "tags": [
+     "Nodes"
+    ],
+    "description": "Requires `admin.nodes.manage`.",
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "nodeId",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {},
+         "additionalProperties": {}
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/nodes/{nodeId}/storages": {
+   "post": {
+    "operationId": "postAdminNodesNodeIdStorages",
+    "summary": "Use a mounted disk of a node for servers, backups or virtual machines, format an empty one for it, or take free space from LVM",
+    "tags": [
+     "Nodes"
+    ],
+    "description": "Requires `admin.nodes.manage`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         },
+         "kinds": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "servers",
+            "server_backups",
+            "disks",
+            "images",
+            "backups"
+           ]
+          }
+         },
+         "mount": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+         },
+         "device": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         }
+        },
+        "required": [
+         "name",
+         "kinds"
+        ]
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "nodeId",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "jobId": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "jobId"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/nodes/{nodeId}/storages/{storageId}": {
+   "patch": {
+    "operationId": "patchAdminNodesNodeIdStoragesStorageId",
+    "summary": "Change the name of a storage and what it is used for",
+    "tags": [
+     "Nodes"
+    ],
+    "description": "Requires `admin.nodes.manage`.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         },
+         "kinds": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "servers",
+            "server_backups",
+            "disks",
+            "images",
+            "backups"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "nodeId",
+      "required": true
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "storageId",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "No content"
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "deleteAdminNodesNodeIdStoragesStorageId",
+    "summary": "Stop using a storage. Its files stay on the node.",
+    "tags": [
+     "Nodes"
+    ],
+    "description": "Requires `admin.nodes.manage`.",
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "nodeId",
+      "required": true
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "storageId",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "No content"
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/servers": {
    "get": {
     "operationId": "getServers",
@@ -11810,12 +12337,19 @@
                },
                "online": {
                 "type": "boolean"
+               },
+               "storageId": {
+                "type": [
+                 "string",
+                 "null"
+                ]
                }
               },
               "required": [
                "id",
                "name",
-               "online"
+               "online",
+               "storageId"
               ],
               "additionalProperties": false
              },
@@ -12689,6 +13223,11 @@
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
          },
+         "storageId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+         },
          "extraPorts": {
           "default": 0,
           "type": "integer",
@@ -13028,12 +13567,19 @@
             },
             "online": {
              "type": "boolean"
+            },
+            "storageId": {
+             "type": [
+              "string",
+              "null"
+             ]
             }
            },
            "required": [
             "id",
             "name",
-            "online"
+            "online",
+            "storageId"
            ],
            "additionalProperties": false
           },
@@ -24654,7 +25200,7 @@
   "/api/v1/admin/servers/{serverId}/transfer": {
    "post": {
     "operationId": "postAdminServersServerIdTransfer",
-    "summary": "Move a server to another node",
+    "summary": "Move a server to another node, or to another storage of its node",
     "tags": [
      "Servers"
     ],
@@ -24667,6 +25213,11 @@
         "type": "object",
         "properties": {
          "nodeId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+         },
+         "storageId": {
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -35916,6 +36467,11 @@
                "type": "string"
               }
              },
+             "storageId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+             },
              "extraPorts": {
               "default": 0,
               "type": "integer",
@@ -36232,6 +36788,11 @@
             "items": {
              "type": "string"
             }
+           },
+           "storageId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
            },
            "extraPorts": {
             "default": 0,
@@ -36565,6 +37126,11 @@
             "items": {
              "type": "string"
             }
+           },
+           "storageId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
            },
            "extraPorts": {
             "default": 0,
@@ -54131,6 +54697,8 @@
               "items": {
                "type": "string",
                "enum": [
+                "servers",
+                "server_backups",
                 "disks",
                 "images",
                 "backups"
@@ -55077,10 +55645,12 @@
          },
          "mount": {
           "type": "string",
+          "minLength": 1,
           "maxLength": 400
          },
          "device": {
           "type": "string",
+          "minLength": 1,
           "maxLength": 200
          }
         },
@@ -55177,7 +55747,7 @@
   "/api/v1/admin/vm/pools/{poolId}": {
    "patch": {
     "operationId": "patchAdminVmPoolsPoolId",
-    "summary": "Change what a storage is used for",
+    "summary": "Change what a storage is used for by virtual machines",
     "tags": [
      "Virtual machines"
     ],
@@ -55195,7 +55765,6 @@
           "maxLength": 60
          },
          "kinds": {
-          "minItems": 1,
           "type": "array",
           "items": {
            "type": "string",
@@ -55275,7 +55844,7 @@
    },
    "delete": {
     "operationId": "deleteAdminVmPoolsPoolId",
-    "summary": "Stop using a storage. Its files stay on the node.",
+    "summary": "Stop using a storage for virtual machines. Its files stay on the node.",
     "tags": [
      "Virtual machines"
     ],

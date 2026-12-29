@@ -45,6 +45,7 @@ import {
   toast,
   useAction,
 } from '../../ui/core.tsx'
+import { Drives, type Place, PlaceForm, Places, storageKinds, useDisks } from './storage.tsx'
 
 type Node = Result<'/admin/nodes/{nodeId}'>
 export const nodeState = (
@@ -621,7 +622,7 @@ export function NodePage() {
                     (k === 'memory'
                       ? i?.memoryTotal
                       : k === 'disk'
-                        ? i?.diskTotal
+                        ? diskOf(n)
                         : (i?.cpuThreads ?? 0) * 100) ||
                     0) *
                   (1 + (n.overallocate[k] ?? 0) / 100)
@@ -645,6 +646,7 @@ export function NodePage() {
             </div>
           </Panel>
         </div>
+        <Storages n={n} manage={manage} />
         <History id={id} total={i} />
         <Ports id={id} manage={manage} />
         {manage && (
@@ -686,6 +688,57 @@ export function NodePage() {
       {edit && <NodeForm n={n} onClose={() => setEdit(false)} onDone={() => setEdit(false)} />}
       {backup && <BackupNode n={n} onClose={() => setBackup(false)} />}
     </>
+  )
+}
+/** The same sum the panel uses to decide whether a server fits. */
+const diskOf = (n: Node) => {
+  const l = n.storages.filter((s) => s.kinds.includes('servers') && !(s.error && s.mount))
+  return l.length > 1 || l[0]?.mount ? l.reduce((a, s) => a + s.total, 0) : (n.info as any)?.diskTotal
+}
+function Storages({ n, manage }: { n: Node; manage: boolean }) {
+  const path = { path: { nodeId: n.id } }
+  const found = useDisks(
+    () => api.post('/admin/nodes/{nodeId}/storages/check', path),
+    manage && n.status === 'online',
+  )
+  const [edit, setEdit] = useState<Place | string | null>(null)
+  const p = edit !== null && typeof edit === 'object' ? edit : null
+  const one = (x: Place) => ({ path: { nodeId: n.id, storageId: x.id } })
+  return (
+    <Panel
+      title={t('Storage')}
+      description={t('Where this node keeps servers, backups and virtual machines.')}
+      flush
+      actions={found.allowed && <Button onClick={() => setEdit('')}>{t('Add storage')}</Button>}
+    >
+      <Places
+        list={n.storages}
+        onEdit={manage ? setEdit : undefined}
+        onRemove={async (x) => {
+          await api.delete('/admin/nodes/{nodeId}/storages/{storageId}', one(x))
+          await refresh('/admin/nodes')
+        }}
+        removable={(x) => !!x.mount}
+      />
+      {manage && <Drives found={found} onUse={setEdit} />}
+      {edit !== null && (
+        <PlaceForm
+          place={p}
+          start={typeof edit === 'string' ? edit : undefined}
+          list={n.storages}
+          found={found}
+          kinds={storageKinds().map(([k]) => k)}
+          onSave={async (b) => {
+            const r = p
+              ? await api.patch('/admin/nodes/{nodeId}/storages/{storageId}', { ...one(p), body: b })
+              : await api.post('/admin/nodes/{nodeId}/storages', { ...path, body: b })
+            await refresh('/admin/nodes')
+            return r
+          }}
+          onClose={() => setEdit(null)}
+        />
+      )}
+    </Panel>
   )
 }
 function History({ id, total }: { id: string; total: any }) {

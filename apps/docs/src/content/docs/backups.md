@@ -14,7 +14,7 @@ Three things need a backup. Each has its own.
 
 ## Storage
 
-A new installation saves backups on the node itself. They are lost with that machine, so add another storage: **Administration → Backup targets**. Airlink supports S3 (also MinIO, Garage, Cloudflare R2 and others) and SFTP. It tests the storage before it saves it.
+A new installation saves backups on the node itself. You can choose [another disk of the node](../nodes/#storage) for them. They are still lost with that machine, so add another storage: **Administration → Backup targets**. Airlink supports S3 (also MinIO, Garage, Cloudflare R2 and others) and SFTP. It tests the storage before it saves it.
 
 Files are encrypted on the node before they leave it. Access data of the storage stays in the panel and never reaches a node.
 

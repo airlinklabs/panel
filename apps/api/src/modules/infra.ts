@@ -8,13 +8,14 @@ import { bus } from '../core/bus.ts'
 import { config } from '../core/config.ts'
 import { uuidv7 } from '../core/crypto.ts'
 import { ApiError, conflict, invalid, isUnique, notFound } from '../core/errors.ts'
-import { command, isOnline, nodeToken, notify } from '../core/gateway.ts'
+import { capabilities, command, isOnline, nodeToken, notify } from '../core/gateway.ts'
 import { iso, router, routes } from '../core/http.ts'
 import { cancel, defineJob, enqueue, getJob, JobError } from '../core/jobs.ts'
 import { type Actor, requireAdmin, requireServer } from '../core/policy.ts'
 import { buildSpec, extendSpec } from '../core/spec.ts'
 import { db } from '../db/index.ts'
-import { capacity, placeServer, requireNode } from './nodes.ts'
+import { backupMount } from './backups.ts'
+import { capacity, pickStorage, placeServer, poolId, requireNode } from './nodes.ts'
 import {
   applyNow,
   assertIdle,
@@ -103,6 +104,7 @@ defineJob('transfer.receive', {
           : `/api/node/v1/transfer/${i.sourceNode}/${i.sourceServer}`,
         token,
         clone: i.clone,
+        backupStorage: await backupMount(job.node_id!),
       },
     } as any
   },
@@ -126,13 +128,22 @@ async function undoTransfer(serverId: string, wasRunning: boolean) {
 defineJob('server.transfer', {
   where: 'panel',
   async run({ job, signal, progress }) {
-    const { target, wasRunning } = job.input as { target: string; wasRunning: boolean }
+    const { target, wasRunning, pool } = job.input as {
+      target: string
+      wasRunning: boolean
+      pool: string | null
+    }
     const id = job.server_id!
     const s = await db.selectFrom('servers').selectAll().where('id', '=', id).executeTakeFirstOrThrow()
     await progress({ phase: 'preparing' })
     await command(
       target,
-      { case: 'applyServer', value: { spec: { ...(await buildSpec(id)), ports: [], mounts: [] } as any } },
+      {
+        case: 'applyServer',
+        value: {
+          spec: { ...(await buildSpec(id)), ports: [], mounts: [], storage: await mountOf(pool) } as any,
+        },
+      },
       30_000,
     )
     await progress({ phase: 'stopping' })
@@ -214,7 +225,7 @@ defineJob('server.transfer', {
         }
       await trx
         .updateTable('servers')
-        .set({ node_id: target, transferring_to: null, state: 'offline' })
+        .set({ node_id: target, pool_id: pool, transferring_to: null, state: 'offline' })
         .where('id', '=', id)
         .execute()
     })
@@ -230,7 +241,38 @@ defineJob('server.transfer', {
       await undoTransfer(job.server_id!, (job.input as { wasRunning: boolean }).wasRunning)
   },
 })
-export async function transfer(actor: Actor, serverId: string, target: string) {
+const mountOf = async (pool: string | null) => {
+  if (!pool) return ''
+  const p = await db.selectFrom('vm_pools').select('mount').where('id', '=', pool).executeTakeFirst()
+  if (!p) throw new JobError('storage_not_found')
+  return p.mount
+}
+/** Moves the files to another disk of the same node. The node does it alone. */
+defineJob('server.storage', {
+  where: 'node',
+  build: async (job) =>
+    ({
+      case: 'moveStorage',
+      value: { storage: await mountOf((job.input as { pool: string | null }).pool) },
+    }) as any,
+  async onDone(job, status) {
+    const { pool, wasRunning } = job.input as { pool: string | null; wasRunning: boolean }
+    await db
+      .updateTable('servers')
+      .set({ transferring_to: null, ...(status === 'succeeded' ? { pool_id: pool } : {}) })
+      .where('id', '=', job.server_id!)
+      .execute()
+    await applyNow(job.server_id!).catch(() => {})
+    if (wasRunning)
+      await command(job.node_id!, {
+        case: 'power',
+        value: { serverId: job.server_id!, action: 'start' },
+      }).catch(() => {})
+    live(job.server_id!)
+  },
+})
+/** `storageId` is a storage of the target. When the target is the node the server is on, only its disk changes. */
+export async function transfer(actor: Actor, serverId: string, target: string, storageId?: string) {
   const s = (await requireServer(actor, serverId)).server
   requireAdmin(actor, 'admin.servers.manage', {
     nodeId: s.node_id,
@@ -238,19 +280,24 @@ export async function transfer(actor: Actor, serverId: string, target: string) {
     serverId: s.id,
   })
   await assertIdle(s.id)
-  if (target === s.node_id) throw conflict('same_node')
+  const same = target === s.node_id
+  if (same && !storageId) throw conflict('same_node')
   const n = await requireNode(actor, target, 'admin.nodes.read')
   if (!isOnline(target) || !isOnline(s.node_id)) throw new ApiError(503, 'node_offline')
   const l = serverLimits.parse(s.limits)
   const c = capacity(n)
-  if (n.maintenance || n.draining) throw conflict('node_in_maintenance')
-  if (c.total.memory && (c.memory < l.memory || c.disk < l.disk)) throw conflict('node_full')
+  const storage = pickStorage(n, l.disk, storageId)
+  if (!storage) throw conflict('storage_full')
+  if (same && poolId(storage) === s.pool_id) throw conflict('same_storage')
+  if ((same || storage.mount) && !capabilities(target).includes('storage')) throw conflict('daemon_too_old')
+  if (!same && (n.maintenance || n.draining)) throw conflict('node_in_maintenance')
+  if (!same && c.total.memory && (c.memory < l.memory || c.disk < l.disk)) throw conflict('node_full')
   const ports = await db
     .selectFrom('allocations')
     .select((e) => e.fn.countAll<number>().as('n'))
     .where('server_id', '=', s.id)
     .executeTakeFirstOrThrow()
-  if ((n.ports?.total ?? 0) - (n.ports?.used ?? 0) < Number(ports.n)) throw conflict('no_free_ports')
+  if (!same && (n.ports?.total ?? 0) - (n.ports?.used ?? 0) < Number(ports.n)) throw conflict('no_free_ports')
   if (
     !(await db
       .updateTable('servers')
@@ -262,17 +309,24 @@ export async function transfer(actor: Actor, serverId: string, target: string) {
   )
     throw conflict('server_transferring')
   const jobId = await enqueue({
-    type: 'server.transfer',
+    type: same ? 'server.storage' : 'server.transfer',
     actorId: actor.userId,
     serverId: s.id,
-    input: { target, wasRunning: ['running', 'starting'].includes(s.state), label: s.name },
+    // Backups read the same files, so both wait for each other.
+    ...(same ? { nodeId: target, concurrencyKey: `backup:${s.id}` } : {}),
+    input: {
+      target,
+      pool: poolId(storage),
+      wasRunning: ['running', 'starting'].includes(s.state),
+      label: s.name,
+    },
   })
   await audit(actor, {
-    action: 'server.transfer',
+    action: same ? 'server.storage' : 'server.transfer',
     targetType: 'server',
     targetId: s.id,
     serverId: s.id,
-    changes: { from: s.node_id, to: target },
+    changes: same ? { storage: storage.name } : { from: s.node_id, to: target },
   })
   live(s.id)
   return jobId
@@ -317,13 +371,13 @@ defineJob('server.clone', {
 export default function infra(app: FastifyInstance) {
   const adm = router(app, '/admin/servers', 'Servers')
   adm('POST /:serverId/transfer', {
-    summary: 'Move a server to another node',
+    summary: 'Move a server to another node, or to another storage of its node',
     policy: { admin: 'admin.servers.manage' },
     status: 202,
-    body: z.object({ nodeId: z.uuid() }),
+    body: z.object({ nodeId: z.uuid(), storageId: z.uuid().optional() }),
     response: z.object({ jobId: z.string() }),
     handler: async ({ actor, params, body }) => ({
-      jobId: await transfer(actor, (params as any).serverId, body.nodeId),
+      jobId: await transfer(actor, (params as any).serverId, body.nodeId, body.storageId),
     }),
   })
   adm('POST /:serverId/clone', {

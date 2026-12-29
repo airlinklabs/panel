@@ -55,7 +55,7 @@ async function setup(memory = 8 * GB) {
     .set({ info: JSON.stringify({ cpuThreads: 4, memoryTotal: memory }) })
     .where('id', '=', node)
     .execute()
-  await db.insertInto('vm_hosts').values({ node_id: node, enabled: true }).execute()
+  await db.updateTable('vm_hosts').set({ enabled: true }).where('node_id', '=', node).execute()
   const [net, vm] = [uuidv7(), uuidv7()]
   await db
     .insertInto('vm_networks')

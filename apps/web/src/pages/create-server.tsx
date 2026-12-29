@@ -32,6 +32,7 @@ import {
   Select,
   Tag,
 } from '../ui/core.tsx'
+import { placeLabel } from './admin/storage.tsx'
 
 export const NewServer = () => <Create admin={false} />
 export const AdminNewServer = () => <Create admin />
@@ -61,6 +62,9 @@ function Create({ admin }: { admin: boolean }) {
   })
   const [nodeId, setNodeId] = useState('')
   const [port, setPort] = useState('')
+  const [storageId, setStorage] = useState('')
+  const storages =
+    nodes.find((n) => n.id === nodeId)?.storages.filter((s) => s.kinds.includes('servers')) ?? []
   const [start, setStart] = useState(true)
   const [startup, setStartup] = useState('')
   const [background, setBackground] = useState('')
@@ -144,6 +148,7 @@ function Create({ admin }: { admin: boolean }) {
                     ...body,
                     ...(owner ? { ownerId: owner.id } : {}),
                     ...(nodeId ? { nodeId } : {}),
+                    ...(storageId ? { storageId } : {}),
                     ...(port ? { allocationId: port } : {}),
                     background,
                   },
@@ -253,6 +258,7 @@ function Create({ admin }: { admin: boolean }) {
                           onChange={(e) => {
                             setNodeId(e.target.value)
                             setPort('')
+                            setStorage('')
                           }}
                           options={[
                             { value: '', label: t('Automatic') },
@@ -263,6 +269,18 @@ function Create({ admin }: { admin: boolean }) {
                           ]}
                         />
                       </Field>
+                      {storages.length > 1 && (
+                        <Field label={t('Storage')}>
+                          <Select
+                            value={storageId}
+                            onChange={(e) => setStorage(e.target.value)}
+                            options={[
+                              { value: '', label: t('The one with the most room') },
+                              ...storages.map((s) => ({ value: s.id, label: placeLabel(s) })),
+                            ]}
+                          />
+                        </Field>
+                      )}
                       {nodeId && (
                         <Field label={t('Port')}>
                           <Select

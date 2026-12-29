@@ -31,7 +31,7 @@ One panel process is enough for [a thousand servers](../performance/). Do not ru
 
 ```toml
 data_dir = "/var/lib/airlink"
-backup_dir = "/mnt/backups"          # local backups on another disk
+backup_dir = "/mnt/backups"          # local backups in another folder
 allowed_mounts = ["/srv/maps"]       # folders that the panel may mount into servers
 allowed_imports = []                 # folders that a migration may read
 

@@ -19,6 +19,7 @@ import { randomToken, uuidv7 } from '../core/crypto.ts'
 import { ApiError, conflict, forbidden, invalid, isUnique, notFound } from '../core/errors.ts'
 import {
   agentFor,
+  capabilities,
   command,
   isOnline,
   nodeRequest,
@@ -48,7 +49,7 @@ import { buildSpec, environment, previewStartup, resolveServer } from '../core/s
 import { type Db, db } from '../db/index.ts'
 import { auditCsv, auditQuery, auditView, listAudit } from './audit.ts'
 import { nodeRoutes } from './node-api.ts'
-import { capacity, nodeQuery, placeServer } from './nodes.ts'
+import { capacity, nodeQuery, pickStorage, placeServer, poolId } from './nodes.ts'
 
 const statuses = z.enum([
   'offline',
@@ -80,7 +81,13 @@ const summary = z.object({
   name: z.string(),
   description: z.string(),
   status: statuses,
-  node: z.object({ id: z.string(), name: z.string(), online: z.boolean() }),
+  /** The storage is only there for administrators. */
+  node: z.object({
+    id: z.string(),
+    name: z.string(),
+    online: z.boolean(),
+    storageId: z.string().nullable(),
+  }),
   owner: z.object({ id: z.string(), username: z.string() }),
   image: z.object({ id: z.string(), name: z.string(), features: z.array(z.string()), players: z.boolean() }),
   address: address.extend({ host: z.string() }).nullable(),
@@ -198,7 +205,18 @@ const toSummary = (s: Row, actor: Actor, prefs: any = null): z.output<typeof sum
   name: s.name,
   description: s.description,
   status: status(s),
-  node: { id: s.node_id, name: s.node_name, online: s.node_status === 'online' },
+  node: {
+    id: s.node_id,
+    name: s.node_name,
+    online: s.node_status === 'online',
+    storageId: canAdmin(actor, 'admin.servers.read', {
+      nodeId: s.node_id,
+      locationId: s.location_id,
+      serverId: s.id,
+    })
+      ? s.pool_id
+      : null,
+  },
   owner: { id: s.owner_id, username: s.username },
   image: {
     id: s.image_id,
@@ -306,8 +324,36 @@ async function setState(nodeId: string, id: string, state: string, detail?: any)
   bus.live({ topic: `server:${id}`, type: 'server.state', data: { id, state } })
   bus.emit('server.state', { serverId: id, state, previous: r.rows[0].previous, detail })
 }
+/** The node knows best where the files are, for example after it was interrupted right after moving them. */
+async function setStorage(nodeId: string, servers: { serverId: string; storage: string }[]) {
+  const at = new Map(servers.map((s) => [s.serverId, s.storage]))
+  const pools = await db
+    .selectFrom('vm_pools')
+    .select(['id', 'mount'])
+    .where('node_id', '=', nodeId)
+    .execute()
+  for (const s of await db
+    .selectFrom('servers')
+    .leftJoin('vm_pools as p', 'p.id', 'servers.pool_id')
+    .select(['servers.id', 'p.mount'])
+    .where('servers.node_id', '=', nodeId)
+    .where('transferring_to', 'is', null)
+    .execute()) {
+    const mount = at.get(s.id)
+    if (mount === undefined || mount === (s.mount ?? '')) continue
+    const pool = mount ? pools.find((p) => p.mount === mount) : null
+    if (pool !== undefined)
+      await db
+        .updateTable('servers')
+        .set({ pool_id: pool?.id ?? null })
+        .where('id', '=', s.id)
+        .where('transferring_to', 'is', null)
+        .execute()
+  }
+}
 onNode('stateReport', async (nodeId, r) => {
   for (const s of r.servers) await setState(nodeId, s.serverId, s.state)
+  if (capabilities(nodeId).includes('storage')) await setStorage(nodeId, r.servers)
   await resumeNodeJobs(nodeId, r.jobs)
 })
 onNode('serverEvent', async (nodeId, e) => {
@@ -454,6 +500,8 @@ export const createBody = z.object({
   locationId: z.uuid().optional(),
   tags: z.array(z.string()).optional(),
   allocationId: z.uuid().optional(),
+  /** Storage of the node that keeps the files. Without it, the one with the most room. */
+  storageId: z.uuid().optional(),
   extraPorts: z.number().int().min(0).max(50).default(0),
   start: z.boolean().default(false),
   /** Memory and CPU that other servers have booked do not matter, for servers that take turns. Storage and ports do. */
@@ -541,14 +589,16 @@ export async function createServer(
         { ...b.limits, shared: b.shared, locationId: b.locationId, tags: b.tags, ports },
         trx,
       ))
+    const n = await nodeQuery(trx).where('nodes.id', '=', nodeId).executeTakeFirst()
+    if (!n) throw notFound('node')
     if (b.nodeId) {
-      const n = await nodeQuery(trx).where('nodes.id', '=', nodeId).executeTakeFirst()
-      if (!n) throw notFound('node')
       if (n.maintenance || n.draining) throw conflict('node_in_maintenance')
       const c = capacity(n)
       if (c.total.memory && ((!b.shared && c.memory < b.limits.memory) || c.disk < b.limits.disk))
         throw conflict('node_full')
     }
+    const storage = pickStorage(n, b.limits.disk, b.storageId)
+    if (!storage) throw conflict('storage_full')
     if (admin)
       requireAdmin(actor, 'admin.servers.create', {
         nodeId,
@@ -565,6 +615,7 @@ export async function createServer(
         external_id: b.externalId ?? null,
         owner_id: ownerId,
         node_id: nodeId,
+        pool_id: poolId(storage),
         image_version_id: img.id,
         name: b.name,
         description: b.description,
@@ -931,6 +982,7 @@ export default function servers(app: FastifyInstance) {
       nodeId: true,
       externalId: true,
       allocationId: true,
+      storageId: true,
       skipInstall: true,
       shared: true,
       background: true,

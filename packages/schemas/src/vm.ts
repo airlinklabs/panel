@@ -97,6 +97,9 @@ export const vmDiskSize = z
   .max(64 * 1024 * gib)
 export const vmRole = z.enum(['compute', 'images', 'backups'])
 export const vmPoolKind = z.enum(['disks', 'images', 'backups'])
+/** What a storage of a node keeps: files of servers, their local backups, and the three kinds of virtual machines. */
+export const storageKind = z.enum(['servers', 'server_backups', ...vmPoolKind.options])
+export type StorageKind = z.infer<typeof storageKind>
 export type VmFirewall = z.infer<typeof vmFirewall>
 export type VmNaming = z.infer<typeof vmNaming>
 export type VmCloud = z.infer<typeof vmCloud>

@@ -1,16 +1,17 @@
 import type { FastifyInstance } from 'fastify'
+import { sql } from 'kysely'
 import { z } from 'zod'
 import { audit } from '../core/audit.ts'
 import { uuidv7 } from '../core/crypto.ts'
 import { ApiError, conflict, notFound } from '../core/errors.ts'
-import { command, isOnline, notify } from '../core/gateway.ts'
+import { capabilities, command, isOnline, notify } from '../core/gateway.ts'
 import { iso, router } from '../core/http.ts'
 import { defineJob, enqueue, getJob, JobError } from '../core/jobs.ts'
 import type { Actor } from '../core/policy.ts'
-import { db } from '../db/index.ts'
+import { type Db, db } from '../db/index.ts'
 import { createBackup } from './backups.ts'
 import { child } from './infra.ts'
-import { requireNode } from './nodes.ts'
+import { nodeQuery, pickStorage, poolId, requireNode } from './nodes.ts'
 import { applyNow, takePorts } from './servers.ts'
 
 /** Waits for a job that was started elsewhere. */
@@ -122,7 +123,9 @@ defineJob('node.restore', {
       .innerJoin('backups as b', 'b.id', 'x.backup_id')
       .innerJoin('backup_repositories as r', 'r.id', 'b.repository_id')
       .innerJoin('backup_targets as t', 't.id', 'r.target_id')
-      .select(['s.id', 's.name', 's.node_id', 'b.id as backup', 't.kind'])
+      .leftJoin('vm_pools as p', 'p.id', 's.pool_id')
+      .select(['s.id', 's.name', 's.node_id', 'b.id as backup', 't.kind', 'p.error as pool_error'])
+      .select(sql<number>`(s.limits->>'disk')::float8`.as('disk'))
       .where('x.node_backup_id', '=', i.id)
       .where('s.deleted_at', 'is', null)
       .execute()
@@ -142,6 +145,20 @@ defineJob('node.restore', {
       if (signal.aborted) throw new JobError('cancelled')
       try {
         const from = s.node_id
+        // The disk it was on belongs to the other machine, or did not survive.
+        const place = async (trx: Db) => {
+          const n = await nodeQuery(trx).where('nodes.id', '=', i.nodeId).executeTakeFirstOrThrow()
+          const p = pickStorage(n, s.disk)
+          return p && poolId(p)
+        }
+        if (from === i.nodeId && s.pool_error && capabilities(i.nodeId).includes('storage')) {
+          await db
+            .updateTable('servers')
+            .set({ pool_id: await place(db) })
+            .where('id', '=', s.id)
+            .execute()
+          await applyNow(s.id)
+        }
         if (from !== i.nodeId) {
           // A local backup lies on the lost machine itself.
           if (s.kind === 'local') throw new JobError('backup_is_local')
@@ -186,7 +203,7 @@ defineJob('node.restore', {
             }
             await trx
               .updateTable('servers')
-              .set({ node_id: i.nodeId, state: 'offline', transferring_to: null })
+              .set({ node_id: i.nodeId, pool_id: await place(trx), state: 'offline', transferring_to: null })
               .where('id', '=', s.id)
               .execute()
           })

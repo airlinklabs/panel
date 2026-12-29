@@ -148,7 +148,7 @@ export function create(b: any, owner = self) {
     name: b.name,
     description: b.description ?? '',
     status: 'installing',
-    node: { id: n.id, name: n.name, online: true },
+    node: { id: n.id, name: n.name, online: true, storageId: null },
     owner: { id: owner.id, username: owner.username },
     image: { id: e.id, name: e.name, features: e.spec.features, players: e.spec.features.includes('eula') },
     address: { ...survival.address!, id: id(), port: 25_600 + servers.length, host: `${n.name}.example.net` },

@@ -88,19 +88,21 @@ What a compromised node **can** do: read, change and delete the data of servers 
 
 ### Virtual machines
 
-| Threat                                    | Control                                                                                                                                        | Test                 |
-| :---------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- | :------------------- |
-| Escape from QEMU to the machine           | An own user for each machine, the sandbox of QEMU, only its own disks, no libvirt and no management port                                       | Review               |
-| Settings that become options of QEMU      | Names, addresses and ids are checked by the daemon again; commas are escaped                                                                   | `qemu.rs`            |
-| Hostile disk images                       | Only `qcow2` and `raw` without a backing or data file; reading runs with limits and as an own user; downloads by the panel's list only         | `jobs.rs`, Review    |
-| Using addresses of others                 | Rules of the node drop every packet with a foreign sender; a machine does not start without its rules                                          | `net.rs`             |
-| Owner widens a name that is only SSH      | The lock comes before the rules of the owner, and only administrators change it                                                                | `net.rs`             |
-| A node reads files of another             | Nodes talk over TLS with pinned certificates. The panel signs one permission for one file, one direction and two nodes, valid for a short time | `peer.rs`, Review    |
-| Formatting a disk with data               | Only disks without partitions, file system and any signature; checked again right before                                                       | `host.rs`            |
-| Damaging volumes of others in LVM         | Only a new volume in free space that the node reported itself, looked up again right before; volumes in a thin pool count with their full size | `host.rs`            |
-| WireGuard settings that run commands      | Settings are written field by field with checked values; `PostUp` and similar do not exist                                                     | `net.rs`             |
-| Console of another person's machine       | The panel relays it after checking the right, and closes it when the right or the machine goes away                                            | `vm.test.ts`, Review |
-| Owner gets around the limits of a machine | Allowed systems and outgoing mail are checked by the panel for each request, only administrators change them                                   | `vm.test.ts`         |
+| Threat                                     | Control                                                                                                                                                          | Test                            |
+| :----------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------ |
+| Escape from QEMU to the machine            | An own user for each machine, the sandbox of QEMU, only its own disks, no libvirt and no management port                                                         | Review                          |
+| Settings that become options of QEMU       | Names, addresses and ids are checked by the daemon again; commas are escaped                                                                                     | `qemu.rs`                       |
+| Hostile disk images                        | Only `qcow2` and `raw` without a backing or data file; reading runs with limits and as an own user; downloads by the panel's list only                           | `jobs.rs`, Review               |
+| Using addresses of others                  | Rules of the node drop every packet with a foreign sender; a machine does not start without its rules                                                            | `net.rs`                        |
+| Owner widens a name that is only SSH       | The lock comes before the rules of the owner, and only administrators change it                                                                                  | `net.rs`                        |
+| A node reads files of another              | Nodes talk over TLS with pinned certificates. The panel signs one permission for one file, one direction and two nodes, valid for a short time                   | `peer.rs`, Review               |
+| Formatting a disk with data                | Only disks without partitions, file system and any signature; checked again right before                                                                         | `host.rs`                       |
+| Damaging volumes of others in LVM          | Only a new volume in free space that the node reported itself, looked up again right before; volumes in a thin pool count with their full size                   | `host.rs`                       |
+| Storage of a server outside of our folders | The daemon takes only the mount point of a disk that is mounted right now, and adds its own folder and the id of the node                                        | `storage.rs`, `storage.test.ts` |
+| Data lost while a server moves to a disk   | The copy is compared with the original, which is deleted only afterwards. A missing disk never leads to an empty folder. Nodes that see the same disk keep apart | `storage.spec.ts`               |
+| WireGuard settings that run commands       | Settings are written field by field with checked values; `PostUp` and similar do not exist                                                                       | `net.rs`                        |
+| Console of another person's machine        | The panel relays it after checking the right, and closes it when the right or the machine goes away                                                              | `vm.test.ts`, Review            |
+| Owner gets around the limits of a machine  | Allowed systems and outgoing mail are checked by the panel for each request, only administrators change them                                                     | `vm.test.ts`                    |
 
 Machines run on the kernel of the node. A hole in KVM or QEMU can break out of a machine. Install updates of the distribution soon, and give machines to strangers only on nodes without important servers.
 

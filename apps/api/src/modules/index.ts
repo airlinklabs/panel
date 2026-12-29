@@ -27,6 +27,7 @@ import scanner from './scanner.ts'
 import servers from './servers.ts'
 import settings from './settings.ts'
 import sites from './sites/index.ts'
+import storage from './storage.ts'
 import support from './support.ts'
 import system from './system.ts'
 import vmAdmin from './vm/admin.ts'
@@ -42,6 +43,7 @@ export const modules: ((app: FastifyInstance) => void | Promise<void>)[] = [
   images,
   jobs,
   nodes,
+  storage,
   servers,
   people,
   files,

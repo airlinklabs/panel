@@ -483,6 +483,25 @@ export async function room(nodeId: string, except?: string) {
     over,
   }
 }
+/** What is promised on each storage: disks of machines, and the limits of servers outside of the data folder. */
+export async function booked(poolId?: string) {
+  const disks = await db
+    .selectFrom('vm_disks')
+    .select(['pool_id', sql<string>`sum(size)`.as('n')])
+    .$if(!!poolId, (q) => q.where('pool_id', '=', poolId!))
+    .groupBy('pool_id')
+    .execute()
+  const servers = await db
+    .selectFrom('servers')
+    .select(['pool_id', sql<string>`coalesce(sum((limits->>'disk')::bigint), 0)`.as('n')])
+    .where('pool_id', poolId ? '=' : 'is not', poolId ?? null)
+    .where('deleted_at', 'is', null)
+    .groupBy('pool_id')
+    .execute()
+  const all = new Map<string, number>()
+  for (const p of [...disks, ...servers]) all.set(p.pool_id!, (all.get(p.pool_id!) ?? 0) + Number(p.n))
+  return all
+}
 export async function checkRoom(
   nodeId: string,
   need: { vcpus: number; memory: number; disks: { poolId: string; size: number }[] },
@@ -503,13 +522,9 @@ export async function checkRoom(
       .executeTakeFirst()
     if (!p?.kinds.includes('disks')) throw notFound('pool')
     if (r.over.disk === null || !Number(p.total)) continue
-    const given = await db
-      .selectFrom('vm_disks')
-      .select(sql<string>`coalesce(sum(size), 0)`.as('n'))
-      .where('pool_id', '=', id)
-      .executeTakeFirstOrThrow()
+    const given = (await booked(id)).get(id) ?? 0
     const add = need.disks.filter((d) => d.poolId === id).reduce((n, d) => n + d.size, 0)
-    if (Number(given.n) + add > Number(p.total) * (1 + r.over.disk / 100))
+    if (given + add > Number(p.total) * (1 + r.over.disk / 100))
       throw conflict('vm_no_room', { what: 'disk' })
   }
 }

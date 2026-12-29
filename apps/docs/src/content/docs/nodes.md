@@ -24,6 +24,22 @@ To let browsers talk to the node directly, give it a domain of its own and add `
 
 Under **Ports** you add addresses and port ranges. Each server gets one main port and can get more. If the address on the network card differs from the public one, for example behind NAT, enter the inner address and set a domain or the public address as the one players see.
 
+## Storage
+
+A node starts with one storage, the data folder of the daemon. Under **Storage** on the page of the node you see all of its disks and add more: a mounted one, an empty one that is formatted for you, or free space in LVM, for example on Proxmox. A disk with data on it is never formatted.
+
+For each storage you choose what it keeps:
+
+- **Servers:** their files. New servers go to the storage with the most room, unless you choose one when you create them.
+- **Backups of servers:** the local ones. Only one storage per node keeps them. Older backups of a server move there with its next backup.
+- **Disks, images and backups of [virtual machines](../virtual-machines/#storage).**
+
+To bring an existing server to another disk, open its menu under **Administration → Servers**, click **Move** and choose the same node. The server is off while its files are copied, and keeps its address. The old files are deleted only after the copy was complete.
+
+If a disk is missing, for example after a restart, its servers are not available and nothing is changed. They come back by themselves when the disk is mounted again. A storage can only be removed when no server is on it, and its files stay on the disk.
+
+The files are in the folder `airlink` on each disk. Every node uses its own folder in there, so two nodes can use the same network share.
+
 ## Limits
 
 A node has settings for how much memory, disk and CPU servers may reserve together. **0** uses the whole machine. Under **Overbooking** you choose how much servers together may reserve beyond that. Memory and CPU have no limit unless you set one. With 50 percent, servers together can reserve 1.5 times of what exists. Without a limit, a machine can run out of memory when many servers use all of theirs at once.

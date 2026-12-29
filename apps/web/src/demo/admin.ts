@@ -222,6 +222,7 @@ on('POST /admin/nodes', (c) => {
     servers: 0,
     allocated: { memory: 0, disk: 0, cpu: 0 },
     ports: { total: 0, used: 0 },
+    storages: [{ ...nodes[0]!.storages[0]!, id: id(), total: 0, used: 0, booked: 0, servers: 0 }],
     createdAt: ago(0),
   })
   return { id: k, ...enroll() }
@@ -234,6 +235,55 @@ on('DELETE /admin/nodes/{nodeId}', (c) => {
   if (servers.some((s) => s.node.id === c.p.nodeId)) throw new Fail(409, 'node_has_servers')
   drop(nodes, c.p.nodeId!)
 })
+on('POST /admin/nodes/{nodeId}/storages/check', (c) => {
+  const n = find(nodes, c.p.nodeId!)
+  const drive = (path: string, size: number, use: string, model: string) => ({
+    path,
+    size,
+    use,
+    model,
+    groups: [],
+  })
+  return {
+    mounts: [],
+    disks: n.storages.length > 2 ? [] : [{ path: '/dev/sdc', size: 2000 * GB, model: 'WD Red SA500' }],
+    spaces: [],
+    drives: [
+      drive('/dev/nvme0n1', n.info?.diskTotal ?? 0, 'system', 'Samsung PM9A3'),
+      ...n.storages.slice(1).map((s, i) => drive(`/dev/sd${'bcdef'[i]}`, s.total, 'mounted', 'WD Red SA500')),
+      ...(n.storages.length > 2 ? [] : [drive('/dev/sdc', 2000 * GB, 'empty', 'WD Red SA500')]),
+    ],
+  }
+})
+const onlyBackups = (n: (typeof nodes)[number], s: (typeof n.storages)[number]) => {
+  if (s.kinds.includes('server_backups'))
+    for (const o of n.storages) if (o !== s) o.kinds = o.kinds.filter((k) => k !== 'server_backups')
+}
+on('POST /admin/nodes/{nodeId}/storages', (c) => {
+  const n = find(nodes, c.p.nodeId!)
+  const s = {
+    id: id(),
+    name: c.b.name,
+    mount: `/mnt/airlink-${id().slice(-8)}`,
+    kinds: c.b.kinds,
+    total: 2000 * GB,
+    used: 1 * GB,
+    booked: 0,
+    servers: 0,
+    error: null,
+  }
+  n.storages.push(s)
+  onlyBackups(n, s)
+  return { jobId: null }
+})
+on('PATCH /admin/nodes/{nodeId}/storages/{storageId}', (c) => {
+  const n = find(nodes, c.p.nodeId!)
+  const s = Object.assign(find(n.storages, c.p.storageId!), c.b)
+  onlyBackups(n, s)
+})
+on('DELETE /admin/nodes/{nodeId}/storages/{storageId}', (c) =>
+  drop(find(nodes, c.p.nodeId!).storages, c.p.storageId!),
+)
 get('/admin/nodes/{nodeId}/metrics', (c) => {
   const n = find(nodes, c.p.nodeId!)
   const k = n.name.length
@@ -296,8 +346,8 @@ on('DELETE /admin/nodes/{nodeId}/allocations', (c) => {
   ports.set(c.p.nodeId!, left)
   return { removed: l.length - left.length }
 })
-const move = (s: (typeof servers)[number], to: string) =>
-  job('server.transfer', s, {
+const move = (s: (typeof servers)[number], to: string, storage: string | null = null) =>
+  job(to === s.node.id ? 'server.storage' : 'server.transfer', s, {
     phases: ['stopping', 'copying', 'configuring'],
     total: 3 * GB,
     unit: 'bytes',
@@ -306,7 +356,12 @@ const move = (s: (typeof servers)[number], to: string) =>
       const n = find(nodes, to)
       find(nodes, s.node.id).servers--
       n.servers++
-      s.node = { id: n.id, name: n.name, online: true }
+      s.node = {
+        id: n.id,
+        name: n.name,
+        online: true,
+        storageId: n.storages.find((x) => x.id === storage)?.mount ? storage : null,
+      }
     },
   })
 on('POST /admin/nodes/{nodeId}/drain', (c) => {
@@ -341,7 +396,9 @@ on('PATCH /admin/servers/{serverId}/build', (c) => {
     s.background = b.background || find(eggs, s.image.id).background
   }
 })
-on('POST /admin/servers/{serverId}/transfer', (c) => ({ jobId: move(one(c.p.serverId!)!, c.b.nodeId) }))
+on('POST /admin/servers/{serverId}/transfer', (c) => ({
+  jobId: move(one(c.p.serverId!)!, c.b.nodeId, c.b.storageId),
+}))
 on('POST /admin/servers/{serverId}/clone', (c) => {
   const s = one(c.p.serverId!)!
   return create(

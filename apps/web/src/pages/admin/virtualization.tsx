@@ -1,7 +1,7 @@
-import type { VmNaming } from '@airlink/schemas'
+import type { StorageKind, VmNaming } from '@airlink/schemas'
 import { Link } from '@tanstack/react-router'
 import { Boxes, Cable, Disc3, HardDrive, Network, Pencil, RefreshCw, Trash2 } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Lines, NumberInput, SizeInput } from '../../app/inputs.tsx'
 import { showJob } from '../../app/jobs.tsx'
 import { useCan } from '../../app/session.tsx'
@@ -18,7 +18,6 @@ import {
   confirm,
   Dialog,
   EmptyState,
-  errorText,
   Field,
   Form,
   Input,
@@ -37,14 +36,14 @@ import {
   toast,
   useAction,
 } from '../../ui/core.tsx'
+import { type Disks, Drives, type Place, PlaceForm, Places, useDisks } from './storage.tsx'
 
 type All = Result<'/admin/vm'>
 type Host = All['hosts'][number]
-type Pool = All['pools'][number]
 type Net = All['networks'][number]
 type Tunnel = All['tunnels'][number]
 type Image = All['images'][number]
-interface Report {
+interface Report extends Disks {
   arch?: string
   hardware?: boolean
   kvm?: boolean
@@ -57,18 +56,6 @@ interface Report {
   qemu?: string
   wireguard?: boolean
   firewall?: boolean
-  mounts?: { path: string; filesystem: string; device: string; total: number; free: number }[]
-  disks?: { path: string; size: number; model: string }[]
-  /** Free space in LVM: `lvm:<group>` or `lvm:<group>/<thin pool>` */
-  spaces?: { path: string; size: number; free: number; thin: boolean }[]
-  /** Every disk, also those that cannot be chosen. */
-  drives?: {
-    path: string
-    size: number
-    model: string | null
-    use: 'system' | 'lvm' | 'mounted' | 'data' | 'empty'
-    groups: string[]
-  }[]
   addresses?: { device: string; ip: string; prefix: number }[]
 }
 const report = (h: Host | undefined) => (h?.report ?? {}) as Report
@@ -489,323 +476,76 @@ function HostForm({ d, h, onClose }: { d: All; h: Host; onClose: () => void }) {
 }
 
 // ── Storage ───────────────────────────────────────────────────────────────────
-const kinds = () =>
-  [
-    ['disks', t('Disks of machines')],
-    ['images', t('Images and ISOs')],
-    ['backups', t('Backups')],
-  ] as const
-const lvmName = (path: string) => path.replace(/^lvm:/, '')
-type Start = { nodeId: string; place: string }
-/** What the node found, so a disk that is not used yet is not simply missing. */
-function Drives({ h, onUse }: { h: Host; onUse: (s: Start) => void }) {
+const vmKinds: StorageKind[] = ['disks', 'images', 'backups']
+const places = (d: All, h: Host): Place[] =>
+  d.pools.filter((p) => p.nodeId === h.nodeId).map((p) => ({ ...p, booked: p.promised }))
+/** One node with its storages and disks. */
+function HostStorage({ d, h }: { d: All; h: Host }) {
   const can = useCan()('admin.vms.manage')
-  const check = useAction(() => api.post('/admin/vm/nodes/{nodeId}/check', { path: { nodeId: h.nodeId } }), {
-    quiet: true,
-  })
-  const [seen, setSeen] = useState<Report | null>(null)
-  const look = async () => {
-    const x = await check.run()
-    if (x) setSeen(x as Report)
-  }
-  // The saved report is as old as the last look. Disks may have been added since then.
-  const asked = useRef(false)
-  useEffect(() => {
-    if (asked.current || !can || !h.online) return
-    asked.current = true
-    void look()
-  })
-  const r = seen ?? report(h)
-  const use = (place: string, name: string) =>
-    can &&
-    h.online && (
-      <Button
-        aria-label={t('Use {name} as storage', { name })}
-        onClick={() => onUse({ nodeId: h.nodeId, place })}
-      >
-        {t('Use as storage')}
-      </Button>
-    )
-  const row = 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3'
-  return (
-    <div className="border-t border-line">
-      <div className="flex items-center justify-between gap-2 px-5 pt-3">
-        <h3 className="text-sm font-medium text-dim">{t('Disks of this node')}</h3>
-        {can && h.online && (
-          <Button aria-label={t('Search again')} busy={check.busy} onClick={() => void look()}>
-            <RefreshCw aria-hidden className="size-4" />
-          </Button>
-        )}
-      </div>
-      {check.error ? <p className="px-5 pt-2 text-sm text-bad">{errorText(check.error)}</p> : null}
-      {seen && !seen.drives && (
-        <p className="px-5 py-3 text-sm text-dim">
-          {t('Update the daemon of this node to see all of its disks.')}
-        </p>
-      )}
-      <ul className="rows">
-        {r.drives?.map((x) => (
-          <li key={x.path} className={row}>
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-sm">{x.path}</span>
-                <Tag>
-                  {
-                    {
-                      system: t('System disk'),
-                      lvm: x.groups.length ? t('LVM: {names}', { names: x.groups.join(', ') }) : t('LVM'),
-                      mounted: t('Mounted'),
-                      data: t('Has data on it'),
-                      empty: t('Empty'),
-                    }[x.use]
-                  }
-                </Tag>
-              </p>
-              <p className="text-sm text-dim">{[bytes(x.size), x.model].filter(Boolean).join(' · ')}</p>
-            </div>
-            {x.use === 'empty' && use(`disk:${x.path}`, x.path)}
-          </li>
-        ))}
-        {r.spaces?.map((x) => (
-          <li key={x.path} className={row}>
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-sm">{lvmName(x.path)}</span>
-                <Tag>{x.thin ? t('LVM thin pool') : t('LVM volume group')}</Tag>
-              </p>
-              <p className="text-sm text-dim">
-                {t('{free} of {total} can be used', { free: bytes(x.free), total: bytes(x.size) })}
-              </p>
-            </div>
-            {use(`disk:${x.path}`, lvmName(x.path))}
-          </li>
-        ))}
-      </ul>
-    </div>
+  const path = { path: { nodeId: h.nodeId } }
+  const found = useDisks(
+    () => api.post('/admin/vm/nodes/{nodeId}/check', path),
+    can && h.online,
+    h.report as Disks,
   )
-}
-export function Storage() {
-  const [edit, setEdit] = useState<Pool | Start | true | null>(null)
-  const act = useAction((fn: () => Promise<unknown>) => fn())
+  const [edit, setEdit] = useState<Place | string | null>(null)
+  const list = places(d, h)
+  const p = typeof edit === 'object' ? edit : null
   return (
-    <Page
-      actions={(d) =>
-        enabled(d).length > 0 && (
-          <Button variant="primary" onClick={() => setEdit(true)}>
+    <Panel
+      title={h.name}
+      flush
+      actions={
+        found.allowed && (
+          <Button aria-label={t('Add storage to {name}', { name: h.name })} onClick={() => setEdit('')}>
             {t('Add storage')}
           </Button>
         )
       }
     >
+      <Places
+        list={list}
+        onEdit={can ? setEdit : undefined}
+        onRemove={(x) => api.delete('/admin/vm/pools/{poolId}', { path: { poolId: x.id } })}
+        removable={(x) => vmKinds.some((k) => x.kinds.includes(k))}
+      />
+      <Drives found={found} onUse={setEdit} />
+      {edit !== null && (
+        <PlaceForm
+          place={p}
+          start={typeof edit === 'string' ? edit : undefined}
+          list={list}
+          found={found}
+          kinds={vmKinds}
+          onSave={({ kinds, ...b }) =>
+            p
+              ? api.patch('/admin/vm/pools/{poolId}', {
+                  path: { poolId: p.id },
+                  body: { ...b, kinds: kinds as any },
+                })
+              : api.post('/admin/vm/nodes/{nodeId}/pools', { ...path, body: { ...b, kinds: kinds as any } })
+          }
+          onClose={() => setEdit(null)}
+        />
+      )}
+    </Panel>
+  )
+}
+export function Storage() {
+  return (
+    <Page>
       {(d) =>
         !enabled(d).length ? (
           <NeedNode />
         ) : (
           <div className="grid gap-5">
             {enabled(d).map((h) => (
-              <Panel key={h.nodeId} title={h.name} flush>
-                <ul className="rows">
-                  {d.pools
-                    .filter((p) => p.nodeId === h.nodeId)
-                    .map((p) => (
-                      <li
-                        key={p.id}
-                        className="grid items-center gap-x-6 gap-y-2 px-5 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
-                      >
-                        <div className="min-w-0">
-                          <p className="flex flex-wrap items-center gap-2 font-medium">
-                            {p.name}
-                            {kinds()
-                              .filter(([k]) => p.kinds.includes(k))
-                              .map(([k, label]) => (
-                                <Tag key={k}>{label}</Tag>
-                              ))}
-                          </p>
-                          <p className="truncate font-mono text-sm text-dim">
-                            {p.mount || t('data folder of the daemon')}
-                          </p>
-                          {p.error && <p className="text-sm text-bad">{p.error}</p>}
-                        </div>
-                        <div className="grid gap-1 text-sm">
-                          <span>
-                            {t('{used} of {total} used', { used: bytes(p.used), total: bytes(p.total) })}
-                            {p.promised > 0 && (
-                              <span className="text-dim">
-                                {' '}
-                                · {t('{size} promised to machines', { size: bytes(p.promised) })}
-                              </span>
-                            )}
-                          </span>
-                          <Meter label={p.name} value={p.used} max={p.total} />
-                        </div>
-                        <Menu
-                          label={t('Actions for {name}', { name: p.name })}
-                          items={[
-                            { icon: <Pencil />, label: t('Change'), onClick: () => setEdit(p) },
-                            {
-                              icon: <Trash2 />,
-                              label: t('Remove'),
-                              danger: true,
-                              onClick: async () => {
-                                if (await ask(p.name, t('Its files stay on the node.'), t('Remove')))
-                                  void act.run(() =>
-                                    api.delete('/admin/vm/pools/{poolId}', { path: { poolId: p.id } }),
-                                  )
-                              },
-                            },
-                          ]}
-                        />
-                      </li>
-                    ))}
-                </ul>
-                <Drives h={h} onUse={setEdit} />
-              </Panel>
+              <HostStorage key={h.nodeId} d={d} h={h} />
             ))}
-            {edit && (
-              <PoolForm
-                d={d}
-                p={edit !== true && 'id' in edit ? edit : null}
-                start={edit !== true && 'place' in edit ? edit : null}
-                onClose={() => setEdit(null)}
-              />
-            )}
           </div>
         )
       }
     </Page>
-  )
-}
-function PoolForm({
-  d,
-  p,
-  start,
-  onClose,
-}: {
-  d: All
-  p: Pool | null
-  start: Start | null
-  onClose: () => void
-}) {
-  const [nodeId, setNode] = useState(p?.nodeId ?? start?.nodeId ?? enabled(d)[0]!.nodeId)
-  const h = d.hosts.find((x) => x.nodeId === nodeId)
-  const check = useAction(() => api.post('/admin/vm/nodes/{nodeId}/check', { path: { nodeId } }))
-  const [seen, setSeen] = useState<Report | null>(null)
-  const r = seen ?? report(h)
-  const used = d.pools.filter((x) => x.nodeId === nodeId).map((x) => x.mount)
-  const [name, setName] = useState(p?.name ?? '')
-  const [sel, setSel] = useState<string[]>(p?.kinds ?? ['disks', 'images', 'backups'])
-  const [place, setPlace] = useState(start?.place ?? '')
-  const free = r.mounts?.filter((m) => !used.includes(m.path)) ?? []
-  const device = place.startsWith('disk:') ? place.slice(5) : null
-  const lvm = !!device?.startsWith('lvm:')
-  return (
-    <Dialog open onClose={onClose} title={p ? p.name : t('Add storage')}>
-      <Form
-        submit={lvm ? t('Create and add') : device ? t('Format and add') : t('Save')}
-        danger={!!device && !lvm}
-        cancel={onClose}
-        disabled={!sel.length || (!p && !place)}
-        onSubmit={async () => {
-          if (p)
-            await api.patch('/admin/vm/pools/{poolId}', {
-              path: { poolId: p.id },
-              body: { name, kinds: sel as any },
-            })
-          else {
-            const x = await api.post('/admin/vm/nodes/{nodeId}/pools', {
-              path: { nodeId },
-              body: { name, kinds: sel as any, ...(device ? { device } : { mount: place.slice(6) }) },
-            })
-            if (x.jobId) showJob(x.jobId)
-          }
-          onClose()
-        }}
-      >
-        {!p && (
-          <NodeSelect
-            d={d}
-            value={nodeId}
-            onChange={(id) => {
-              setNode(id)
-              setSeen(null)
-              setPlace('')
-            }}
-          />
-        )}
-        <Field label={t('Name')} name="name">
-          <Input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        {!p && (
-          <Field
-            label={t('Disk')}
-            hint={t('Mounted disks of the node, free space in LVM, and new disks without anything on them.')}
-          >
-            <div className="flex gap-2">
-              <Select value={place} onChange={(e) => setPlace(e.target.value)}>
-                <option value="">
-                  {free.length || r.disks?.length || r.spaces?.length
-                    ? t('Choose a disk')
-                    : t('Nothing found')}
-                </option>
-                {free.map((m) => (
-                  <option key={m.path} value={`mount:${m.path}`}>
-                    {t('{name} ({size} free)', { name: m.path, size: bytes(m.free) })}
-                  </option>
-                ))}
-                {r.disks?.map((x) => (
-                  <option key={x.path} value={`disk:${x.path}`}>
-                    {t('{path}, empty, {size} {model}', {
-                      path: x.path,
-                      size: bytes(x.size),
-                      model: x.model,
-                    })}
-                  </option>
-                ))}
-                {r.spaces?.map((x) => (
-                  <option key={x.path} value={`disk:${x.path}`}>
-                    {t('{name}, LVM, {size} free', { name: lvmName(x.path), size: bytes(x.free) })}
-                  </option>
-                ))}
-              </Select>
-              <Button
-                aria-label={t('Search again')}
-                busy={check.busy}
-                onClick={async () => {
-                  const x = await check.run()
-                  if (x) setSeen(x as Report)
-                }}
-              >
-                <RefreshCw aria-hidden className="size-4" />
-              </Button>
-            </div>
-          </Field>
-        )}
-        {lvm && (
-          <Note>
-            {t(
-              'A new volume takes the free space of {name}, except for a small reserve. Existing volumes stay untouched.',
-              { name: lvmName(device!) },
-            )}
-          </Note>
-        )}
-        {device && !lvm && (
-          <Note kind="warn">
-            {t('{device} gets an ext4 file system and is mounted at every start of the node.', { device })}
-          </Note>
-        )}
-        <fieldset className="grid gap-2">
-          <legend className="mb-1 text-sm font-medium">{t('Used for')}</legend>
-          {kinds().map(([k, label]) => (
-            <Checkbox
-              key={k}
-              label={label}
-              checked={sel.includes(k)}
-              onChange={(e) => setSel(e.target.checked ? [...sel, k] : sel.filter((x) => x !== k))}
-            />
-          ))}
-        </fieldset>
-      </Form>
-    </Dialog>
   )
 }
 
@@ -1212,73 +952,71 @@ function TunnelForm({ d, x: old, onClose }: { d: All; x: Tunnel | null; onClose:
           </Field>
         )}
         {way === 'hand' && !old?.gatewayNodeId && (
-          <>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label={t('Public key of the other end')}
-                name="peerPublicKey"
-                optional
-                hint={t('You can add it later.')}
-              >
-                <Input
-                  className="font-mono text-sm"
-                  value={x.peerPublicKey}
-                  onChange={(e) => set({ peerPublicKey: e.target.value.trim() })}
-                />
-              </Field>
-              <Field label={t('Address of the other end')} name="endpoint" optional>
-                <Input
-                  className="font-mono text-sm"
-                  placeholder="vpn.example.com:51820"
-                  value={x.endpoint}
-                  onChange={(e) => set({ endpoint: e.target.value.trim() })}
-                />
-              </Field>
-              <Field
-                label={t('Own addresses in the tunnel')}
-                name="addresses"
-                optional
-                hint={t('One per line.')}
-              >
-                <Lines mono rows={2} value={x.addresses} onChange={(addresses) => set({ addresses })} />
-              </Field>
-              <Field label={t('Allowed networks')} name="allowedIps" hint={t('One per line.')}>
-                <Lines mono rows={2} value={x.allowedIps} onChange={(allowedIps) => set({ allowedIps })} />
-              </Field>
-              <Field
-                label={t('Private key')}
-                name="privateKey"
-                optional
-                hint={old ? t('Empty keeps the current one.') : t('Empty: a new one is made.')}
-              >
-                <Input
-                  type="password"
-                  autoComplete="off"
-                  value={x.privateKey}
-                  onChange={(e) => set({ privateKey: e.target.value.trim() })}
-                />
-              </Field>
-              <Field label={t('Shared key')} name="presharedKey" optional>
-                <Input
-                  type="password"
-                  autoComplete="off"
-                  value={x.presharedKey}
-                  onChange={(e) => set({ presharedKey: e.target.value.trim() })}
-                />
-              </Field>
-              <Field label={t('Port of this end')} name="listenPort" hint={t('0 picks one.')}>
-                <NumberInput
-                  min={0}
-                  max={65535}
-                  value={x.listenPort}
-                  onChange={(listenPort) => set({ listenPort })}
-                />
-              </Field>
-              <Field label="MTU" name="mtu">
-                <NumberInput min={1280} max={9000} value={x.mtu} onChange={(mtu) => set({ mtu })} />
-              </Field>
-            </div>
-          </>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label={t('Public key of the other end')}
+              name="peerPublicKey"
+              optional
+              hint={t('You can add it later.')}
+            >
+              <Input
+                className="font-mono text-sm"
+                value={x.peerPublicKey}
+                onChange={(e) => set({ peerPublicKey: e.target.value.trim() })}
+              />
+            </Field>
+            <Field label={t('Address of the other end')} name="endpoint" optional>
+              <Input
+                className="font-mono text-sm"
+                placeholder="vpn.example.com:51820"
+                value={x.endpoint}
+                onChange={(e) => set({ endpoint: e.target.value.trim() })}
+              />
+            </Field>
+            <Field
+              label={t('Own addresses in the tunnel')}
+              name="addresses"
+              optional
+              hint={t('One per line.')}
+            >
+              <Lines mono rows={2} value={x.addresses} onChange={(addresses) => set({ addresses })} />
+            </Field>
+            <Field label={t('Allowed networks')} name="allowedIps" hint={t('One per line.')}>
+              <Lines mono rows={2} value={x.allowedIps} onChange={(allowedIps) => set({ allowedIps })} />
+            </Field>
+            <Field
+              label={t('Private key')}
+              name="privateKey"
+              optional
+              hint={old ? t('Empty keeps the current one.') : t('Empty: a new one is made.')}
+            >
+              <Input
+                type="password"
+                autoComplete="off"
+                value={x.privateKey}
+                onChange={(e) => set({ privateKey: e.target.value.trim() })}
+              />
+            </Field>
+            <Field label={t('Shared key')} name="presharedKey" optional>
+              <Input
+                type="password"
+                autoComplete="off"
+                value={x.presharedKey}
+                onChange={(e) => set({ presharedKey: e.target.value.trim() })}
+              />
+            </Field>
+            <Field label={t('Port of this end')} name="listenPort" hint={t('0 picks one.')}>
+              <NumberInput
+                min={0}
+                max={65535}
+                value={x.listenPort}
+                onChange={(listenPort) => set({ listenPort })}
+              />
+            </Field>
+            <Field label="MTU" name="mtu">
+              <NumberInput min={1280} max={9000} value={x.mtu} onChange={(mtu) => set({ mtu })} />
+            </Field>
+          </div>
         )}
       </Form>
     </Dialog>

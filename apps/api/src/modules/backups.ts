@@ -58,15 +58,37 @@ export const repoSpec = async (repositoryId: string) => {
   const r = await db
     .selectFrom('backup_repositories')
     .innerJoin('backup_targets as t', 't.id', 'target_id')
-    .select(['backup_repositories.id', 'password_enc', 't.kind'])
+    .select(['backup_repositories.id', 'password_enc', 't.kind', 'server_id'])
     .where('backup_repositories.id', '=', repositoryId)
     .executeTakeFirstOrThrow()
   return {
     repoId: r.id,
     kind: r.kind === 'local' ? 'local' : 'panel',
     password: decrypt(r.password_enc, `backup_repositories:password_enc:${r.id}`),
+    storage:
+      r.kind === 'local'
+        ? await backupMount(
+            (
+              await db
+                .selectFrom('servers')
+                .select('node_id')
+                .where('id', '=', r.server_id)
+                .executeTakeFirstOrThrow()
+            ).node_id,
+          )
+        : '',
   }
 }
+/** The disk of a node that keeps local backups of servers. Empty for the data folder. */
+export const backupMount = async (nodeId: string) =>
+  (
+    await db
+      .selectFrom('vm_pools')
+      .select('mount')
+      .where('node_id', '=', nodeId)
+      .where(sql<boolean>`'server_backups' = any(kinds)`)
+      .executeTakeFirst()
+  )?.mount ?? ''
 const load = async (serverId: string, id: string) =>
   (await db
     .selectFrom('backups')

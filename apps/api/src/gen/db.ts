@@ -752,6 +752,7 @@ export interface Servers {
   name: string;
   node_id: string;
   owner_id: string;
+  pool_id: string | null;
   short_id: string;
   startup: string;
   state: Generated<string>;

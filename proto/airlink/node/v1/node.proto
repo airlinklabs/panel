@@ -124,6 +124,9 @@ message ServerSpec {
   BackupHooks backup_hooks = 22;
   string scan_policy = 23;
   bool shell = 24;             // Run `startup` with sh, also when the image has an own entrypoint
+  // Mounted disk that keeps the files, empty for the data folder. Only counts when the server is new on the node:
+  // afterwards its files stay where they are until a MoveStorageJob moves them.
+  string storage = 25;
 }
 message CrashPolicy { bool restart = 1; uint32 max_restarts = 2; uint32 window_seconds = 3; bool clean_exit_is_crash = 4; }
 message BackupHooks { repeated string before = 1; string wait_for = 2; repeated string after = 3; }
@@ -168,6 +171,7 @@ message StartJob {
     FetchManyJob fetch_many = 24;
     ImportJob import = 25;
     VmJob vm = 26;
+    MoveStorageJob move_storage = 27;
   }
 }
 message InstallJob {
@@ -177,6 +181,7 @@ message InstallJob {
 message BackupRepo {
   string repo_id = 1; string kind = 2;  // local, panel (blobs moved through BlobRequest URLs)
   string password = 3;
+  string storage = 4;          // For "local": the mounted disk for new backups, empty for the data folder. Older ones move there
 }
 message BackupJob { string backup_id = 1; BackupRepo repo = 2; repeated string ignore = 3; bool consistent = 4; }
 message RestoreJob { string snapshot_id = 1; BackupRepo repo = 2; repeated string paths = 3; bool wipe = 4; }
@@ -184,7 +189,9 @@ message ForgetBackupJob { string snapshot_id = 1; BackupRepo repo = 2; }
 // A helper script that works on the files of a running server, for example a database dump.
 message ScriptJob { string image = 1; string script = 2; map<string, string> env = 3; string output = 4; string shell = 5; }
 message TransferSendJob {}
-message TransferReceiveJob { string source_url = 1; string token = 2; bool clone = 3; }  // clone: the source may run and its backups stay behind
+message TransferReceiveJob { string source_url = 1; string token = 2; bool clone = 3; string backup_storage = 4; }  // clone: the source may run and its backups stay behind
+// Moves the files of a server to another disk of the same node. Empty: the data folder.
+message MoveStorageJob { string storage = 1; }
 message ArchiveJob { string root = 1; repeated string paths = 2; string target = 3; string format = 4; }
 message ExtractJob { string path = 1; string target = 2; }
 message FetchJob { string url = 1; string target = 2; string checksum = 3; bool extract = 4; uint64 max_bytes = 5; }
@@ -209,7 +216,7 @@ message JobUpdate {
   string result_json = 10;
 }
 message StateReport { repeated ServerState servers = 1; repeated string jobs = 2; }
-message ServerState { string server_id = 1; uint64 generation = 2; string state = 3; }
+message ServerState { string server_id = 1; uint64 generation = 2; string state = 3; string storage = 4; }
 message ServerEvent {
   string server_id = 1; string kind = 2;  // state, crash, player_join, player_leave, disk_full
   string state = 3; string detail_json = 4; int64 at_ms = 5;

@@ -111,6 +111,13 @@ jobs:
         run: |
           chmod +x daemon/target/x86_64-unknown-linux-musl/release/airlinkd
           AIRLINKD=$PWD/daemon/target/x86_64-unknown-linux-musl/release/airlinkd WITH_SERVICES=1 tests/stack.sh --trace retain-on-failure
+      - name: Servers and backups on other disks
+        run: |
+          for d in a b; do
+            truncate -s 4G /tmp/disk-$d.img && mkfs.ext4 -q /tmp/disk-$d.img
+            sudo mkdir -p /mnt/disk-$d && sudo mount -o loop /tmp/disk-$d.img /mnt/disk-$d
+          done
+          AIRLINKD=$PWD/daemon/target/x86_64-unknown-linux-musl/release/airlinkd E2E_DISKS=/mnt/disk-a,/mnt/disk-b tests/stack.sh e2e/storage.spec.ts --trace retain-on-failure
       - name: Failing nodes and panels
         run: AIRLINKD=$PWD/daemon/target/x86_64-unknown-linux-musl/release/airlinkd WITH_SERVICES=1 NODES=1 tests/stack.sh e2e/nodes.spec.ts --trace retain-on-failure
       - name: Goals for speed

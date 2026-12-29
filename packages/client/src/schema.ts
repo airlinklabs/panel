@@ -1385,6 +1385,70 @@ export interface paths {
         patch: operations["patchAdminLocationsLocationId"];
         trace?: never;
     };
+    "/api/v1/admin/nodes/{nodeId}/storages/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look for the disks of a node
+         * @description Requires `admin.nodes.manage`.
+         */
+        post: operations["postAdminNodesNodeIdStoragesCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/nodes/{nodeId}/storages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use a mounted disk of a node for servers, backups or virtual machines, format an empty one for it, or take free space from LVM
+         * @description Requires `admin.nodes.manage`.
+         */
+        post: operations["postAdminNodesNodeIdStorages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/nodes/{nodeId}/storages/{storageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop using a storage. Its files stay on the node.
+         * @description Requires `admin.nodes.manage`.
+         */
+        delete: operations["deleteAdminNodesNodeIdStoragesStorageId"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the name of a storage and what it is used for
+         * @description Requires `admin.nodes.manage`.
+         */
+        patch: operations["patchAdminNodesNodeIdStoragesStorageId"];
+        trace?: never;
+    };
     "/api/v1/servers": {
         parameters: {
             query?: never;
@@ -3027,7 +3091,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Move a server to another node
+         * Move a server to another node, or to another storage of its node
          * @description Requires `admin.servers.manage`.
          */
         post: operations["postAdminServersServerIdTransfer"];
@@ -6933,14 +6997,14 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Stop using a storage. Its files stay on the node.
+         * Stop using a storage for virtual machines. Its files stay on the node.
          * @description Requires `admin.vms.manage`.
          */
         delete: operations["deleteAdminVmPoolsPoolId"];
         options?: never;
         head?: never;
         /**
-         * Change what a storage is used for
+         * Change what a storage is used for by virtual machines
          * @description Requires `admin.vms.manage`.
          */
         patch: operations["patchAdminVmPoolsPoolId"];
@@ -12004,6 +12068,17 @@ export interface operations {
                             total: number;
                             used: number;
                         };
+                        storages: {
+                            id: string;
+                            name: string;
+                            mount: string;
+                            kinds: ("servers" | "server_backups" | "disks" | "images" | "backups")[];
+                            total: number;
+                            used: number;
+                            booked: number;
+                            servers: number;
+                            error: string | null;
+                        }[];
                         /** Format: date-time */
                         createdAt: string;
                     }[];
@@ -12168,6 +12243,17 @@ export interface operations {
                             total: number;
                             used: number;
                         };
+                        storages: {
+                            id: string;
+                            name: string;
+                            mount: string;
+                            kinds: ("servers" | "server_backups" | "disks" | "images" | "backups")[];
+                            total: number;
+                            used: number;
+                            booked: number;
+                            servers: number;
+                            error: string | null;
+                        }[];
                         /** Format: date-time */
                         createdAt: string;
                     };
@@ -12750,6 +12836,180 @@ export interface operations {
             };
         };
     };
+    postAdminNodesNodeIdStoragesCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    postAdminNodesNodeIdStorages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    kinds: ("servers" | "server_backups" | "disks" | "images" | "backups")[];
+                    mount?: string;
+                    device?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        jobId: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    deleteAdminNodesNodeIdStoragesStorageId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+                storageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    patchAdminNodesNodeIdStoragesStorageId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+                storageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    kinds?: ("servers" | "server_backups" | "disks" | "images" | "backups")[];
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
     getServers: {
         parameters: {
             query?: {
@@ -12799,6 +13059,7 @@ export interface operations {
                                 id: string;
                                 name: string;
                                 online: boolean;
+                                storageId: string | null;
                             };
                             owner: {
                                 id: string;
@@ -13038,6 +13299,8 @@ export interface operations {
                     tags?: string[];
                     /** Format: uuid */
                     allocationId?: string;
+                    /** Format: uuid */
+                    storageId?: string;
                     /** @default 0 */
                     extraPorts?: number;
                     /** @default false */
@@ -13166,6 +13429,7 @@ export interface operations {
                             id: string;
                             name: string;
                             online: boolean;
+                            storageId: string | null;
                         };
                         owner: {
                             id: string;
@@ -17873,6 +18137,8 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     nodeId: string;
+                    /** Format: uuid */
+                    storageId?: string;
                 };
             };
         };
@@ -22406,6 +22672,8 @@ export interface operations {
                                 siteTypes: ("static" | "build" | "php" | "wordpress" | "node" | "python")[] | null;
                             };
                             tags?: string[];
+                            /** Format: uuid */
+                            storageId?: string;
                             /** @default 0 */
                             extraPorts: number;
                             /** @default false */
@@ -22501,6 +22769,8 @@ export interface operations {
                             siteTypes?: ("static" | "build" | "php" | "wordpress" | "node" | "python")[] | null;
                         };
                         tags?: string[];
+                        /** Format: uuid */
+                        storageId?: string;
                         /** @default 0 */
                         extraPorts?: number;
                         /** @default false */
@@ -22609,6 +22879,8 @@ export interface operations {
                             siteTypes?: ("static" | "build" | "php" | "wordpress" | "node" | "python")[] | null;
                         };
                         tags?: string[];
+                        /** Format: uuid */
+                        storageId?: string;
                         /** @default 0 */
                         extraPorts?: number;
                         /** @default false */
@@ -29607,7 +29879,7 @@ export interface operations {
                             nodeId: string;
                             name: string;
                             mount: string;
-                            kinds: ("disks" | "images" | "backups")[];
+                            kinds: ("servers" | "server_backups" | "disks" | "images" | "backups")[];
                             total: number;
                             used: number;
                             promised: number;

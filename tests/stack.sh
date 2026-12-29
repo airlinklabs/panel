@@ -3,6 +3,7 @@
 #   tests/stack.sh [arguments for playwright, for example e2e/server.spec.ts]
 # Needs Docker, `pnpm build`, a daemon binary (AIRLINKD, by default the debug build in the folder "daemon" next to this repository) and PostgreSQL. E2E_PG is the address of a role that may create databases.
 # KEEP=1 leaves it running. WITH_SERVICES=1 also starts an S3 store and MariaDB for infra.spec.ts.
+# E2E_DISKS=/mnt/a,/mnt/b with e2e/storage.spec.ts moves servers between mounted disks.
 # LOAD=1 with e2e/load.spec.ts measures speed and idle use; build the daemon with --release for that.
 set -euo pipefail
 cd "$(dirname "$0")/.."

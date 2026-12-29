@@ -54,7 +54,8 @@ let n = 0
 /** Creates a user with a session. `roles` are permission lists that apply everywhere. */
 export async function user(permissions: string[] | 'owner' | null = null) {
   const id = uuidv7()
-  const name = `u${process.pid}x${++n}`
+  // Several files can share a process, so its number is not enough.
+  const name = `u${id.slice(-8)}x${++n}`
   await db
     .insertInto('users')
     .values({ id, email: `${name}@example.com`, username: name, email_verified_at: new Date() })
@@ -127,10 +128,7 @@ export async function server(ownerId: string) {
     .insertInto('servers')
     .values({
       id,
-      short_id: randomToken(8)
-        .toLowerCase()
-        .replace(/[^0-9a-f]/g, '0')
-        .slice(0, 8),
+      short_id: id.slice(-8),
       owner_id: ownerId,
       node_id: node,
       image_version_id: version,

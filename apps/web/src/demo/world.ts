@@ -118,6 +118,19 @@ const node = (
   servers: 0,
   allocated: { memory: 0, disk: 0, cpu: 0 },
   ports: { total: 100, used: 0 },
+  storages: [
+    {
+      id: id(),
+      name: 'local',
+      mount: '',
+      kinds: ['servers', 'server_backups'],
+      total: disk,
+      used: disk * 0.41,
+      booked: 0,
+      servers: 0,
+      error: null,
+    },
+  ],
   createdAt: ago(60 * 24 * 200),
   ...p,
 })
@@ -274,7 +287,7 @@ const server = (
     name,
     description: '',
     status,
-    node: { id: n.id, name: n.name, online: true },
+    node: { id: n.id, name: n.name, online: true, storageId: null },
     owner: { id: owner.id, username: owner.username },
     image: { id: e.id, name: e.name, features: e.spec.features, players: e.spec.features.includes('eula') },
     address: {

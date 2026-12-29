@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { changeOf } from '@airlink/schemas'
+import { changeOf, type StorageKind, storageKind } from '@airlink/schemas'
 import type { FastifyInstance } from 'fastify'
 import ipaddr from 'ipaddr.js'
 import { sql } from 'kysely'
@@ -26,6 +26,19 @@ const over = z.object({
   cpu: z.number().min(0).max(1000).nullable().default(null),
 })
 const step = z.object({ step: z.string(), ok: z.boolean(), detail: z.string(), at: z.string() })
+export const storageView = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Where the disk is mounted. Empty for the data folder of the daemon. */
+  mount: z.string(),
+  kinds: z.array(storageKind),
+  total: z.number(),
+  used: z.number(),
+  /** Promised to servers and to disks of virtual machines. */
+  booked: z.number(),
+  servers: z.number(),
+  error: z.string().nullable(),
+})
 export const nodeView = z.object({
   id: z.string(),
   name: z.string(),
@@ -48,6 +61,8 @@ export const nodeView = z.object({
   servers: z.number(),
   allocated: z.object({ memory: z.number(), disk: z.number(), cpu: z.number() }),
   ports: z.object({ total: z.number(), used: z.number() }),
+  /** Where servers, backups and virtual machines are kept. The data folder comes first. */
+  storages: z.array(storageView),
   createdAt: iso,
 })
 const body = z.object({
@@ -85,8 +100,47 @@ export const nodeQuery = (q: Db = db) =>
         .select(sql<any>`json_build_object('total', count(*), 'used', count(server_id))`.as('p'))
         .whereRef('allocations.node_id', '=', 'nodes.id')
         .as('ports'),
+      sql<
+        any[]
+      >`(select json_agg(json_build_object('id', p.id, 'name', p.name, 'mount', p.mount, 'kinds', p.kinds, 'total', p.total, 'used', p.used, 'error', p.error,
+        'servers', s.n, 'booked', s.disk + (select coalesce(sum(d.size), 0) from vm_disks d where d.pool_id = p.id)) order by p.mount <> '', p.created_at, p.id)
+        from vm_pools p left join lateral (
+          select count(*) as n, coalesce(sum((limits->>'disk')::bigint), 0) as disk from servers
+          where servers.node_id = p.node_id and deleted_at is null and (servers.pool_id = p.id or servers.pool_id is null and p.id = (select id from vm_pools f where f.node_id = p.node_id and f.mount = '' order by created_at, id limit 1))
+        ) s on true where p.node_id = nodes.id)`.as('pools'),
     ])
 type Row = Awaited<ReturnType<ReturnType<typeof nodeQuery>['execute']>>[number]
+export function storagesOf(n: Row): z.output<typeof storageView>[] {
+  const info = n.info as any
+  return ((n.pools ?? []) as any[]).map((p) => ({
+    id: p.id,
+    name: p.name,
+    mount: p.mount,
+    kinds: p.kinds as StorageKind[],
+    // The data folder is also measured with the node itself, before anything asks about storages.
+    total: Number(p.total) || (p.mount ? 0 : Number(info?.diskTotal ?? 0)),
+    used: Number(p.used) || (p.mount ? 0 : Number(info?.diskUsed ?? 0)),
+    booked: Number(p.booked),
+    servers: Number(p.servers),
+    error: p.error,
+  }))
+}
+/**
+ * Chooses the storage for a server: the wanted one, or the one with the most room. Null when nothing fits.
+ * With a single storage the limits of the node decide alone.
+ */
+export function pickStorage(n: Row, disk: number, wanted?: string) {
+  const all = storagesOf(n).filter((s) => s.kinds.includes('servers'))
+  const list = all.filter((s) => (!wanted || s.id === wanted) && !(s.error && s.mount))
+  if (wanted && !list.length) throw notFound('storage')
+  if (all.length === 1) return list[0] ?? null
+  const more = 1 + over.parse(n.overallocate).disk / 100
+  // A new disk is measured a moment later. Until then it is only used when somebody asks for it.
+  const room = (s: (typeof list)[number]) => (s.total ? s.total * more - s.booked : wanted ? disk : -1)
+  return list.filter((s) => room(s) >= disk).sort((a, b) => room(b) - room(a))[0] ?? null
+}
+/** Servers in the data folder have no storage in the database. */
+export const poolId = (s: { id: string; mount: string }) => (s.mount ? s.id : null)
 export const toNode = (n: Row): z.output<typeof nodeView> => ({
   id: n.id,
   name: n.name,
@@ -113,6 +167,7 @@ export const toNode = (n: Row): z.output<typeof nodeView> => ({
     cpu: Number(n.usage?.cpu ?? 0),
   },
   ports: n.ports ?? { total: 0, used: 0 },
+  storages: storagesOf(n),
   createdAt: n.created_at,
 })
 export async function requireNode(a: Actor, id: string, p: 'admin.nodes.read' | 'admin.nodes.manage') {
@@ -129,9 +184,13 @@ export function capacity(n: Row) {
   const l = nodeLimits.parse(n.limits)
   const o = over.parse(n.overallocate)
   const i = n.info as any
+  const places = storagesOf(n).filter((s) => s.kinds.includes('servers') && !(s.error && s.mount))
   const total = {
     memory: l.memory || i?.memoryTotal || 0,
-    disk: l.disk || i?.diskTotal || 0,
+    disk:
+      l.disk ||
+      (places.length > 1 || places[0]?.mount ? places.reduce((a, s) => a + s.total, 0) : i?.diskTotal) ||
+      0,
     cpu: l.cpu || (i?.cpuThreads ?? 0) * 100,
   }
   const free = (k: 'memory' | 'disk' | 'cpu') =>
@@ -171,6 +230,7 @@ export async function placeServer(p: Placement, trx: Db = db): Promise<string> {
       ({ n, c }) =>
         (p.shared ? c.total.memory : c.memory) >= p.memory &&
         c.disk >= p.disk &&
+        !!pickStorage(n, p.disk) &&
         (!p.cpu || (p.shared ? c.total.cpu : c.cpu) >= p.cpu) &&
         (n.ports?.total ?? 0) - (n.ports?.used ?? 0) >= p.ports,
     )

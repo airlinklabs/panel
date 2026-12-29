@@ -82,7 +82,7 @@ Be careful with memory. If machines really need more than there is, Linux stops 
 
 ## Storage
 
-Under **Virtualization → Storage** you add more disks of a node. You choose a mounted one, an empty one that is formatted for you, or free space in LVM. Each storage can keep disks, images and backups, or only one of them.
+Under **Virtualization → Storage** you add more disks of a node. You choose a mounted one, an empty one that is formatted for you, or free space in LVM. Each storage can keep disks, images and backups, or only one of them. The same storages can also keep [servers and their backups](../nodes/#storage). You choose that on the page of the node.
 
 The page also lists every disk of the node and what it is used for. A disk with data on it is never formatted: empty it yourself first if you no longer need the data.
 

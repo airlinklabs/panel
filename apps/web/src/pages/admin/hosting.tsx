@@ -46,6 +46,7 @@ import {
   useAction,
   useDebounced,
 } from '../../ui/core.tsx'
+import { placeLabel } from './storage.tsx'
 
 export const Servers = () => <List kind="server" />
 export const Websites = () => <List kind="site" />
@@ -325,40 +326,80 @@ function Deleted({ onClose }: { onClose: () => void }) {
   )
 }
 function Move({ s, onClose }: { s: Server; onClose: () => void }) {
-  const nodes = (useApi('/admin/nodes').data ?? []).filter((n) => n.id !== s.node.id && n.status === 'online')
+  const all = (useApi('/admin/nodes').data ?? []).filter((n) => n.status === 'online')
+  /** Storages of a node that this server is not on already. */
+  const free = (n: (typeof all)[number]) =>
+    n.storages.filter(
+      (p) =>
+        p.kinds.includes('servers') &&
+        !(n.id === s.node.id && (s.node.storageId ? p.id === s.node.storageId : !p.mount)),
+    )
+  const others = all.filter((n) => n.id !== s.node.id)
+  const nodes = [...others, ...all.filter((n) => n.id === s.node.id && free(n).length)]
   const [to, setTo] = useState('')
+  const [storage, setStorage] = useState('')
+  const n = nodes.find((x) => x.id === to) ?? nodes[0]
+  const same = n?.id === s.node.id
+  const places = n ? free(n) : []
+  const storageId = storage || (same ? places[0]?.id : undefined)
   return (
     <Dialog
       open
       onClose={onClose}
       title={t('Move {name}', { name: s.name })}
-      description={t(
-        'The server is offline while its files are copied. It gets a port on the new node, so its address can change. If anything fails, it stays here.',
-      )}
+      description={
+        same
+          ? t(
+              'The server is offline while its files are copied to the other disk. Its address stays the same. If anything fails, it stays where it is.',
+            )
+          : t(
+              'The server is offline while its files are copied. It gets a port on the new node, so its address can change. If anything fails, it stays here.',
+            )
+      }
     >
       <Form
         submit={t('Move')}
         cancel={onClose}
-        disabled={!nodes.length}
+        disabled={!n}
         onSubmit={async () => {
           const r = await api.post('/admin/servers/{serverId}/transfer', {
             path: { serverId: s.id },
-            body: { nodeId: to || nodes[0]!.id },
+            body: { nodeId: n!.id, ...(storageId ? { storageId } : {}) },
           })
           onClose()
           showJob(r.jobId)
         }}
       >
-        {nodes.length ? (
-          <Field label={t('To the node')}>
-            <Select
-              value={to || nodes[0]!.id}
-              onChange={(e) => setTo(e.target.value)}
-              options={nodes.map((n) => ({ value: n.id, label: n.name }))}
-            />
-          </Field>
+        {n ? (
+          <>
+            <Field label={t('To the node')}>
+              <Select
+                value={n.id}
+                onChange={(e) => {
+                  setTo(e.target.value)
+                  setStorage('')
+                }}
+                options={nodes.map((x) => ({
+                  value: x.id,
+                  label: x.id === s.node.id ? t('{name}, other disk', { name: x.name }) : x.name,
+                }))}
+              />
+            </Field>
+            {(same || places.length > 1) && (
+              <Field label={t('Storage')}>
+                <Select
+                  value={storageId ?? ''}
+                  onChange={(e) => setStorage(e.target.value)}
+                  options={[
+                    ...(same ? [] : [{ value: '', label: t('The one with the most room') }]),
+                    ...places.map((p) => ({ value: p.id, label: placeLabel(p) })),
+                  ]}
+                />
+              </Field>
+            )}
+          </>
         ) : (
-          <Note>{t('No other node is online.')}</Note>
+          <Note>{t('No other node is online, and this one has no other storage for servers.')}</Note>
         )}
       </Form>
     </Dialog>

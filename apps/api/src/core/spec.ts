@@ -15,7 +15,9 @@ export async function resolveServer(id: string, trx: Db = db): Promise<Resolved>
     .innerJoin('image_versions as iv', 'iv.id', 'servers.image_version_id')
     .innerJoin('nodes', 'nodes.id', 'servers.node_id')
     .innerJoin('users', 'users.id', 'servers.owner_id')
+    .leftJoin('vm_pools', 'vm_pools.id', 'servers.pool_id')
     .selectAll('servers')
+    .select('vm_pools.mount as storage')
     .select(['iv.normalized', 'nodes.name as node_name', 'users.timezone as owner_timezone'])
     .where('servers.id', '=', id)
     .executeTakeFirstOrThrow()
@@ -185,6 +187,7 @@ export async function buildSpec(id: string): Promise<SpecInit> {
       : undefined,
     sleepWhenEmpty: !!r.server.features?.sleep,
     sleepAfterMinutes: r.server.features?.sleepMinutes ?? 10,
+    storage: r.server.storage ?? '',
   }
   for (const h of hooks) await h(id, spec)
   return spec

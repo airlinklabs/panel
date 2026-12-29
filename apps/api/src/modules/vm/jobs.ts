@@ -1,4 +1,4 @@
-import { vmBackupPlan } from '@airlink/schemas'
+import { type StorageKind, vmBackupPlan } from '@airlink/schemas'
 import ipaddr from 'ipaddr.js'
 import { bus } from '../../core/bus.ts'
 import { decrypt, uuidv7 } from '../../core/crypto.ts'
@@ -9,6 +9,7 @@ import { log } from '../../core/log.ts'
 import { type Db, db } from '../../db/index.ts'
 import { type DnsRecord, providers } from '../domains.ts'
 import { child } from '../infra.ts'
+import { saveStorage } from '../storage.ts'
 import {
   connected,
   getVm,
@@ -92,12 +93,8 @@ onNodeJob('vm.setup', async (job, status, result) => {
 })
 onNodeJob('vm.disk', async (job, status, result) => {
   if (status !== 'succeeded') return
-  const { name, kinds } = job.input as { name: string; kinds: string[] }
-  await db
-    .insertInto('vm_pools')
-    .values({ id: uuidv7(), node_id: job.node_id!, name, kinds, mount: result.mount })
-    .execute()
-  await push(job.node_id!)
+  const { name, kinds } = job.input as { name: string; kinds: StorageKind[] }
+  await saveStorage(job.node_id!, { name, kinds, mount: result.mount })
 })
 onNodeJob('vm.backup', async (job, status, result) => {
   const { backupId, vmId } = job.input as { backupId: string; vmId: string }
