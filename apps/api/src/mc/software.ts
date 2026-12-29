@@ -9,6 +9,9 @@ export interface Build {
   checksum: string
   stable: boolean
   installer?: 'forge' | 'neoforge' | 'quilt'
+  /** Software that runs from its own Docker image, not from a jar in the server folder. */
+  image?: string
+  startup?: string
 }
 interface Provider {
   name: string
@@ -132,7 +135,48 @@ const neoMc = (v: string) => {
   return `1.${p[0]}${p[1] === '0' ? '' : `.${p[1]}`}`
 }
 
+const soulshaleStartup =
+  'env SOULSHALE_SERVER_PORT={{SERVER_PORT}} SOULSHALE_BEDROCK__PORT=${SOULSHALE_BEDROCK__PORT:-{{SERVER_PORT}}} ' +
+  'SOULSHALE_EULA="$(v=false; [ "${SOULSHALE_EULA:-}" = true ] && v=true; ' +
+  'if [ "$v" = false ] && [ -f eula.txt ]; then while IFS=\'=\' read -r k val; do ' +
+  '[ "$k" = eula ] && [ "$val" = true ] && { v=true; break; }; done < eula.txt; fi; echo "$v")" ' +
+  '/soulshale run --dir /home/container'
+const soulshaleReleases = () =>
+  getJson<any[]>(
+    'https://api.github.com/repos/hthoene/soulshale/releases?per_page=100',
+    { accept: 'application/vnd.github+json' },
+  ).then((list) =>
+    list.flatMap((r) => {
+      const m = /^v([^+]+)\+mc([\d.]+)$/.exec(r.tag_name ?? '')
+      return m && !r.draft ? [{ version: m[1]!, mc: m[2]!, stable: !r.prerelease }] : []
+    }),
+  )
+
 export const software: Record<string, Provider> = {
+  soulshale: {
+    name: 'Soulshale',
+    kind: 'plugins',
+    loaders: ['soulshale', 'paper', 'spigot', 'bukkit'],
+    async versions() {
+      return newest((await soulshaleReleases()).map((x) => x.mc))
+    },
+    async build(version, build) {
+      const all = (await soulshaleReleases())
+        .filter((x) => x.mc === version)
+        .sort((a, b) => compare(b.version, a.version))
+      const r = build ? all.find((x) => x.version === build) : all[0]
+      if (!r) throw notFound('build')
+      return {
+        version,
+        build: r.version,
+        url: '',
+        checksum: '',
+        stable: r.stable,
+        image: `thoenehannes/soulshale:${r.version}-mc${r.mc}`,
+        startup: soulshaleStartup,
+      }
+    },
+  },
   vanilla: {
     name: 'Vanilla',
     kind: 'vanilla',

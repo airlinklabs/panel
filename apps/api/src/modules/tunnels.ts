@@ -254,6 +254,16 @@ export default function tunnels(app: FastifyInstance) {
     },
   })
 
+  const refresh = async (nodeId: string) => {
+    const { touchServer } = await import('./servers.ts')
+    const rows = await db
+      .selectFrom('servers')
+      .select('id')
+      .where('node_id', '=', nodeId)
+      .where('deleted_at', 'is', null)
+      .execute()
+    await Promise.all(rows.map((r) => touchServer(r.id).catch(() => {})))
+  }
   route('PUT /:nodeId/tunnel', {
     summary: 'Send servers and private machines of a node through another node or a WireGuard server',
     policy: manage,
@@ -281,6 +291,7 @@ export default function tunnels(app: FastifyInstance) {
       await pushTunnel(n.id, true)
       if (before && (b.kind !== 'gateway' || before !== b.gatewayNodeId))
         await pushTunnel(before).catch(() => {})
+      await refresh(n.id)
       void names(n.id)
     },
   })
@@ -443,6 +454,7 @@ export default function tunnels(app: FastifyInstance) {
       await pushTunnel(n.id, true)
       if (before) await pushTunnel(before).catch(() => {})
       await pushPanel()
+      await refresh(n.id)
       void names(n.id)
     },
   })

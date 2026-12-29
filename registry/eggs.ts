@@ -250,7 +250,7 @@ chmod +x bedrock_server`),
     },
   },
   soulshale: {
-    version: '1.0.0',
+    version: '1.1.0',
     spec: {
       name: 'Soulshale',
       description:
@@ -370,8 +370,8 @@ chmod +x bedrock_server`),
         script:
           '#!/bin/ash\n# Soulshale needs no installation: the image holds the server, and the first start downloads\n# Mojang\'s server jar for the Vanilla data into cache/.\nmkdir -p /mnt/server\necho "Nothing to install."\n',
       },
-      features: ['eula'],
-      tags: ['minecraft'],
+      features: ['eula', 'java_version', 'pid_limit'],
+      tags: ['minecraft', 'plugins'],
       ports: [{ name: 'Bedrock Port', variable: 'SOULSHALE_BEDROCK__PORT' }],
       query: 'minecraft',
       backupHooks: {

@@ -386,10 +386,13 @@
   },
   "fileDenylist": [],
   "features": [
-   "eula"
+   "eula",
+   "java_version",
+   "pid_limit"
   ],
   "tags": [
-   "minecraft"
+   "minecraft",
+   "plugins"
   ],
   "ports": [
    {

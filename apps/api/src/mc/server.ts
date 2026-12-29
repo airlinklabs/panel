@@ -92,6 +92,26 @@ async function detect(s: Srv): Promise<Info | null> {
       folder: p.kind === 'mods' ? 'mods' : p.kind === 'vanilla' ? null : 'plugins',
     }
   }
+  const known = (s.features as { mc?: { version: string; build: string; software: string } }).mc
+  const soulshale =
+    known?.software === 'soulshale' ||
+    /(^|\s)\/soulshale(\s|$)/.test(s.startup) ||
+    (!known && root.has('.soulshale'))
+  if (soulshale) {
+    let version = known?.software === 'soulshale' ? known.version : ''
+    let build = known?.software === 'soulshale' ? known.build : ''
+    const log = (await f.text('logs/latest.log')) ?? ''
+    const m = /Soulshale\s+(\S+)\s+\(Minecraft\s+([^,)]+)/.exec(log)
+    if (m) {
+      build = m[1]!.replace(/\+mc.*/, '')
+      version = m[2]!.trim()
+    }
+    if (!version) {
+      const tag = /soulshale:([^@]+)/.exec(s.docker_image)?.[1] ?? ''
+      version = /-?mc([\d.]+)/.exec(tag)?.[1] ?? ''
+    }
+    return make('soulshale', version, build)
+  }
   // Forge and NeoForge start from a file with arguments, not from a jar.
   const args = /@\S*unix_args\.txt/.test(s.startup) || !root.has(jar)
   if (args) {
@@ -159,7 +179,6 @@ async function detect(s: Srv): Promise<Info | null> {
   if (!version) return null
   const names = `${e['META-INF/patches.list'] ?? ''}\n${e['META-INF/versions.list'] ?? ''}`
   const id = ['folia', 'purpur', 'paper'].find((x) => new RegExp(`${x}-`, 'i').test(names)) ?? 'vanilla'
-  const known = (s.features as { mc?: { version: string; build: string; software: string } }).mc
   const history =
     id === 'vanilla'
       ? ''

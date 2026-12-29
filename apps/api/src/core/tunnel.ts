@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import { existsSync } from 'node:fs'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -25,6 +26,38 @@ export const sealGate = (nodeId: string) => `node_gateways:private_key:${nodeId}
 /** Where people reach a node: its own address, or the one of the gateway it is connected through. */
 export const publicAddress = (nodes = 'nodes'): RawBuilder<string | null> =>
   sql<string | null>`node_public_address(${sql.ref(`${nodes}.id`)})`
+/** IPv4 address of a host name, an address, or a bracketed IPv6 address. Null when it has none. */
+export async function ipv4Of(host: string | null): Promise<string | null> {
+  if (!host) return null
+  const h = host.replace(/^\[|\]$/g, '')
+  if (isIP(h) === 4) return h
+  if (isIP(h) === 6) return null
+  return (await lookup(h, { family: 4 }).catch(() => null))?.address ?? null
+}
+/**
+ * Public IPv4 on which the ports of a machine on a NAT network are reached. A node that borrows the line of the
+ * panel may be known only by an IPv6 address, while the panel has an IPv4 address of its own.
+ */
+export async function nodeIPv4(nodeId: string, nodeAddress: string | null): Promise<string | null> {
+  const t = await db
+    .selectFrom('node_tunnels')
+    .select(['via_panel', 'gateway_node_id'])
+    .where('node_id', '=', nodeId)
+    .executeTakeFirst()
+  if (t?.via_panel) {
+    const g = await db.selectFrom('panel_gateway').select('address').executeTakeFirst()
+    return (await ipv4Of(g?.address ?? null)) ?? (await ipv4Of(config.url.hostname))
+  }
+  if (t?.gateway_node_id) {
+    const g = await db
+      .selectFrom('nodes')
+      .select('address')
+      .where('id', '=', t.gateway_node_id)
+      .executeTakeFirst()
+    return ipv4Of(g?.address ?? null)
+  }
+  return ipv4Of(nodeAddress)
+}
 /** The way of browsers straight to a node. With the line of another server, everything goes through the panel. */
 export const directUrl = (nodes = 'nodes'): RawBuilder<string | null> =>
   sql<

@@ -800,6 +800,7 @@ function SoftwareLogo({ id }: { id: string }) {
   )
 }
 const softwareText: Record<string, string> = {
+  soulshale: msg('Written in Rust. Plays like Vanilla, fast and light on memory.'),
   vanilla: msg('The original server without plugins or mods'),
   paper: msg('Fast, with plugins. The best choice for most servers.'),
   purpur: msg('Paper with many more settings'),

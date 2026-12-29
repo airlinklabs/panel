@@ -131,10 +131,12 @@ defineJob('mc.software', {
     const jar = vars.SERVER_JARFILE || 'server.jar'
     try {
       const java = await javaOf(i.software, i.version)
-      const image = await javaImage(s, java)
-      const had = await f.exists(jar)
+      const image = b.image ?? (await javaImage(s, java))
+      const had = b.image ? false : await f.exists(jar)
       let startup = s.startup
-      if (b.installer) {
+      if (b.image) {
+        if (b.startup) startup = b.startup
+      } else if (b.installer) {
         await progress({ phase: 'downloading' })
         await child(
           job,
@@ -183,11 +185,12 @@ defineJob('mc.software', {
         }
         await f.move(`${jar}.new`, jar, true)
       }
-      if (!b.installer)
-        startup = startup.replace(
-          /-jar\s+quilt-server-launch\.jar|@\S*unix_args\.txt/,
-          vars.SERVER_JARFILE ? '-jar {{SERVER_JARFILE}}' : `-jar ${jar}`,
-        )
+      if (!b.installer && !b.image) {
+        const run = vars.SERVER_JARFILE ? '-jar {{SERVER_JARFILE}}' : `-jar ${jar}`
+        startup = START.test(startup)
+          ? startup.replace(/-jar\s+quilt-server-launch\.jar|@\S*unix_args\.txt/, run)
+          : `java -Xms128M -XX:MaxRAMPercentage=85.0 -Dterminal.jline=false -Dterminal.ansi=true ${run}`
+      }
       startup = startup.replaceAll(PORT, '')
       // The proxy does not read server.properties, so it gets the port as an argument.
       if (i.software === 'velocity') startup = startup.replace(START, (x) => `${x}${PORT}`)

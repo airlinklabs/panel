@@ -1,12 +1,12 @@
-import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import { type StorageKind, vmBackupPlan } from '@airlink/schemas'
-import ipaddr from 'ipaddr.js'
 import { bus } from '../../core/bus.ts'
 import { decrypt, uuidv7 } from '../../core/crypto.ts'
 import { ApiError, conflict, isUnique, notFound } from '../../core/errors.ts'
 import { command, isOnline, notify } from '../../core/gateway.ts'
 import { defineCron, defineJob, enqueue, type JobContext, JobError } from '../../core/jobs.ts'
 import { log } from '../../core/log.ts'
+import { nodeIPv4 } from '../../core/tunnel.ts'
 import { type Db, db } from '../../db/index.ts'
 import { type DnsRecord, providers } from '../domains.ts'
 import { child } from '../infra.ts'
@@ -727,13 +727,10 @@ export async function syncName(vmId: string) {
   // Machines behind the address of the node are reached through its IPv4, also when they have an own IPv6 address.
   if (addresses.some((a) => a.nat)) {
     const host = vm.node_address
-    if (host && ipaddr.isValid(host)) add(host.includes(':') ? 'AAAA' : 'A', host)
-    else if (host && host !== 'localhost') {
-      const v4 = await lookup(host, { family: 4 }).catch(() => null)
-      if (v4?.address) add('A', v4.address)
-      // A name can not point to another name and to addresses at the same time.
-      else if (!wanted.length) add('CNAME', host)
-    }
+    const v4 = await nodeIPv4(vm.node_id, host)
+    if (v4) add('A', v4)
+    // A name can not point to another name and to addresses at the same time.
+    else if (host && !isIP(host) && host !== 'localhost' && !wanted.length) add('CNAME', host)
   }
   const old = n.records as unknown as { id: string; type: string; value: string }[]
   const keep = old.filter((o) => wanted.some((w) => w.type === o.type && w.value === o.value))
@@ -753,6 +750,13 @@ export async function syncName(vmId: string) {
     .where('vm_id', '=', vmId)
     .execute()
 }
+// Names made before a node got its tunnel or before the panel knew its IPv4 get the missing record here.
+defineCron('vm-names', '*/10 * * * *', async () => {
+  for (const n of await db.selectFrom('vm_names').select('vm_id').execute())
+    await syncName(n.vm_id).catch((err) =>
+      log.warn({ err: (err as Error).message, vm: n.vm_id }, 'could not update the address of a machine name'),
+    )
+})
 export async function dropName(vmId: string) {
   const { names } = await vmParts([vmId])
   const n = names[0]

@@ -223,16 +223,17 @@
    "versions": [
     {
      "changelog": "",
-     "version": "1.0.0",
+     "version": "1.1.0",
      "airlink": ">=0.1.0",
-     "url": "dev.airlink.soulshale-1.0.0.json",
-     "sha256": "86878ed6fa45f6f7f7aa2064791565ddf7fcee3060ef7738ac967dbf7cb02b3f",
-     "size": 9011,
+     "url": "dev.airlink.soulshale-1.1.0.json",
+     "sha256": "327a3a76c82641b71b08bfd54f3e26c348327b835ce309b3d333d3c8e5c9b876",
+     "size": 9060,
      "permissions": []
     }
    ],
    "tags": [
-    "minecraft"
+    "minecraft",
+    "plugins"
    ],
    "screenshots": [],
    "kind": "image",

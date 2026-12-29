@@ -1,4 +1,5 @@
 import { crashPolicy, featureLimits, type ImageSpec, type ServerLimits, serverLimits } from '@airlink/schemas'
+import { sql } from 'kysely'
 import { type Db, db } from '../db/index.ts'
 import type { ServerSpec } from '../gen/airlink/node/v1/node_pb.ts'
 
@@ -8,6 +9,8 @@ export interface Resolved {
   limits: ServerLimits
   variables: Record<string, string>
   ports: { ip: string; port: number; primary: boolean; alias: string | null }[]
+  /** True when the node reaches the internet through another node or the panel. Its public address is not its own. */
+  tunneled: boolean
 }
 export async function resolveServer(id: string, trx: Db = db): Promise<Resolved> {
   const s = await trx
@@ -18,7 +21,14 @@ export async function resolveServer(id: string, trx: Db = db): Promise<Resolved>
     .leftJoin('vm_pools', 'vm_pools.id', 'servers.pool_id')
     .selectAll('servers')
     .select('vm_pools.mount as storage')
-    .select(['iv.normalized', 'nodes.name as node_name', 'users.timezone as owner_timezone'])
+    .select([
+      'iv.normalized',
+      'nodes.name as node_name',
+      'users.timezone as owner_timezone',
+      sql<boolean>`exists (select 1 from node_tunnels t where t.node_id = servers.node_id and (t.via_panel or t.gateway_node_id is not null))`.as(
+        'tunneled',
+      ),
+    ])
     .where('servers.id', '=', id)
     .executeTakeFirstOrThrow()
   const image = s.normalized as unknown as ImageSpec
@@ -41,6 +51,7 @@ export async function resolveServer(id: string, trx: Db = db): Promise<Resolved>
     image,
     limits: serverLimits.parse(s.limits),
     ports,
+    tunneled: !!s.tunneled,
     variables: Object.fromEntries(image.variables.map((v) => [v.key, stored[v.key] ?? v.default])),
   }
 }
@@ -52,7 +63,7 @@ export function environment(r: Resolved): Record<string, string> {
     TZ: r.server.owner_timezone,
     STARTUP: r.server.startup,
     SERVER_MEMORY: String(Math.floor(r.limits.memory / 1_048_576)),
-    SERVER_IP: primary?.ip ?? '0.0.0.0',
+    SERVER_IP: r.tunneled ? '0.0.0.0' : (primary?.ip ?? '0.0.0.0'),
     SERVER_PORT: String(primary?.port ?? 0),
     P_SERVER_UUID: r.server.id,
     P_SERVER_LOCATION: r.server.node_name,
@@ -151,7 +162,13 @@ export async function buildSpec(id: string): Promise<SpecInit> {
       oomKillDisabled: !l.oomKill,
     },
     ports: r.ports.flatMap((p) =>
-      ['tcp', 'udp'].map((protocol) => ({ ip: p.ip, port: p.port, protocol, primary: p.primary })),
+      ['tcp', 'udp'].map((protocol) => ({
+        // A tunneled node does not own its public address: Docker must bind locally, the tunnel forwards the ports.
+        ip: r.tunneled ? '0.0.0.0' : p.ip,
+        port: p.port,
+        protocol,
+        primary: p.primary,
+      })),
     ),
     mounts: [],
     firewall: [],
