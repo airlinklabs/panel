@@ -739,6 +739,9 @@ function ProviderForm({ p, onClose }: { p: Partial<Provider>; onClose: () => voi
     clientSecret: '',
     scopes: p.scopes ?? '',
     allowSignup: p.allowSignup ?? false,
+    joinGuild: p.joinGuild ?? false,
+    guildId: p.guildId ?? '',
+    botToken: '',
   })
   const set = (x: Partial<typeof f>) => setF({ ...f, ...x })
   const callback = p.callbackUrl ?? `${location.origin}/api/v1/auth/oidc/${f.slug || '…'}/callback`
@@ -753,14 +756,20 @@ function ProviderForm({ p, onClose }: { p: Partial<Provider>; onClose: () => voi
         submit={t('Save')}
         cancel={onClose}
         onSubmit={async () => {
-          const { clientSecret, ...r } = f
+          const { clientSecret, botToken, ...r } = f
           const body = { ...r, issuer: f.issuer || null }
           await (p.id
             ? api.patch('/admin/identity-providers/{providerId}', {
                 path: { providerId: p.id },
-                body: { ...body, ...(clientSecret ? { clientSecret } : {}) },
+                body: {
+                  ...body,
+                  ...(clientSecret ? { clientSecret } : {}),
+                  ...(botToken ? { botToken } : {}),
+                },
               })
-            : api.post('/admin/identity-providers', { body: { ...body, clientSecret, kind: p.kind! } }))
+            : api.post('/admin/identity-providers', {
+                body: { ...body, clientSecret, botToken, kind: p.kind! },
+              }))
           await refresh('/admin/identity-providers')
           await loadLook()
           onClose()
@@ -828,6 +837,48 @@ function ProviderForm({ p, onClose }: { p: Partial<Provider>; onClose: () => voi
           checked={f.allowSignup}
           onChange={(allowSignup) => set({ allowSignup })}
         />
+        {p.kind === 'discord' && (
+          <Toggle
+            label={t('Add people to a Discord server when they sign in')}
+            checked={f.joinGuild}
+            onChange={(joinGuild) => set({ joinGuild })}
+          />
+        )}
+        {p.kind === 'discord' && f.joinGuild && (
+          <>
+            <Field
+              label={t('Discord server ID')}
+              name="guildId"
+              hint={t('Turn on developer mode in Discord, then right-click the server and copy its ID.')}
+            >
+              <Input
+                required
+                inputMode="numeric"
+                pattern="[0-9]{17,20}"
+                value={f.guildId}
+                onChange={(e) => set({ guildId: e.target.value.trim() })}
+              />
+            </Field>
+            <Field
+              label={t('Bot token')}
+              name="botToken"
+              hint={
+                p.hasBotToken
+                  ? t('Empty keeps the current one.')
+                  : t(
+                      'From the same Discord application. The bot must be on the server and be allowed to create invites.',
+                    )
+              }
+            >
+              <PasswordInput
+                required={!p.hasBotToken}
+                autoComplete="off"
+                value={f.botToken}
+                onChange={(e) => set({ botToken: e.target.value })}
+              />
+            </Field>
+          </>
+        )}
       </Form>
     </Dialog>
   )

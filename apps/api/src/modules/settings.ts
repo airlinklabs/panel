@@ -124,7 +124,18 @@ export default function settings(app: FastifyInstance) {
     scopes: z.string().max(500).default(''),
     enabled: z.boolean().default(true),
     allowSignup: z.boolean().default(false),
+    /** Discord only: adds people to this Discord server when they sign in. */
+    joinGuild: z.boolean().default(false),
+    guildId: z
+      .string()
+      .regex(/^(\d{17,20})?$/)
+      .default(''),
+    botToken: z.string().max(500).default(''),
   })
+  const checkJoin = (p: { kind: string; joinGuild: boolean; guildId: string; hasBotToken: boolean }) => {
+    if (p.joinGuild && (p.kind !== 'discord' || !p.guildId || !p.hasBotToken))
+      throw invalid('discord_join_incomplete')
+  }
   const defaults = {
     discord: 'identify email',
     github: 'read:user user:email',
@@ -136,8 +147,8 @@ export default function settings(app: FastifyInstance) {
     policy: { admin: 'admin.settings.read' },
     response: z.array(
       idpBody
-        .omit({ clientSecret: true })
-        .extend({ id: z.string(), users: z.number(), callbackUrl: z.string() }),
+        .omit({ clientSecret: true, botToken: true })
+        .extend({ id: z.string(), users: z.number(), callbackUrl: z.string(), hasBotToken: z.boolean() }),
     ),
     handler: async () =>
       (
@@ -163,6 +174,9 @@ export default function settings(app: FastifyInstance) {
         scopes: p.scopes,
         enabled: p.enabled,
         allowSignup: p.allow_signup,
+        joinGuild: p.join_guild,
+        guildId: p.guild_id,
+        hasBotToken: !!p.bot_token_enc,
         users: Number(p.n),
         callbackUrl: new URL(`/api/v1/auth/oidc/${p.slug}/callback`, config.url).href,
       })),
@@ -175,6 +189,7 @@ export default function settings(app: FastifyInstance) {
     response: z.object({ id: z.string() }),
     handler: async ({ actor, body: b }) => {
       if (b.kind === 'oidc' && !b.issuer) throw invalid('issuer_required')
+      checkJoin({ ...b, hasBotToken: !!b.botToken })
       const id = uuidv7()
       await db
         .insertInto('identity_providers')
@@ -189,6 +204,9 @@ export default function settings(app: FastifyInstance) {
           scopes: b.scopes || defaults[b.kind],
           enabled: b.enabled,
           allow_signup: b.allowSignup,
+          join_guild: b.joinGuild,
+          guild_id: b.guildId,
+          bot_token_enc: b.botToken ? encrypt(b.botToken, `identity_providers:bot_token_enc:${id}`) : null,
         })
         .execute()
         .catch((e) => {
@@ -209,6 +227,18 @@ export default function settings(app: FastifyInstance) {
     body: changeOf(idpBody.omit({ kind: true })),
     handler: async ({ actor, params, body: b }) => {
       const id = (params as any).providerId
+      const old = await db
+        .selectFrom('identity_providers')
+        .select(['kind', 'join_guild', 'guild_id', 'bot_token_enc'])
+        .where('id', '=', id)
+        .executeTakeFirst()
+      if (!old) throw notFound('identity_provider')
+      checkJoin({
+        kind: old.kind,
+        joinGuild: b.joinGuild ?? old.join_guild,
+        guildId: b.guildId ?? old.guild_id,
+        hasBotToken: !!(b.botToken || old.bot_token_enc),
+      })
       const r = await db
         .updateTable('identity_providers')
         .set({
@@ -220,6 +250,11 @@ export default function settings(app: FastifyInstance) {
           scopes: b.scopes,
           enabled: b.enabled,
           allow_signup: b.allowSignup,
+          join_guild: b.joinGuild,
+          guild_id: b.guildId,
+          ...(b.botToken
+            ? { bot_token_enc: encrypt(b.botToken, `identity_providers:bot_token_enc:${id}`) }
+            : {}),
           ...(b.clientSecret
             ? { client_secret_enc: encrypt(b.clientSecret, `identity_providers:client_secret_enc:${id}`) }
             : {}),
@@ -235,7 +270,7 @@ export default function settings(app: FastifyInstance) {
         action: 'identity_provider.update',
         targetType: 'identity_provider',
         targetId: id,
-        changes: { ...b, clientSecret: undefined },
+        changes: { ...b, clientSecret: undefined, botToken: undefined },
       })
     },
   })

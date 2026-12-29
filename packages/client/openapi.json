@@ -27279,6 +27279,15 @@
             "default": false,
             "type": "boolean"
            },
+           "joinGuild": {
+            "default": false,
+            "type": "boolean"
+           },
+           "guildId": {
+            "default": "",
+            "type": "string",
+            "pattern": "^(\\d{17,20})?$"
+           },
            "id": {
             "type": "string"
            },
@@ -27287,6 +27296,9 @@
            },
            "callbackUrl": {
             "type": "string"
+           },
+           "hasBotToken": {
+            "type": "boolean"
            }
           },
           "required": [
@@ -27298,9 +27310,12 @@
            "scopes",
            "enabled",
            "allowSignup",
+           "joinGuild",
+           "guildId",
            "id",
            "users",
-           "callbackUrl"
+           "callbackUrl",
+           "hasBotToken"
           ],
           "additionalProperties": false
          }
@@ -27414,6 +27429,20 @@
          "allowSignup": {
           "default": false,
           "type": "boolean"
+         },
+         "joinGuild": {
+          "default": false,
+          "type": "boolean"
+         },
+         "guildId": {
+          "default": "",
+          "type": "string",
+          "pattern": "^(\\d{17,20})?$"
+         },
+         "botToken": {
+          "default": "",
+          "type": "string",
+          "maxLength": 500
          }
         },
         "required": [
@@ -27547,6 +27576,17 @@
          },
          "allowSignup": {
           "type": "boolean"
+         },
+         "joinGuild": {
+          "type": "boolean"
+         },
+         "guildId": {
+          "type": "string",
+          "pattern": "^(\\d{17,20})?$"
+         },
+         "botToken": {
+          "type": "string",
+          "maxLength": 500
          }
         }
        }

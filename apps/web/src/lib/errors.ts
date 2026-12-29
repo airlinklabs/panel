@@ -260,6 +260,7 @@ const texts: Record<string, string> = {
   unsupported_protocol_version: msg('Panel and node speak different versions. Update the older one.'),
   invalid_enroll_token: msg('This connection code was used already or has expired.'),
   issuer_required: msg('This provider needs an issuer address.'),
+  discord_join_incomplete: msg('Joining a Discord server needs its server ID and a bot token.'),
   ip_not_allowed: msg('This key may not be used from your address.'),
   too_fast: msg('You are sending commands too fast.'),
   too_many_sessions: msg('Too many people are watching this console.'),

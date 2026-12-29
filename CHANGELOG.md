@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 
 ## [Unreleased]
 
+- **Join your Discord server:** whoever signs in with Discord can be added to a Discord server you choose. Off until you turn it on in the login service
+
 ## [3.0.0-beta.1]
 
 - **Airlink v3:** the panel and the daemon now have a repository of their own, [panel](https://github.com/airlinklabs/panel) and [daemon](https://github.com/airlinklabs/daemon). The installer and `airlink update` bring both together

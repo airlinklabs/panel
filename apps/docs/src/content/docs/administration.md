@@ -8,6 +8,16 @@ description: People, limits, alerts and support.
 
 New people can register themselves, be invited, or sign in with Google, Discord, GitHub or any service with OpenID Connect. All of this is off until you turn it on under **Settings**.
 
+### Add people to your Discord server
+
+Whoever signs in with Discord can join a Discord server of your choice automatically. This is off by default.
+
+1. Open your application in the [Discord developer portal](https://discord.com/developers/applications), create a bot token under **Bot**, and invite the bot to your server with the permission **Create Invite**.
+2. In the panel, change the Discord login service under **Settings** and turn on **Add people to a Discord server when they sign in**.
+3. Enter the ID of the server and the bot token. The bot must belong to the same application as the client ID.
+
+Discord then asks people for the permission to join servers for them. It happens at every login, so someone who left the server is added again the next time. If joining fails, for example because the person is banned there, the login still works and the reason is in the log of the panel.
+
 A **role** gives administrator rights. It can be limited to single nodes or locations, so a colleague can manage only one of them. Nobody can give more rights than they have, and the last full administrator cannot be removed.
 
 **View the panel as …** in the menu of a person shows what they see, for support. A banner is visible all the time, both names are in the audit log, and passwords cannot be changed.

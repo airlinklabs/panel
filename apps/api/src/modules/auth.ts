@@ -292,6 +292,27 @@ async function profile(
     ...(i.picture ? { picture: i.picture } : {}),
   }
 }
+/** Adds the person to the Discord server of the panel. A login never waits for it or fails because of it. */
+async function joinGuild(
+  p: { id: string; guild_id: string; bot_token_enc: string | null },
+  discordId: string,
+  accessToken: string,
+) {
+  try {
+    const bot = decrypt(p.bot_token_enc!, `identity_providers:bot_token_enc:${p.id}`)
+    const r = await safeFetch(`https://discord.com/api/guilds/${p.guild_id}/members/${discordId}`, {
+      method: 'PUT',
+      headers: { authorization: `Bot ${bot}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ access_token: accessToken }),
+      timeout: 5000,
+    })
+    // 201: added, 204: was already there
+    if (r.status !== 201 && r.status !== 204)
+      log.warn({ status: r.status, answer: r.text().slice(0, 300) }, 'could not add to the Discord server')
+  } catch (err) {
+    log.warn({ err: (err as Error).message }, 'could not add to the Discord server')
+  }
+}
 /** Takes the picture of the outside account, unless the person chose one here. A login never waits for it or fails because of it. */
 async function takePicture(userId: string, url: string | undefined) {
   if (!url?.startsWith('https://')) return
@@ -328,6 +349,8 @@ export const imageType = (b: Buffer) =>
           : b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP'
             ? 'image/webp'
             : null
+
+const joins = (p: { kind: string; join_guild: boolean }) => p.kind === 'discord' && p.join_guild
 
 export default function auth(app: FastifyInstance) {
   const route = router(app, '/auth', 'Authentication')
@@ -695,7 +718,8 @@ export default function auth(app: FastifyInstance) {
       })
       const url = oidc.buildAuthorizationUrl(conf, {
         redirect_uri: new URL(`/api/v1/auth/oidc/${p.slug}/callback`, config.url).href,
-        scope: p.scopes,
+        // Linking an account is no login, so it does not ask for the right to join.
+        scope: joins(p) && !query.link ? `${p.scopes} guilds.join` : p.scopes,
         code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
         code_challenge_method: 'S256',
         state,
@@ -732,19 +756,18 @@ export default function auth(app: FastifyInstance) {
       const t = await redeemToken('oidc', state).catch(() => null)
       if (!t || t.payload.provider !== p.id) return void fail('oidc_state')
       let who: Awaited<ReturnType<typeof profile>>
+      let accessToken: string
       try {
         const conf = await oidcClient(p)
         const oauth2 = !!oidcPresets[p.kind]?.oauth2
-        who = await profile(
-          p.kind,
-          conf,
-          await oidc.authorizationCodeGrant(conf, current, {
-            pkceCodeVerifier: t.payload.verifier,
-            expectedState: state,
-            ...(oauth2 ? {} : { expectedNonce: t.payload.nonce }),
-            idTokenExpected: !oauth2,
-          }),
-        )
+        const tokens = await oidc.authorizationCodeGrant(conf, current, {
+          pkceCodeVerifier: t.payload.verifier,
+          expectedState: state,
+          ...(oauth2 ? {} : { expectedNonce: t.payload.nonce }),
+          idTokenExpected: !oauth2,
+        })
+        accessToken = tokens.access_token
+        who = await profile(p.kind, conf, tokens)
       } catch (err) {
         req.log.warn({ err }, 'external login failed')
         return void fail('oidc_failed')
@@ -806,6 +829,7 @@ export default function auth(app: FastifyInstance) {
       void takePicture(userId, who.picture)
       try {
         const r = await completeLogin(req, reply, userId, `oidc:${p.slug}`)
+        if (joins(p)) void joinGuild(p, who.sub, accessToken)
         reply.redirect(r.status === 'ok' ? '/' : `/login?challenge=${r.challenge ?? ''}`)
       } catch (e) {
         fail(e instanceof ApiError ? e.code : 'oidc_failed')

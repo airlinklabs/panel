@@ -18991,9 +18991,14 @@ export interface operations {
                         enabled: boolean;
                         /** @default false */
                         allowSignup: boolean;
+                        /** @default false */
+                        joinGuild: boolean;
+                        /** @default  */
+                        guildId: string;
                         id: string;
                         users: number;
                         callbackUrl: string;
+                        hasBotToken: boolean;
                     }[];
                 };
             };
@@ -19040,6 +19045,12 @@ export interface operations {
                     enabled?: boolean;
                     /** @default false */
                     allowSignup?: boolean;
+                    /** @default false */
+                    joinGuild?: boolean;
+                    /** @default  */
+                    guildId?: string;
+                    /** @default  */
+                    botToken?: string;
                 };
             };
         };
@@ -19131,6 +19142,9 @@ export interface operations {
                     scopes?: string;
                     enabled?: boolean;
                     allowSignup?: boolean;
+                    joinGuild?: boolean;
+                    guildId?: string;
+                    botToken?: string;
                 };
             };
         };

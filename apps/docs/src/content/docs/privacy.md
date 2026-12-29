@@ -17,7 +17,7 @@ Airlink sends no statistics to anyone. There is no telemetry that you would have
 | `sessionserver.mojang.com`, `textures.minecraft.net`, `piston-data.mojang.com` | Pictures of players, items and maps | Address of the panel and ids of players           |
 | Cloudflare                                                                     | Names for servers, if set up        | The names                                         |
 | VirusTotal                                                                     | Scanner, if set up                  | Checksums, and files of servers only if you allow |
-| Google, Discord, GitHub                                                        | Signing in with them, if set up     | Who signs in                                      |
+| Google, Discord, GitHub                                                        | Signing in with them, if set up     | Who signs in, and whom to add to your server      |
 | Services for browser messages                                                  | Notifications, if turned on         | That there is a message. Its content is encrypted |
 
 ## What is stored about people

@@ -786,17 +786,23 @@ const providers: Result<'/admin/identity-providers'> = [
     scopes: '',
     enabled: true,
     allowSignup: true,
+    joinGuild: false,
+    guildId: '',
+    hasBotToken: false,
     users: 4,
     callbackUrl: `${location.origin}/api/v1/auth/oidc/discord/callback`,
   },
 ]
 get('/admin/identity-providers', () => providers)
-crud('/admin/identity-providers', 'providerId', providers, ({ clientSecret: _s, ...b }) => ({
+crud('/admin/identity-providers', 'providerId', providers, ({ clientSecret: _s, botToken, ...b }) => ({
   issuer: null,
   scopes: '',
   enabled: true,
   allowSignup: false,
+  joinGuild: false,
+  guildId: '',
   ...b,
+  ...(botToken ? { hasBotToken: true } : {}),
   users: 0,
   callbackUrl: `${location.origin}/api/v1/auth/oidc/${b.slug}/callback`,
 }))

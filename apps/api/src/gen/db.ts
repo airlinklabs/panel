@@ -327,12 +327,15 @@ export interface Identities {
 
 export interface IdentityProviders {
   allow_signup: Generated<boolean>;
+  bot_token_enc: string | null;
   client_id: string;
   client_secret_enc: string;
   created_at: Generated<Timestamp>;
   enabled: Generated<boolean>;
+  guild_id: Generated<string>;
   id: string;
   issuer: string | null;
+  join_guild: Generated<boolean>;
   kind: string;
   name: string;
   scopes: string;
