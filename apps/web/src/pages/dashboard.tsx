@@ -15,7 +15,7 @@ import {
   setPrefs,
   useServersLive,
 } from '../app/servers.tsx'
-import { savePrefs, useCan, useLook, useMe } from '../app/session.tsx'
+import { savePrefs, useLook, useMe } from '../app/session.tsx'
 import { Experimental, useVmsLive, type Vm, VmBadge, VmCard, VmPower, vmHost } from '../app/vm.tsx'
 import { api, refresh, useApi, usePages } from '../lib/api.ts'
 import { bytes, percent } from '../lib/format.ts'
@@ -51,7 +51,6 @@ const key = (s: Server) => (s.prefs as Prefs | null)?.folderId ?? ''
 export default function Dashboard() {
   const me = useMe()
   const look = useLook()
-  const can = useCan()
   const [search, setSearch] = useState('')
   const [tag, setTag] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -59,16 +58,13 @@ export default function Dashboard() {
   const [folder, setFolder] = useState<{ id?: string; name: string } | null>(null)
   const view = me.preferences.dashboardView ?? 'grid'
   const sort = me.preferences.dashboardSort ?? 'name'
-  const wide = can('admin.servers.read') || can('admin.tickets.read') || can('admin.vms.read')
-  const scope = wide ? (me.preferences.dashboardScope ?? 'mine') : 'mine'
-  const others = scope === 'others'
   const text = useDebounced(search)
-  const q = usePages('/servers', { query: { search: text, scope, limit: 100 } as any })
-  const sq = usePages('/servers', { query: { search: text, scope, limit: 100, kind: 'site' } as any })
+  const q = usePages('/servers', { query: { search: text, limit: 100 } as any })
+  const sq = usePages('/servers', { query: { search: text, limit: 100, kind: 'site' } as any })
   const folders = useApi('/account/folders', {}).data ?? []
   useServersLive([...q.items, ...sq.items].map((s) => s.id))
-  const vq = useApi('/vms', { query: { all: String(others) as any, search: text } }, { keep: true })
-  const all = (vq.data ?? []).filter((v) => !others || v.owner.id !== me.id)
+  const vq = useApi('/vms', { query: { search: text } }, { keep: true })
+  const all = vq.data ?? []
   useVmsLive(all.map((v) => v.id))
   // Tags belong to servers.
   const vms = tag ? [] : [...all].sort(vmOrder[sort] ?? vmOrder.name)
@@ -213,22 +209,13 @@ export default function Dashboard() {
         !search && (
           <div className="panel">
             <EmptyState
-              title={others ? t('No servers of others') : t('No servers yet')}
+              title={t('No servers yet')}
               hint={
-                others
-                  ? t('Servers of other people that you may open appear here.')
-                  : look.selfService
-                    ? t('Create your first server. It takes about a minute.')
-                    : t('Servers appear here once someone gives you access.')
+                look.selfService
+                  ? t('Create your first server. It takes about a minute.')
+                  : t('Servers appear here once someone gives you access.')
               }
-              action={
-                create ||
-                (can('admin.servers.create') && (
-                  <Link to="/admin/servers/new" className={buttonClass('primary')}>
-                    {t('New server')}
-                  </Link>
-                ))
-              }
+              action={create}
             />
           </div>
         )
@@ -363,7 +350,7 @@ export default function Dashboard() {
           {view === 'grid' ? (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,330px),1fr))] gap-3">
               {vms.map((v) => (
-                <VmCard key={v.id} v={v} owner={others} />
+                <VmCard key={v.id} v={v} owner={v.owner.id !== me.id} />
               ))}
             </div>
           ) : (
@@ -406,7 +393,7 @@ export default function Dashboard() {
         }
         actions={create}
       />
-      {(wide || q.items.length + sq.items.length + all.length + search.length > 0) && (
+      {q.items.length + sq.items.length + all.length + search.length > 0 && (
         <div className="mb-5 flex flex-wrap items-center gap-2">
           <Input
             type="search"
@@ -416,20 +403,6 @@ export default function Dashboard() {
             onChange={(e) => setSearch(e.target.value)}
             className="w-52! max-sm:w-full!"
           />
-          {wide && (
-            <Segmented
-              label={t('Servers')}
-              value={scope}
-              onChange={(v) => {
-                setPicked(new Set())
-                void savePrefs({ dashboardScope: v })
-              }}
-              options={[
-                { value: 'mine', label: t('My servers') },
-                { value: 'others', label: t('Servers of others') },
-              ]}
-            />
-          )}
           {tags.length > 0 && (
             <Select
               aria-label={t('Tag')}

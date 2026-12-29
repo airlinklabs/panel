@@ -6,7 +6,7 @@ description: Databases for servers, with a small browser for tables.
 
 ## Add a database host
 
-Airlink does not install a database server. Connect one you have: **Administration → Database hosts**. MariaDB, MySQL, PostgreSQL, Redis and Valkey work.
+Airlink does not install a database server. Connect one you have: **Administration → Nodes → Database hosts**. MariaDB, MySQL, PostgreSQL, Redis and Valkey work.
 
 The login must be allowed to create users and databases. For MariaDB:
 

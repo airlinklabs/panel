@@ -1,8 +1,9 @@
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { CircleAlert, Info, Trash2, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { NumberInput } from '../../app/inputs.tsx'
 import { showJob } from '../../app/jobs.tsx'
+import { oldPanels as kinds } from '../../app/old-panels.ts'
 import { api, type Result, raw, refresh, useApi } from '../../lib/api.ts'
 import { issueText } from '../../lib/egg-issues.ts'
 import { dateTime, number } from '../../lib/format.ts'
@@ -31,10 +32,6 @@ import {
   useAction,
 } from '../../ui/core.tsx'
 
-const kinds = { pterodactyl: 'Pterodactyl', pelican: 'Pelican', 'airlink-v1': 'Airlink V1' } as Record<
-  string,
-  string
->
 const States = ({ s }: { s: string }) => (
   <Badge
     tone={
@@ -61,7 +58,9 @@ const States = ({ s }: { s: string }) => (
 )
 export default function Migrations() {
   const q = useApi('/admin/migrations')
-  const [make, setMake] = useState(false)
+  // The first sign-in links here with the panel that was chosen.
+  const { connect = '' } = useSearch({ strict: false }) as { connect?: string }
+  const [make, setMake] = useState(connect in kinds)
   const act = useAction(async (id: string) => {
     await api.delete('/admin/migrations/{migrationId}', { path: { migrationId: id } })
     await refresh('/admin/migrations')
@@ -135,13 +134,13 @@ export default function Migrations() {
           </ul>
         </Load>
       </div>
-      {make && <Connect onClose={() => setMake(false)} />}
+      {make && <Connect first={connect in kinds ? connect : 'pterodactyl'} onClose={() => setMake(false)} />}
     </div>
   )
 }
-function Connect({ onClose }: { onClose: () => void }) {
+function Connect({ first, onClose }: { first: string; onClose: () => void }) {
   const go = useNavigate()
-  const [kind, setKind] = useState('pterodactyl')
+  const [kind, setKind] = useState(first)
   const [type, setType] = useState<'mysql' | 'postgres' | 'sqlite'>('mysql')
   const [f, setF] = useState({
     name: '',

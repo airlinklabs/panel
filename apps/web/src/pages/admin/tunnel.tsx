@@ -13,6 +13,7 @@ import {
   Field,
   Form,
   Input,
+  LinkButton,
   Note,
   Panel,
   Segmented,
@@ -29,6 +30,40 @@ type Node = Pick<Result<'/admin/nodes/{nodeId}'>, 'id' | 'name' | 'status'>
 /** WireGuard greets again every two minutes. After three it is gone. */
 const alive = (p: Peer | undefined) => !!p && p.seconds !== null && p.seconds < 190
 
+/** One line about the connection of a node, with the way to its settings. */
+export function NodeConnection({ n }: { n: Node & { address: string | null } }) {
+  const d = useApi(
+    '/admin/nodes/{nodeId}/tunnel',
+    { path: { nodeId: n.id } },
+    { refetchInterval: 30_000 },
+  ).data
+  const x = d?.tunnel
+  const on = alive(d?.state?.peer)
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="flex flex-wrap items-center gap-2 font-medium">
+          {n.name}
+          {x && <Badge tone={on ? 'ok' : 'bad'}>{on ? t('Connected') : t('Not connected')}</Badge>}
+        </p>
+        <p className="text-sm text-dim">
+          {!d
+            ? ''
+            : !x
+              ? [t('Own connection'), n.address].filter(Boolean).join(' · ')
+              : x.kind === 'panel'
+                ? t('Tunnel through the server of the panel')
+                : x.gateway
+                  ? t('Tunnel through the node {name}', { name: x.gateway.name })
+                  : t('Tunnel through another server')}
+        </p>
+      </div>
+      <LinkButton size="sm" to={`/admin/nodes/${n.id}/network`}>
+        {x ? t('Change') : t('Use a tunnel')}
+      </LinkButton>
+    </li>
+  )
+}
 /** How the servers and private machines of a node reach the internet. */
 export function NodeTunnel({ n, manage }: { n: Node; manage: boolean }) {
   const p = { path: { nodeId: n.id } }

@@ -1,11 +1,11 @@
 import type { StorageKind, VmNaming } from '@airlink/schemas'
-import { Link } from '@tanstack/react-router'
-import { Boxes, Cable, Disc3, HardDrive, Network, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { Link, Navigate } from '@tanstack/react-router'
+import { Cable, Pencil, RefreshCw, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Lines, NumberInput, SizeInput } from '../../app/inputs.tsx'
 import { showJob } from '../../app/jobs.tsx'
 import { useCan } from '../../app/session.tsx'
-import { Experimental, NamingFields } from '../../app/vm.tsx'
+import { NamingFields } from '../../app/vm.tsx'
 import { api, type Result, useApi } from '../../lib/api.ts'
 import { ago, bytes, number } from '../../lib/format.ts'
 import { t } from '../../lib/i18n.ts'
@@ -30,7 +30,6 @@ import {
   Panel,
   Segmented,
   Select,
-  Tabs,
   Tag,
   Textarea,
   Toggle,
@@ -38,6 +37,7 @@ import {
   useAction,
 } from '../../ui/core.tsx'
 import { type Disks, Drives, type Place, PlaceForm, Places, useDisks } from './storage.tsx'
+import { NodeConnection } from './tunnel.tsx'
 
 type All = Result<'/admin/vm'>
 type Host = All['hosts'][number]
@@ -61,30 +61,25 @@ interface Report extends Disks {
 }
 const report = (h: Host | undefined) => (h?.report ?? {}) as Report
 
-function Page({ actions, children }: { actions?: (d: All) => ReactNode; children: (d: All) => ReactNode }) {
+function Page({
+  title,
+  description,
+  actions,
+  above,
+  children,
+}: {
+  title: string
+  description: string
+  actions?: (d: All) => ReactNode
+  /** Also there when no node can run machines. */
+  above?: ReactNode
+  children: (d: All) => ReactNode
+}) {
   const q = useApi('/admin/vm', {}, { refetchInterval: 15_000 })
-  const b = '/admin/virtualization'
-  const c = { 'aria-hidden': true, className: 'size-4 flex-none', strokeWidth: 1.75 } as const
   return (
     <>
-      <PageHeader
-        title={t('Virtualization')}
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            {t('Virtual machines with KVM, next to your game servers.')} <Experimental />
-          </span>
-        }
-        actions={q.data && actions?.(q.data)}
-      />
-      <Tabs
-        items={[
-          { to: b, label: t('Nodes'), exact: true, icon: <Boxes {...c} /> },
-          { to: `${b}/storage`, label: t('Storage'), icon: <HardDrive {...c} /> },
-          { to: `${b}/networks`, label: t('Networks'), icon: <Network {...c} /> },
-          { to: `${b}/images`, label: t('Images'), icon: <Disc3 {...c} /> },
-          { to: `${b}/clusters`, label: t('Clusters'), icon: <Cable {...c} /> },
-        ]}
-      />
+      <PageHeader title={title} description={description} actions={q.data && actions?.(q.data)} />
+      {above}
       <Load q={q}>{q.data && children(q.data)}</Load>
     </>
   )
@@ -98,7 +93,7 @@ const NeedNode = () => (
       hint={t('Switch it on for a node first.')}
       action={
         <Link to={'/admin/virtualization' as any} className="link">
-          {t('Nodes')}
+          {t('Nodes and clusters')}
         </Link>
       }
     />
@@ -133,7 +128,10 @@ export function VirtualNodes() {
     api.post('/admin/vm/nodes/{nodeId}/disable', { path: { nodeId } }),
   )
   return (
-    <Page>
+    <Page
+      title={t('Nodes and clusters')}
+      description={t('Which nodes run virtual machines, and which of them work together.')}
+    >
       {(d) => (
         <div className="grid gap-4">
           {d.hosts.map((h) => {
@@ -246,6 +244,7 @@ export function VirtualNodes() {
           })}
           {on && <Enable h={on} onClose={() => setOn(null)} />}
           {edit && <HostForm d={d} h={edit} onClose={() => setEdit(null)} />}
+          <ClusterList d={d} />
         </div>
       )}
     </Page>
@@ -565,7 +564,10 @@ function HostStorage({ d, h }: { d: All; h: Host }) {
 }
 export function Storage() {
   return (
-    <Page>
+    <Page
+      title={t('Storage')}
+      description={t('Disks of the nodes that keep machines, images and their backups.')}
+    >
       {(d) =>
         !enabled(d).length ? (
           <NeedNode />
@@ -582,6 +584,26 @@ export function Storage() {
 }
 
 // ── Networks and tunnels ──────────────────────────────────────────────────────
+/** Every node with the address it uses. The tunnel itself is set up on the page of the node. */
+function Connections() {
+  const nodes = useApi('/admin/nodes', useCan()('admin.nodes.read') ? {} : null).data
+  if (!nodes?.length) return null
+  return (
+    <div className="mb-5">
+      <Panel
+        title={t('Internet connection')}
+        description={t('Servers and private machines use the connection of their node, or a tunnel.')}
+        flush
+      >
+        <ul className="rows">
+          {nodes.map((n) => (
+            <NodeConnection key={n.id} n={n} />
+          ))}
+        </ul>
+      </Panel>
+    </div>
+  )
+}
 export function Networks() {
   const [net, setNet] = useState<Net | true | null>(null)
   const [tun, setTun] = useState<Tunnel | true | null>(null)
@@ -589,6 +611,9 @@ export function Networks() {
   const act = useAction((fn: () => Promise<unknown>) => fn())
   return (
     <Page
+      title={t('IP addresses and tunnels')}
+      description={t('Which addresses the internet sees, and which ones virtual machines get.')}
+      above={<Connections />}
       actions={(d) =>
         enabled(d).length > 0 && (
           <>
@@ -1108,6 +1133,8 @@ export function VmImages() {
   const act = useAction((fn: () => Promise<unknown>) => fn())
   return (
     <Page
+      title={t('System images')}
+      description={t('What can be installed on a machine.')}
       actions={() => (
         <>
           <Button onClick={() => setEdit(true)}>{t('Add your own')}</Button>
@@ -1341,154 +1368,148 @@ function ImageForm({ i, onClose }: { i: Image | null; onClose: () => void }) {
 // ── Clusters ──────────────────────────────────────────────────────────────────
 const speed = (bits: number) =>
   bits >= 1e9 ? `${number(bits / 1e9, 1)} Gbit/s` : `${number(bits / 1e6)} Mbit/s`
-export function Clusters() {
+export const Clusters = () => <Navigate to={'/admin/virtualization' as string} replace />
+function ClusterList({ d }: { d: All }) {
   const [make, setMake] = useState<string | null>(null)
   const act = useAction((fn: () => Promise<unknown>) => fn())
+  const manage = useCan()('admin.vms.manage')
   return (
-    <Page
-      actions={() => (
-        <Button variant="primary" onClick={() => setMake('')}>
-          {t('Create cluster')}
-        </Button>
-      )}
-    >
-      {(d) => (
-        <div className="grid gap-5">
-          {!d.clusters.length && (
-            <div className="panel">
-              <EmptyState
-                title={t('No clusters yet')}
-                hint={t(
-                  'Nodes of a cluster work together: one keeps images, another backups, and machines can move between them.',
-                )}
-              />
-            </div>
-          )}
-          {d.clusters.map((c) => {
-            const mine = d.hosts.filter((h) => h.clusterId === c.id)
-            const others = enabled(d).filter((h) => !h.clusterId)
-            return (
-              <Panel
-                key={c.id}
-                title={c.name}
-                description={
-                  c.checkedAt ? t('Checked {time}', { time: ago(c.checkedAt) }) : t('Not checked yet')
-                }
-                flush
-                actions={
-                  <>
-                    <Button
-                      size="sm"
-                      busy={act.busy}
-                      disabled={mine.length < 2}
-                      onClick={() =>
-                        act.run(async () => {
-                          const r = await api.post('/admin/vm/clusters/{clusterId}/check', {
-                            path: { clusterId: c.id },
-                          })
-                          const bad = r.filter((l) => !l.ok).length
-                          toast(
-                            bad
-                              ? t('{n, plural, one {# connection} other {# connections}} did not work.', {
-                                  n: bad,
-                                })
-                              : t('All connections work.'),
-                            { bad: bad > 0 },
-                          )
-                        })
-                      }
-                    >
-                      {t('Check connections')}
-                    </Button>
-                    <Menu
-                      label={t('Actions for {name}', { name: c.name })}
-                      items={[
-                        ...others.map((h) => ({
-                          label: t('Add {name}', { name: h.name }),
-                          onClick: () =>
-                            void act.run(() =>
-                              api.patch('/admin/vm/nodes/{nodeId}', {
-                                path: { nodeId: h.nodeId },
-                                body: { clusterId: c.id },
-                              }),
-                            ),
-                        })),
-                        {
-                          icon: <Trash2 />,
-                          label: t('Dissolve'),
-                          danger: true,
-                          onClick: async () => {
-                            if (await ask(c.name, t('Nodes and machines stay as they are.'), t('Dissolve')))
-                              void act.run(() =>
-                                api.delete('/admin/vm/clusters/{clusterId}', { path: { clusterId: c.id } }),
-                              )
-                          },
-                        },
-                      ]}
-                    />
-                  </>
-                }
-              >
-                {mine.length ? (
-                  <ul className="rows">
-                    {mine.map((h) => (
-                      <li key={h.nodeId} className="grid gap-x-6 gap-y-2 px-5 py-3 md:grid-cols-2">
-                        <div className="min-w-0">
-                          <p className="font-medium">{h.name}</p>
-                          <p className="text-sm text-dim">
-                            {h.talkIp ? (
-                              <span className="font-mono">{`${h.talkIp}:${h.talkPort}`}</span>
-                            ) : (
-                              t('Has no talk address. Set one under “Nodes”.')
-                            )}
-                          </p>
-                        </div>
-                        <ul className="grid gap-1 text-sm">
-                          {c.links
-                            .filter((l) => l.from === h.nodeId)
-                            .map((l) => (
-                              <li key={l.to} className="min-w-0">
-                                <Badge tone={l.ok ? 'ok' : 'bad'}>
-                                  {t('to {name}', { name: nodeName(d, l.to) })}
-                                </Badge>{' '}
-                                <span className="text-dim wrap-anywhere">
-                                  {l.ok
-                                    ? [
-                                        l.latency !== null && `${number(l.latency, 1)} ms`,
-                                        l.speed !== null && speed(l.speed),
-                                      ]
-                                        .filter(Boolean)
-                                        .join(' · ')
-                                    : l.error}
-                                </span>
-                              </li>
-                            ))}
-                        </ul>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <EmptyState title={t('No nodes yet')} hint={t('Add them with the menu above.')} />
-                )}
-              </Panel>
-            )
-          })}
-          <Dialog open={make !== null} onClose={() => setMake(null)} title={t('Create cluster')}>
-            <Form
-              submit={t('Create cluster')}
-              cancel={() => setMake(null)}
-              onSubmit={async () => {
-                await api.post('/admin/vm/clusters', { body: { name: make ?? '' } })
-                setMake(null)
-              }}
-            >
-              <Field label={t('Name')} name="name">
-                <Input required maxLength={60} value={make ?? ''} onChange={(e) => setMake(e.target.value)} />
-              </Field>
-            </Form>
-          </Dialog>
+    <section className="mt-3 grid gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="flex-1">{t('Clusters')}</h2>
+        {manage && <Button onClick={() => setMake('')}>{t('Create cluster')}</Button>}
+      </div>
+      {!d.clusters.length && (
+        <div className="panel">
+          <EmptyState
+            title={t('No clusters yet')}
+            hint={t(
+              'Nodes of a cluster work together: one keeps images, another backups, and machines can move between them.',
+            )}
+          />
         </div>
       )}
-    </Page>
+      {d.clusters.map((c) => {
+        const mine = d.hosts.filter((h) => h.clusterId === c.id)
+        const others = enabled(d).filter((h) => !h.clusterId)
+        return (
+          <Panel
+            key={c.id}
+            title={c.name}
+            description={c.checkedAt ? t('Checked {time}', { time: ago(c.checkedAt) }) : t('Not checked yet')}
+            flush
+            actions={
+              <>
+                <Button
+                  size="sm"
+                  busy={act.busy}
+                  disabled={mine.length < 2}
+                  onClick={() =>
+                    act.run(async () => {
+                      const r = await api.post('/admin/vm/clusters/{clusterId}/check', {
+                        path: { clusterId: c.id },
+                      })
+                      const bad = r.filter((l) => !l.ok).length
+                      toast(
+                        bad
+                          ? t('{n, plural, one {# connection} other {# connections}} did not work.', {
+                              n: bad,
+                            })
+                          : t('All connections work.'),
+                        { bad: bad > 0 },
+                      )
+                    })
+                  }
+                >
+                  {t('Check connections')}
+                </Button>
+                <Menu
+                  label={t('Actions for {name}', { name: c.name })}
+                  items={[
+                    ...others.map((h) => ({
+                      label: t('Add {name}', { name: h.name }),
+                      onClick: () =>
+                        void act.run(() =>
+                          api.patch('/admin/vm/nodes/{nodeId}', {
+                            path: { nodeId: h.nodeId },
+                            body: { clusterId: c.id },
+                          }),
+                        ),
+                    })),
+                    {
+                      icon: <Trash2 />,
+                      label: t('Dissolve'),
+                      danger: true,
+                      onClick: async () => {
+                        if (await ask(c.name, t('Nodes and machines stay as they are.'), t('Dissolve')))
+                          void act.run(() =>
+                            api.delete('/admin/vm/clusters/{clusterId}', { path: { clusterId: c.id } }),
+                          )
+                      },
+                    },
+                  ]}
+                />
+              </>
+            }
+          >
+            {mine.length ? (
+              <ul className="rows">
+                {mine.map((h) => (
+                  <li key={h.nodeId} className="grid gap-x-6 gap-y-2 px-5 py-3 md:grid-cols-2">
+                    <div className="min-w-0">
+                      <p className="font-medium">{h.name}</p>
+                      <p className="text-sm text-dim">
+                        {h.talkIp ? (
+                          <span className="font-mono">{`${h.talkIp}:${h.talkPort}`}</span>
+                        ) : (
+                          t('Has no talk address. Set one under “Nodes”.')
+                        )}
+                      </p>
+                    </div>
+                    <ul className="grid gap-1 text-sm">
+                      {c.links
+                        .filter((l) => l.from === h.nodeId)
+                        .map((l) => (
+                          <li key={l.to} className="min-w-0">
+                            <Badge tone={l.ok ? 'ok' : 'bad'}>
+                              {t('to {name}', { name: nodeName(d, l.to) })}
+                            </Badge>{' '}
+                            <span className="text-dim wrap-anywhere">
+                              {l.ok
+                                ? [
+                                    l.latency !== null && `${number(l.latency, 1)} ms`,
+                                    l.speed !== null && speed(l.speed),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')
+                                : l.error}
+                            </span>
+                          </li>
+                        ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title={t('No nodes yet')} hint={t('Add them with the menu above.')} />
+            )}
+          </Panel>
+        )
+      })}
+      <Dialog open={make !== null} onClose={() => setMake(null)} title={t('Create cluster')}>
+        <Form
+          submit={t('Create cluster')}
+          cancel={() => setMake(null)}
+          onSubmit={async () => {
+            await api.post('/admin/vm/clusters', { body: { name: make ?? '' } })
+            setMake(null)
+          }}
+        >
+          <Field label={t('Name')} name="name">
+            <Input required maxLength={60} value={make ?? ''} onChange={(e) => setMake(e.target.value)} />
+          </Field>
+        </Form>
+      </Dialog>
+    </section>
   )
 }

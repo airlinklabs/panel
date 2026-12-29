@@ -23,7 +23,7 @@ const yes = async (p: Page, name: string | RegExp) => dialog(p).getByRole('butto
 test('ports of a node', async ({ page: p }) => {
   const w = watch(p)
   const n = (await api(p)('GET', '/admin/nodes')).find((x: any) => x.status === 'online')
-  await p.goto(`/admin/nodes/${n.id}`)
+  await p.goto(`/admin/nodes/${n.id}/network`)
   await p.getByRole('button', { name: 'Add ports' }).first().click()
   await dialog(p).getByLabel('Ports').fill('41000-41002')
   await yes(p, 'Add')

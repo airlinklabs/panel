@@ -29219,6 +29219,10 @@ export interface operations {
                         input: {
                             [key: string]: unknown;
                         };
+                        /** @description What the ids in the input are called */
+                        names: {
+                            [key: string]: string;
+                        };
                         /** Format: date-time */
                         createdAt: string;
                         /** Format: date-time */
@@ -29269,6 +29273,10 @@ export interface operations {
                         title: string;
                         input: {
                             [key: string]: unknown;
+                        };
+                        /** @description What the ids in the input are called */
+                        names: {
+                            [key: string]: string;
                         };
                         /** Format: date-time */
                         createdAt: string;

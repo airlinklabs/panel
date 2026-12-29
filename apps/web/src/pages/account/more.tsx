@@ -370,6 +370,9 @@ export function Approvals() {
                     <Badge tone={names[a.status]?.[1] ?? 'off'}>{names[a.status]?.[0] ?? a.status}</Badge>
                   )}
                 </div>
+                {Object.keys(a.names).length > 0 && (
+                  <p className="font-medium">{Object.values(a.names).join(' · ')}</p>
+                )}
                 <Code>{JSON.stringify(a.input, null, 2)}</Code>
                 {waiting && (
                   <div className="flex justify-end gap-2">

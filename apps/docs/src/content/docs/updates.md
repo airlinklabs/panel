@@ -8,7 +8,7 @@ Servers keep running during an update of the panel and the daemon.
 
 ## By hand
 
-**Administration → Updates and backups** shows new versions of the panel and every node. On the machine:
+**Administration → Settings → Updates and backups** shows new versions of the panel and every node. On the machine:
 
 ```bash
 sudo airlink update --check
@@ -19,7 +19,7 @@ Airlink checks the signature of the release, builds this version, saves the pane
 
 ## Automatically
 
-It is off after the installation. Under **Administration → Updates and backups → Automatic updates**, turn on **Install updates by itself** and choose the hours. By default that is from 3:00 to 6:00.
+It is off after the installation. Under **Administration → Settings → Updates and backups → Automatic updates**, turn on **Install updates by itself** and choose the hours. By default that is from 3:00 to 6:00.
 
 The panel is updated first, then the daemon of one node after another. Nodes that do not fit into the hours follow the next night. If a node fails, it goes back to its old version, the others wait, and administrators get a notification. After you fixed the reason, run the task again under **Tasks**, or wait for the next version.
 

@@ -18,18 +18,20 @@ async function open(p: Page, name = 'Survival') {
 test.describe.configure({ mode: 'parallel' })
 for (const as of ['admin', 'user'] as const)
   for (const size of ['desktop', 'phone'] as const)
-    for (const part of ['pages', 'server'] as const) {
+    // In halves: a tab that loads all pages in a row needs gigabytes of memory.
+    for (const part of ['pages 1', 'pages 2', 'server'] as const) {
       test(`${as} ${size} ${part}`, async ({ page: p }) => {
         await p.setViewportSize(size === 'phone' ? { width: 375, height: 750 } : { width: 1280, height: 800 })
         if (size === 'phone') await p.emulateMedia({ colorScheme: 'light' })
         const l = errors(p)
         const bad: string[] = []
         await p.goto(`/?as=${as}`)
-        if (part === 'pages')
-          for (const x of pages) {
-            if (as === 'admin' || !x.startsWith('/admin')) bad.push(...(await look(p, x)))
-          }
-        else {
+        if (part !== 'server') {
+          const l = pages.filter((x) => as === 'admin' || !x.startsWith('/admin'))
+          const half = Math.ceil(l.length / 2)
+          for (const x of part === 'pages 1' ? l.slice(0, half) : l.slice(half))
+            bad.push(...(await look(p, x)))
+        } else {
           const base = await open(p, as === 'admin' ? 'Skyblock' : 'Survival')
           for (const x of [...server, ...minecraft]) bad.push(...(await look(p, base + x)))
         }
@@ -87,23 +89,42 @@ test('machines are managed from the list, like servers', async ({ page: p }) => 
   }
   await expect(p.getByRole('radio', { name: 'Mine' })).toHaveCount(0)
   await act('Edit')
+  const main = p.getByRole('main')
+  await expect(p.getByRole('heading', { name: 'Website', exact: true })).toBeVisible()
+  await main.getByLabel('vCPUs').fill('3')
+  await main.getByRole('button', { name: 'Save' }).click()
+  await expect(p.getByText(/^Saved/).first()).toBeVisible()
+  await expect(main.getByLabel('vCPUs')).toHaveValue('3')
+  await main.getByRole('link', { name: 'Machines' }).click()
   const dialog = p.getByRole('dialog')
-  await expect(dialog.getByLabel('Name', { exact: true }).first()).toHaveValue('Website')
-  await dialog.getByLabel('vCPUs').fill('3')
-  await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(dialog).toBeHidden()
-  await act('Edit')
-  await expect(dialog.getByLabel('vCPUs')).toHaveValue('3')
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
   await act('Suspend')
   await dialog.getByRole('button', { name: 'Suspend' }).click()
   await expect(row.getByText('Suspended')).toBeVisible()
   await act('Lift suspension')
   await expect(row.getByText('Suspended')).toBeHidden()
-  await row.getByRole('link', { name: 'Website' }).click()
-  await p.getByRole('link', { name: 'Settings' }).last().click()
-  await expect(p.getByRole('button', { name: 'Delete' })).toHaveCount(0)
-  await p.getByRole('link', { name: 'Limits and owner' }).click()
-  await expect(dialog.getByText('Edit Website')).toBeVisible()
+  // Its own page is the one of a customer, also for administrators.
+  await act('Open user page')
+  await expect(p).toHaveURL(/\/vms\//)
+  await expect(p.getByText('Address inside the node')).toHaveCount(0)
+  await main.getByRole('link', { name: 'System', exact: true }).click()
+  await expect(p.getByRole('button', { name: 'Enlarge' })).toHaveCount(0)
+  await main.getByRole('link', { name: 'Admin', exact: true }).click()
+  await expect(p).toHaveURL(/\/admin\/vms\//)
+  await expect(p.getByRole('button', { name: 'Enlarge' }).first()).toBeVisible()
+  expect(l).toEqual([])
+})
+test('old addresses lead to the new pages, and every tab is marked', async ({ page: p }) => {
+  const l = errors(p)
+  for (const [from, to] of [
+    ['/admin/settings/login', '/admin/security'],
+    ['/admin/settings/scanner', '/admin/radar'],
+    ['/admin/settings/minecraft', '/admin/settings/servers'],
+    ['/admin/virtualization/clusters', '/admin/virtualization'],
+    ['/admin/mounts', '/admin/mounts'],
+  ] as const) {
+    await p.goto(`${from}?as=admin`)
+    await expect(p).toHaveURL((u) => u.pathname === to)
+    await expect(p.getByRole('main').locator('nav a[aria-current=page]')).toHaveCount(1)
+  }
   expect(l).toEqual([])
 })

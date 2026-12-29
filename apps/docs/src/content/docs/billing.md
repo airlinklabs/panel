@@ -87,4 +87,4 @@ airlink_api POST "/admin/users/$USER_ID/login-link" -d '{"path": "/"}' | jq -r .
 - It does not work for accounts with administrator rights. A stolen key of the shop therefore cannot take over the panel.
 - Each link is in the audit log.
 
-If your shop can act as an OpenID Connect provider, use **Settings → Login services** instead.
+If your shop can act as an OpenID Connect provider, use **Security → Accounts and login** instead.

@@ -1033,10 +1033,19 @@ export const Code = ({ children, copyText }: { children: string; copyText?: stri
     <CopyButton text={copyText ?? children} />
   </div>
 )
+interface Tab {
+  to: string
+  label: ReactNode
+  icon?: ReactNode
+  exact?: boolean
+}
 export function Tabs({
   items,
+  end,
 }: {
-  items: { to: string; label: ReactNode; icon?: ReactNode; exact?: boolean }[]
+  items: Tab[]
+  /** Stays on the far side, also when there is no room for the others. */
+  end?: Tab | false | undefined
 }) {
   const row = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState(items.length)
@@ -1066,7 +1075,7 @@ export function Tabs({
           <Link
             key={i.to}
             to={i.to}
-            activeOptions={{ exact: i.exact ?? false }}
+            activeOptions={{ exact: i.exact ?? false, includeSearch: false }}
             className={clsx(tab, n >= fit && 'invisible')}
           >
             {i.icon}
@@ -1084,6 +1093,12 @@ export function Tabs({
           }
           items={rest.map((i) => ({ label: i.label, icon: i.icon, to: i.to }))}
         />
+      )}
+      {end && (
+        <Link to={end.to} className={clsx(tab, 'ms-2')}>
+          {end.icon}
+          {end.label}
+        </Link>
       )}
     </nav>
   )

@@ -10,6 +10,7 @@ import { t } from '../lib/i18n.ts'
 import { history, place } from '../lib/place.ts'
 import { reserve } from '../lib/plugin-path.ts'
 import { Button, EmptyState } from '../ui/core.tsx'
+import { AdminFrame } from './admin-nav.tsx'
 import { Elevate } from './elevate.tsx'
 import { useStartPage } from './public.tsx'
 import { SignedIn, useMaybeMe } from './session.tsx'
@@ -99,7 +100,7 @@ const virt: Mod = () => import('../pages/admin/virtualization.tsx')
 const ext: Mod = () => import('../pages/admin/extensions.tsx')
 
 const server = page(priv, '/servers/$server', () => import('../pages/server/layout.tsx'), 'ServerLayout')
-const admin = createRoute({ getParentRoute: () => priv, path: '/admin', component: Outlet })
+const admin = createRoute({ getParentRoute: () => priv, path: '/admin', component: AdminFrame })
 const tree = root.addChildren([
   page(root, '/login', auth, 'Login'),
   page(root, '/setup', auth, 'Setup'),
@@ -180,12 +181,16 @@ const tree = root.addChildren([
       page(admin, '/announcements', ops, 'Announcements'),
       page(admin, '/vms', () => import('../pages/vms.tsx'), 'Vms'),
       page(admin, '/vms/new', () => import('../pages/vms.tsx'), 'NewVm'),
+      page(admin, '/vms/$vm', () => import('../pages/admin/vm.tsx'), 'VmPage'),
       page(admin, '/servers', hosting, 'Servers'),
       page(admin, '/websites', hosting, 'Websites'),
       page(admin, '/websites/new', () => import('../pages/create-site.tsx'), 'NewSite'),
       page(admin, '/servers/new', () => import('../pages/create-server.tsx'), 'AdminNewServer'),
+      page(admin, '/servers/$server', hosting, 'ServerPage'),
+      page(admin, '/websites/$server', hosting, 'ServerPage'),
       page(admin, '/nodes', () => import('../pages/admin/nodes.tsx'), 'Nodes'),
       page(admin, '/nodes/$node', () => import('../pages/admin/nodes.tsx'), 'NodePage'),
+      page(admin, '/nodes/$node/$section', () => import('../pages/admin/nodes.tsx'), 'NodePage'),
       page(admin, '/images', hosting, 'Images'),
       page(admin, '/images/$image', () => import('../pages/admin/egg-editor.tsx')),
       page(admin, '/templates', hosting, 'Templates'),
@@ -203,6 +208,7 @@ const tree = root.addChildren([
       page(admin, '/roles', people, 'Roles'),
       page(admin, '/tickets', support, 'AdminTickets'),
       page(admin, '/extensions', ext, 'Extensions'),
+      page(admin, '/security', sys, 'SecurityPage'),
       page(admin, '/settings', sys, 'SettingsPage'),
       page(admin, '/settings/$section', sys, 'SettingsPage'),
       page(admin, '/system', sys, 'SystemPage'),

@@ -30,6 +30,8 @@ export interface RouteInfo {
   method: string
   url: string
   policy: Policy
+  query?: z.ZodType
+  body?: z.ZodType
 }
 export const routes: RouteInfo[] = []
 
@@ -136,7 +138,7 @@ export function router(app: FastifyInstance, prefix: string, tag: string) {
     if (!policy || typeof policy !== 'object') throw new Error(`Route ${method} ${url} has no policy`)
     if ('server' in policy && !url.includes(':serverId'))
       throw new Error(`Route ${method} ${url} needs a :serverId parameter`)
-    routes.push({ method, url, policy })
+    routes.push({ method, url, policy, query: def.query, body: def.body })
     const names = [...url.matchAll(/:(\w+)/g)].map((m) => m[1]!)
     const base = z.object(
       Object.fromEntries(

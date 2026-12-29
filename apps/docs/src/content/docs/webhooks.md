@@ -4,7 +4,7 @@ title: Webhooks
 description: Get a request when something happens.
 ---
 
-**Administration → Webhooks** covers the whole panel, and **Webhooks** in the settings of a server only that one. Airlink sends a `POST` with JSON:
+**Administration → Settings → Webhooks** covers the whole panel, and **Webhooks** in the settings of a server only that one. Airlink sends a `POST` with JSON:
 
 ```json
 {

@@ -24,12 +24,12 @@ ls /dev/kvm
 
 ## Turn it on
 
-1. Open **Administration → Virtualization** and click **Switch on** at the node. The panel checks the node and shows what is missing.
+1. Open **Administration → Virtual machines → Nodes and clusters** and click **Switch on** at the node. The panel checks the node and shows what is missing.
 2. Confirm. The daemon installs QEMU from your distribution if it is not there yet.
 3. Open **Images** and click **Add systems**. Debian, Ubuntu, AlmaLinux, Rocky, Arch and Alpine are ready to choose, and you can add your own cloud images and ISOs.
 4. Open **Administration → Virtual machines** and click **Create machine**. The owner sees it on the dashboard, next to the servers.
 
-To change a machine later, open its menu in the same list and click **Edit**. You find everything there that you chose when you created it, except the system and the node. Addresses change only while the machine is off, and disks can only grow. The menu also moves, suspends and deletes machines.
+To change a machine later, click its name in the same list. You find its owner, limits, disks, addresses, name and ports there. Addresses change only while the machine is off, and disks can only grow. The menu also moves, suspends and deletes machines.
 
 You get a first storage in the data folder of the daemon and a private network. That is enough to begin.
 
@@ -53,7 +53,7 @@ The page of a machine opens with its **Console**: a terminal in the browser that
 
 ## Addresses
 
-Add them under **Virtualization → Networks**. IPv4 and IPv6 work the same way, and a machine can have one of each.
+Add them under **Nodes → IP addresses and tunnels**. IPv4 and IPv6 work the same way, and a machine can have one of each.
 
 | Kind                       | Use it when                                                                                                                                                     |
 | :------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -82,7 +82,7 @@ Traffic of machines with such an address always leaves through the tunnel.
 
 ### Keep machines off the line of the node
 
-Turn on **Machines never use the internet connection of this node** in the settings of a node under **Virtualization**. It is off at first. With it on, traffic of machines leaves only through a tunnel, over IPv4 and IPv6 and also for name lookups. If the tunnel is down, nothing gets out. These ways remain:
+Turn on **Machines never use the internet connection of this node** in the settings of a node under **Virtual machines → Nodes and clusters**. It is off at first. With it on, traffic of machines leaves only through a tunnel, over IPv4 and IPv6 and also for name lookups. If the tunnel is down, nothing gets out. These ways remain:
 
 - The node itself [uses a tunnel](../nodes/#a-node-without-a-public-address). Its private networks then go through it.
 - A private network has a WireGuard tunnel as its **Way to the internet**. The tunnel needs an IPv4 address, which the machines share.
@@ -100,7 +100,7 @@ A machine can have two networks at once. A common setup for a node at home:
 
 ## Names
 
-Turn on **Give every new machine a name** in the settings of a node, or give a single machine one under **Network**. You need a [domain](../networking/) in the panel.
+Turn on **Give every new machine a name** in the settings of a node, or give a single machine one on its page under **Administration → Virtual machines**. You need a [domain](../networking/) in the panel.
 
 The pattern `ssh-{n}.{node}` with the domain `example.com` becomes `ssh-01.node-01.example.com`. `{n}` is a running number, `{name}` the name of the machine and `{node}` the node. The panel creates the DNS records and removes them with the machine.
 
@@ -112,7 +112,7 @@ It works on the node, so nothing inside a machine can turn it off. Owners set th
 
 ## Speed and traffic
 
-Both are set when you create a machine, or later under **Edit**. They work at once, also while the machine runs.
+Both are set when you create a machine, or later on its page under **Administration → Virtual machines**. They work at once, also while the machine runs.
 
 - **Network speed in Mbit/s** is the most that a machine can receive and send, for each direction.
 - **Traffic per month** is how much it may transfer in a calendar month. You choose whether received data, sent data or both count.
@@ -129,7 +129,7 @@ Be careful with memory. If machines really need more than there is, Linux stops 
 
 ## Storage
 
-Under **Virtualization → Storage** you add more disks of a node. You choose a mounted one, an empty one that is formatted for you, or free space in LVM. Each storage can keep disks, images and backups, or only one of them. The same storages can also keep [servers and their backups](../nodes/#storage). You choose that on the page of the node.
+Under **Virtual machines → Storage** you add more disks of a node. You choose a mounted one, an empty one that is formatted for you, or free space in LVM. Each storage can keep disks, images and backups, or only one of them. The same storages can also keep [servers and their backups](../nodes/#storage). You choose that on the page of the node.
 
 The page also lists every disk of the node and what it is used for. A disk with data on it is never formatted: empty it yourself first if you no longer need the data.
 
@@ -143,7 +143,7 @@ Nodes in a cluster share the work. One can keep the images, another the backups,
 
 1. Give each node a **talk address** in its settings. Nodes use it to exchange data, encrypted. A private network is best. Port 8444 must be open between the nodes.
 2. Choose under **What this node does** what each node is for.
-3. Create a cluster under **Virtualization → Clusters** and add the nodes.
+3. Create a cluster under **Virtual machines → Nodes and clusters** and add the nodes.
 4. Click **Check connections**. You see for each pair whether it works, and how fast it is.
 
 Machines then move between these nodes: under **Administration → Virtual machines**, open the menu of a machine and click **Move to another node**. They are off while their disks are copied. The memory of a running machine is not moved, machines do not start on another node by themselves, and there is no shared storage.

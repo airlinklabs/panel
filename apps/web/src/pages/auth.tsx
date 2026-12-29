@@ -1,12 +1,14 @@
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Picture } from '../app/avatar-pick.tsx'
 import { ContinueWith } from '../app/brands.tsx'
-import { tellConfirmed } from '../app/elevate.tsx'
+import { Elevate, tellConfirmed } from '../app/elevate.tsx'
 import { PoweredBy } from '../app/footer.tsx'
+import { oldPanels } from '../app/old-panels.ts'
 import { passkeysPossible, signWithPasskey } from '../app/passkey.ts'
-import { signedIn, useConfig, useLook, useMaybeMe } from '../app/session.tsx'
+import { loadLook, type Me, signedIn, useConfig, useLook, useMaybeMe } from '../app/session.tsx'
 import picture from '../assets/login.webp'
-import { api, useApi } from '../lib/api.ts'
+import { api, refresh, useApi } from '../lib/api.ts'
 import { getLocale, languages, setLocale, t } from '../lib/i18n.ts'
 import { place } from '../lib/place.ts'
 import {
@@ -23,6 +25,7 @@ import {
   PasswordInput,
   Select,
   Skeleton,
+  toast,
   useAction,
 } from '../ui/core.tsx'
 
@@ -32,7 +35,17 @@ const next = () => {
   const n = param('next')
   return n.startsWith('/') && !n.startsWith('//') && !n.includes('\\') ? n : '/'
 }
-function Frame({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+function Frame({
+  above,
+  title,
+  hint,
+  children,
+}: {
+  above?: ReactNode
+  title: string
+  hint?: ReactNode
+  children: ReactNode
+}) {
   const look = useLook()
   useEffect(() => {
     document.title = `${title} · ${look.name}`
@@ -51,6 +64,7 @@ function Frame({ title, hint, children }: { title: string; hint?: ReactNode; chi
         </p>
         <div className="mx-auto my-auto grid w-full max-w-sm gap-6 py-10">
           <div>
+            {above}
             <h1>{title}</h1>
             {hint && <p className="mt-1 text-dim">{hint}</p>}
           </div>
@@ -405,7 +419,11 @@ function Account({
         if (r.status === 'verify_email') setMailed(true)
         else {
           await signedIn()
-          void go({ to: token ? '/admin/nodes' : '/', replace: true })
+          void go(
+            token
+              ? { to: '/welcome', search: { step: 'move' } as any, replace: true }
+              : { to: '/', replace: true },
+          )
         }
       }}
     >
@@ -559,18 +577,39 @@ export function Reset() {
   )
 }
 /** The first login with the password from the installer. */
+/** The first sign-in with the account from the installer: a password, then the account, then the move from an old panel. */
 export function Welcome() {
   const go = useNavigate()
   const me = useMaybeMe()
+  const { step: wanted } = useSearch({ strict: false }) as { step?: string }
+  // Only a full administrator can move everything from another panel.
+  const all = ['admin.settings.manage', 'admin.users.manage', 'admin.nodes.manage'].every((p) =>
+    me.data?.adminPermissions.includes(p),
+  )
+  const step = me.data?.passwordChangeRequired
+    ? 'password'
+    : me.data && !me.data.twoFactorRequired && (wanted === 'account' || (wanted === 'move' && all))
+      ? wanted
+      : null
+  useEffect(() => {
+    if (!me.isLoading && !step) void go({ to: '/', replace: true })
+  }, [me.isLoading, step])
+  if (!me.data || !step) return null
+  const to = (step: string) => go({ to: '/welcome', search: { step } as any, replace: true })
+  if (step === 'password') return <OwnPassword username={me.data.username} next={() => to('account')} />
+  if (step === 'account')
+    return <OwnAccount me={me.data} next={() => (all ? to('move') : go({ to: '/', replace: true }))} />
+  return <OldPanel />
+}
+const Step = ({ n }: { n: number }) => (
+  <p className="mb-1 text-sm text-dim">{t('Step {n} of {of}', { n, of: 3 })}</p>
+)
+function OwnPassword({ username, next }: { username: string; next: () => Promise<void> }) {
   const [old, setOld] = useState('')
   const [password, setPassword] = useState('')
-  const open = me.data?.passwordChangeRequired
-  useEffect(() => {
-    if (!me.isLoading && !open) void go({ to: '/', replace: true })
-  }, [me.isLoading, open])
-  if (!open) return null
   return (
     <Frame
+      above={<Step n={1} />}
       title={t('Choose your own password')}
       hint={t('The password from the installer was on a screen, so it only works for the first sign-in.')}
     >
@@ -578,11 +617,12 @@ export function Welcome() {
         submit={t('Save password')}
         onSubmit={async () => {
           await api.post('/account/password', { body: { currentPassword: old, newPassword: password } })
-          await signedIn()
-          void go({ to: '/', replace: true })
+          await next()
+          await loadLook()
+          await refresh('/account')
         }}
       >
-        <input type="text" hidden readOnly autoComplete="username" value={me.data!.username} />
+        <input type="text" hidden readOnly autoComplete="username" value={username} />
         <Field label={t('Password from the installer')} name="currentPassword">
           <PasswordInput
             required
@@ -606,9 +646,69 @@ export function Welcome() {
           />
         </Field>
       </Form>
-      <p className="text-sm text-dim">
-        {t('Afterwards you can change your username and email under “Account” and invite more people.')}
-      </p>
+    </Frame>
+  )
+}
+function OwnAccount({ me, next }: { me: Me; next: () => Promise<void> }) {
+  const [username, setUsername] = useState(me.username)
+  // The installer uses this ending when nobody entered an address.
+  const [email, setEmail] = useState(me.email.endsWith('.invalid') ? '' : me.email)
+  return (
+    <Frame
+      above={<Step n={2} />}
+      title={t('Your account')}
+      hint={t('You can change all of this later under “Account”.')}
+    >
+      <Picture id={me.id} />
+      <Form
+        submit={t('Continue')}
+        onSubmit={async () => {
+          if (username !== me.username) await api.patch('/account', { body: { username } })
+          if (email && email !== me.email) {
+            await api.post('/account/email', { body: { email } })
+            if ((await api.get('/account')).email !== email)
+              toast(t('Open the link that was sent to the new address.'))
+          }
+          await refresh('/account')
+          await next()
+        }}
+      >
+        <Field label={t('Username')} name="username" hint={t('Also part of your SFTP username.')}>
+          <Input
+            required
+            autoComplete="username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+        </Field>
+        <Field label={t('Email')} name="email" optional>
+          <Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+      </Form>
+      <Elevate />
+    </Frame>
+  )
+}
+function OldPanel() {
+  return (
+    <Frame
+      above={<Step n={3} />}
+      title={t('Do you already have a panel?')}
+      hint={t(
+        'Airlink can take over accounts, eggs, servers, files, databases, schedules and backups. The old panel is only read, and you see a full preview before anything changes.',
+      )}
+    >
+      <div className="grid gap-2">
+        {Object.entries(oldPanels).map(([kind, name]) => (
+          <Link key={kind} to="/admin/migrations" search={{ connect: kind } as any} className={buttonClass()}>
+            {t('Move from {name}', { name })}
+          </Link>
+        ))}
+        <Link to="/admin" className={buttonClass('primary')}>
+          {t('No, start fresh')}
+        </Link>
+      </div>
+      <p className="text-sm text-dim">{t('You find this later under “Settings → Migration”.')}</p>
     </Frame>
   )
 }

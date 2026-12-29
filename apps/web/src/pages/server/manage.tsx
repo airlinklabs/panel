@@ -15,7 +15,7 @@ import { JobStatus, showJob } from '../../app/jobs.tsx'
 import { Permissions } from '../../app/permissions.tsx'
 import { PluginPage, PluginTab, Slot, usePluginPlace } from '../../app/plugins.tsx'
 import { isOn, power } from '../../app/servers.tsx'
-import { useMe } from '../../app/session.tsx'
+import { useLook, useMe } from '../../app/session.tsx'
 import { SftpInfo } from '../../app/sftp.tsx'
 import { Webhooks } from '../../app/webhooks.tsx'
 import { api, type Result, refresh, useApi, usePages } from '../../lib/api.ts'
@@ -1192,7 +1192,8 @@ export function SettingsPage() {
   const [owner, setOwner] = useState('')
   const [keep, setKeep] = useState(true)
   const [wipe, setWipe] = useState(false)
-  const mounts = useApi('/servers/{serverId}/mounts', at(s))
+  // What an administrator has fixed is not a choice, so it is not shown.
+  const mounts = useApi('/servers/{serverId}/mounts', at(s)).data?.filter((m) => m.userMountable)
   const mount = useAction(async (id: string, mounted: boolean) => {
     await api.put('/servers/{serverId}/mounts/{mountId}', {
       path: { serverId: s.id, mountId: id },
@@ -1201,7 +1202,9 @@ export function SettingsPage() {
     await refresh('/servers/{serverId}/mounts')
     restartHint(s)
   })
-  const mine = s.relation === 'owner' || s.relation === 'admin'
+  const look = useLook()
+  // Where only administrators create servers, only they delete them and give them away.
+  const mine = s.relation === 'owner' && look.selfService
   const update = s.can('server.settings.update')
   const save = async (body: object) => {
     await api.patch('/servers/{serverId}', { ...at(s), body: body as any })
@@ -1210,16 +1213,7 @@ export function SettingsPage() {
   }
   return (
     <>
-      <PageHeader
-        title={t('Settings')}
-        actions={
-          s.relation === 'admin' && (
-            <LinkButton to={`/admin/${s.site ? 'websites' : 'servers'}?open=${s.id}`}>
-              {t('Limits and owner')}
-            </LinkButton>
-          )
-        }
-      />
+      <PageHeader title={t('Settings')} />
       <Cards>
         {s.site && s.can('server.startup.update') && <SiteSettings />}
         <Panel title={t('General')}>
@@ -1325,14 +1319,14 @@ export function SettingsPage() {
             </Form>
           </Panel>
         ) : null}
-        {mounts.data && mounts.data.length > 0 && (
+        {mounts && mounts.length > 0 && (
           <Panel title={t('Shared folders')} flush>
             <ul className="rows">
-              {mounts.data.map((m) => (
+              {mounts.map((m) => (
                 <li key={m.id} className="px-4 py-3">
                   <Toggle
                     checked={m.mounted}
-                    disabled={!m.userMountable || !s.can('server.mounts.manage') || mount.busy}
+                    disabled={!s.can('server.mounts.manage') || mount.busy}
                     label={
                       <>
                         {m.name} <span className="font-mono text-sm text-dim">{m.target}</span>{' '}

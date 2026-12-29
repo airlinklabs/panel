@@ -43,7 +43,7 @@ The overview also shows a small preview of the page. It needs a domain, because 
 
 Open **Domains** in the website and click **Add domain**. Every domain gets HTTPS by itself, and the certificate renews by itself.
 
-- **Subdomain:** a name below a domain that an administrator connected under **Administration → Domains**. It works at once.
+- **Subdomain:** a name below a domain that an administrator connected under **Administration → Nodes → Domains**. It works at once.
 - **Own domain:** the panel shows the DNS records to create. An `A` or `AAAA` record leads to the panel. Everybody but administrators also needs a `TXT` record as proof that the domain is theirs.
 
 The panel can connect domains in two ways:
@@ -55,7 +55,7 @@ With several domains, **Send visitors to the main domain** makes the others lead
 
 ## WordPress and databases
 
-If a MySQL host is connected under **Administration → Databases**, WordPress uses it. Otherwise it keeps its data in a file. That is fine for most small sites. Open the administration of WordPress at `/wp-admin`.
+If a MySQL host is connected under **Administration → Nodes → Database hosts**, WordPress uses it. Otherwise it keeps its data in a file. That is fine for most small sites. Open the administration of WordPress at `/wp-admin`.
 
 Backups contain the files. A MySQL database is not part of them, so export it under **Databases**.
 

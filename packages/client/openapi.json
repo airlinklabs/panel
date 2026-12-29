@@ -52877,6 +52877,16 @@
             },
             "additionalProperties": {}
            },
+           "names": {
+            "type": "object",
+            "propertyNames": {
+             "type": "string"
+            },
+            "additionalProperties": {
+             "type": "string"
+            },
+            "description": "What the ids in the input are called"
+           },
            "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -52894,6 +52904,7 @@
            "tool",
            "title",
            "input",
+           "names",
            "createdAt",
            "expiresAt",
            "status"
@@ -52995,6 +53006,16 @@
            },
            "additionalProperties": {}
           },
+          "names": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {
+            "type": "string"
+           },
+           "description": "What the ids in the input are called"
+          },
           "createdAt": {
            "type": "string",
            "format": "date-time"
@@ -53012,6 +53033,7 @@
           "tool",
           "title",
           "input",
+          "names",
           "createdAt",
           "expiresAt",
           "status"

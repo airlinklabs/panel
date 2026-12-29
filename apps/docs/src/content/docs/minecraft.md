@@ -53,7 +53,7 @@ Under **Resource packs** you upload a pack or find one on Modrinth. Minecraft ac
 
 Only versions that fit your server are shown. Before anything is installed you see all files, and Airlink checks their checksums. With **automatic updates** Airlink installs new versions that fit by itself.
 
-CurseForge needs a key: **Administration → Settings → Sources**. Some authors there do not allow downloads by other programs. Airlink then names the files, and you add them yourself.
+CurseForge needs a key: **Administration → Settings → Servers**. Some authors there do not allow downloads by other programs. Airlink then names the files, and you add them yourself.
 
 ## Change the version
 

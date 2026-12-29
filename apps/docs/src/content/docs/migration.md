@@ -38,7 +38,7 @@ If a server moves to a **new machine**, first copy its files there, for example 
 
 ## Preview
 
-1. Open **Administration → Migration → Connect a panel**. Enter the database of the old panel and its `APP_KEY`. You find both in the `.env` file. For SQLite, upload a copy of the database file. An account that may only read is enough:
+1. Open **Administration → Settings → Migration → Connect a panel**. Enter the database of the old panel and its `APP_KEY`. You find both in the `.env` file. For SQLite, upload a copy of the database file. An account that may only read is enough:
 
 ```sql
 CREATE USER 'airlink'@'%' IDENTIFIED BY 'a-long-password';

@@ -35,6 +35,7 @@ import {
   toast,
   useAction,
 } from '../../ui/core.tsx'
+import { ScannerSettings } from './system.tsx'
 
 export const Jobs = () => <JobTable title={t('Tasks')} all />
 export const Audit = () => (
@@ -134,7 +135,7 @@ export function Alerts() {
               ]}
             />
             <Button onClick={() => setRules(true)}>{t('Rules')}</Button>
-            {manage && <LinkButton to="/admin/settings/notifications">{t('Notifications')}</LinkButton>}
+            {manage && <LinkButton to="/admin/settings/mail">{t('Notifications')}</LinkButton>}
           </>
         }
       />
@@ -589,6 +590,11 @@ export function RadarPage() {
         </Load>
       </div>
       {scan && <Scan onClose={() => setScan(false)} />}
+      {can('admin.settings.read') && (
+        <div className="mt-5">
+          <ScannerSettings />
+        </div>
+      )}
     </div>
   )
 }

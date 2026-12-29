@@ -1,4 +1,4 @@
-import { chromium, type FullConfig } from '@playwright/test'
+import { chromium, expect, type FullConfig } from '@playwright/test'
 import { api, echoEgg, origin } from './lib.ts'
 
 export default async function setup(c: FullConfig) {
@@ -28,7 +28,13 @@ export default async function setup(c: FullConfig) {
     await p.getByLabel('New password').fill('correct-horse-battery')
     if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/welcome.png` })
     await p.getByRole('button', { name: 'Save password' }).click()
-    await p.waitForURL((u) => u.pathname === '/')
+    // Then the account and the question about an old panel.
+    await expect(p.getByLabel('Username')).toHaveValue('admin')
+    await p.getByRole('button', { name: 'Continue' }).click()
+    await expect(p.getByRole('link', { name: 'Move from Pelican' })).toBeVisible()
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/old-panel.png` })
+    await p.getByRole('link', { name: 'No, start fresh' }).click()
+    await p.waitForURL('**/admin')
     if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/home.png` })
     await p.context().clearCookies()
   }

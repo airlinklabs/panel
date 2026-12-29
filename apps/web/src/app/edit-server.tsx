@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Result, refresh, useApi } from '../lib/api.ts'
 import { t } from '../lib/i18n.ts'
-import { Dialog, Field, Form, Input, Load, Select, toast } from '../ui/core.tsx'
+import { Field, Form, Input, Select, toast } from '../ui/core.tsx'
 import { ImagePick } from './image-pick.tsx'
 import {
   FeatureFields,
@@ -44,15 +44,7 @@ export function CardBackground({
   )
 }
 /** Everything that was chosen when the server was created. For administrators. */
-export function EditServer({ id, onClose }: { id: string; onClose: () => void }) {
-  const q = useApi('/servers/{serverId}', { path: { serverId: id } })
-  return (
-    <Dialog open wide onClose={onClose} title={q.data ? t('Edit {name}', { name: q.data.name }) : '…'}>
-      <Load q={q}>{q.data && <EditForm s={q.data} onClose={onClose} />}</Load>
-    </Dialog>
-  )
-}
-function EditForm({ s, onClose }: { s: Result<'/servers/{serverId}'>; onClose: () => void }) {
+export function EditServer({ s, onSaved }: { s: Result<'/servers/{serverId}'>; onSaved: () => void }) {
   const [name, setName] = useState(s.name)
   const [description, setDescription] = useState(s.description)
   const [background, setBackground] = useState(s.ownBackground)
@@ -89,7 +81,6 @@ function EditForm({ s, onClose }: { s: Result<'/servers/{serverId}'>; onClose: (
   return (
     <Form
       submit={t('Save')}
-      cancel={onClose}
       onSubmit={async () => {
         await api.patch('/admin/servers/{serverId}/build', {
           path,
@@ -115,7 +106,7 @@ function EditForm({ s, onClose }: { s: Result<'/servers/{serverId}'>; onClose: (
         toast(
           isOn(s.status) ? t('Saved. Memory and CPU change at once, the rest after a restart.') : t('Saved.'),
         )
-        onClose()
+        onSaved()
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">

@@ -1,7 +1,6 @@
-import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowRightLeft, Ban, CircleCheck, Pencil, Trash2 } from 'lucide-react'
+import { Link, Navigate, useNavigate } from '@tanstack/react-router'
+import { ArrowRightLeft, Ban, CircleCheck, ExternalLink, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { EditVm } from '../app/edit-vm.tsx'
 import {
   GiB,
   NumberInput,
@@ -28,7 +27,7 @@ import {
 import { api, refresh, useApi } from '../lib/api.ts'
 import { bytes, percent } from '../lib/format.ts'
 import { t } from '../lib/i18n.ts'
-import { history, place } from '../lib/place.ts'
+import { place } from '../lib/place.ts'
 import {
   Button,
   Checkbox,
@@ -51,6 +50,69 @@ import {
   useDebounced,
 } from '../ui/core.tsx'
 
+/** What an administrator can do with a machine. Its page and the list offer the same. */
+type One = Pick<Vm, 'id' | 'name' | 'node'> & { suspended?: unknown }
+export function useVmActions(onDeleted?: () => void) {
+  const manage = useCan()('admin.vms.manage')
+  const [move, setMove] = useState<One | null>(null)
+  const [suspend, setSuspend] = useState<One | null>(null)
+  const act = useAction(async (fn: () => Promise<unknown>) => {
+    await fn()
+    await refresh('/vms')
+  })
+  const remove = async (v: One) => {
+    if (
+      await confirm({
+        title: t('Delete {name}?', { name: v.name }),
+        body: v.node.online
+          ? t('The machine, its disks and its backups are deleted for good.')
+          : t('The node is offline. The machine is removed from the panel, but its files stay on the node.'),
+        action: t('Delete'),
+        danger: true,
+        typed: v.name,
+      })
+    )
+      void act.run(async () => {
+        const r = await api.delete('/vms/{vmId}', {
+          path: { vmId: v.id },
+          query: { force: String(!v.node.online) as any },
+        })
+        onDeleted?.()
+        showJob(r.jobId)
+      })
+  }
+  const menu = (v: One, list?: boolean) =>
+    manage && (
+      <Menu
+        label={t('Actions for {name}', { name: v.name })}
+        items={[
+          list && { icon: <Pencil />, label: t('Edit'), to: `/admin/vms/${v.id}` },
+          list && { icon: <ExternalLink />, label: t('Open user page'), to: `/vms/${v.id}` },
+          { icon: <ArrowRightLeft />, label: t('Move to another node'), onClick: () => setMove(v) },
+          v.suspended
+            ? {
+                icon: <CircleCheck />,
+                label: t('Lift suspension'),
+                onClick: () =>
+                  void act.run(() =>
+                    api.post('/vms/{vmId}/suspend', { path: { vmId: v.id }, body: { suspended: false } }),
+                  ),
+              }
+            : { icon: <Ban />, label: t('Suspend'), onClick: () => setSuspend(v) },
+          '-',
+          { icon: <Trash2 />, label: t('Delete'), danger: true, onClick: () => void remove(v) },
+        ]}
+      />
+    )
+  const dialogs = (
+    <>
+      {move && <Move v={move} onClose={() => setMove(null)} />}
+      {suspend && <Suspend v={suspend} onClose={() => setSuspend(null)} />}
+    </>
+  )
+  return { menu, dialogs }
+}
+
 export function Vms() {
   const can = useCan()
   const p = new URLSearchParams(place.search)
@@ -69,9 +131,7 @@ export function Vms() {
   const ready = !!hosts?.some((h) => h.enabled)
   useVmsLive(l.map((v) => v.id))
   const [chosen, setChosen] = useState<string[]>([])
-  const [edit, setEdit] = useState(p.get('open') ?? '')
-  const [move, setMove] = useState<Vm | null>(null)
-  const [suspend, setSuspend] = useState<Vm | null>(null)
+  const { menu, dialogs } = useVmActions()
   const manage = can('admin.vms.manage')
   const act = useAction(async (fn: () => Promise<unknown>) => {
     await fn()
@@ -88,26 +148,9 @@ export function Vms() {
         bad: bad > 0,
       })
     })
-  const remove = async (v: Vm) => {
-    if (
-      await confirm({
-        title: t('Delete {name}?', { name: v.name }),
-        body: v.node.online
-          ? t('The machine, its disks and its backups are deleted for good.')
-          : t('The node is offline. The machine is removed from the panel, but its files stay on the node.'),
-        action: t('Delete'),
-        danger: true,
-        typed: v.name,
-      })
-    )
-      void act.run(async () => {
-        const r = await api.delete('/vms/{vmId}', {
-          path: { vmId: v.id },
-          query: { force: String(!v.node.online) as any },
-        })
-        showJob(r.jobId)
-      })
-  }
+  // Old links opened a window here.
+  const open = p.get('open')
+  if (open) return <Navigate to={`/admin/vms/${open}` as string} replace />
   const all = l.length > 0 && l.every((v) => chosen.includes(v.id))
   return (
     <>
@@ -184,7 +227,7 @@ export function Vms() {
                   !node &&
                   manage &&
                   hosts &&
-                  !ready && <LinkButton to="/admin/virtualization">{t('Virtualization')}</LinkButton>
+                  !ready && <LinkButton to="/admin/virtualization">{t('Nodes and clusters')}</LinkButton>
                 }
               />
             )
@@ -229,11 +272,11 @@ export function Vms() {
                         />
                       </td>
                       <td className="min-w-40 px-3 py-1.5">
-                        <Link className="font-medium hover:underline" to={`/vms/${v.id}` as string}>
+                        <Link className="font-medium hover:underline" to={`/admin/vms/${v.id}` as string}>
                           {v.name}
                         </Link>
                         <span className="block text-sm text-dim">
-                          {vmHost(v) && <Sensitive>{vmHost(v)!}</Sensitive>}
+                          {vmHost(v, true) && <Sensitive>{vmHost(v, true)!}</Sensitive>}
                         </span>
                       </td>
                       <td className="px-3">
@@ -250,41 +293,7 @@ export function Vms() {
                         {v.stat.disk === undefined ? '–' : bytes(v.stat.disk)}
                         <span className="text-dim"> / {bytes(v.disk)}</span>
                       </td>
-                      <td className="pe-3">
-                        {manage && (
-                          <Menu
-                            label={t('Actions for {name}', { name: v.name })}
-                            items={[
-                              { icon: <Pencil />, label: t('Edit'), onClick: () => setEdit(v.id) },
-                              {
-                                icon: <ArrowRightLeft />,
-                                label: t('Move to another node'),
-                                onClick: () => setMove(v),
-                              },
-                              v.suspended
-                                ? {
-                                    icon: <CircleCheck />,
-                                    label: t('Lift suspension'),
-                                    onClick: () =>
-                                      void act.run(() =>
-                                        api.post('/vms/{vmId}/suspend', {
-                                          path: { vmId: v.id },
-                                          body: { suspended: false },
-                                        }),
-                                      ),
-                                  }
-                                : { icon: <Ban />, label: t('Suspend'), onClick: () => setSuspend(v) },
-                              '-',
-                              {
-                                icon: <Trash2 />,
-                                label: t('Delete'),
-                                danger: true,
-                                onClick: () => void remove(v),
-                              },
-                            ]}
-                          />
-                        )}
-                      </td>
+                      <td className="pe-3">{menu(v, true)}</td>
                     </tr>
                   )
                 })}
@@ -293,21 +302,11 @@ export function Vms() {
           </div>
         </Load>
       </div>
-      {edit && (
-        <EditVm
-          id={edit}
-          onClose={() => {
-            setEdit('')
-            if (p.has('open')) history.replace('/admin/vms')
-          }}
-        />
-      )}
-      {move && <Move v={move} onClose={() => setMove(null)} />}
-      {suspend && <Suspend v={suspend} onClose={() => setSuspend(null)} />}
+      {dialogs}
     </>
   )
 }
-function Suspend({ v, onClose }: { v: Vm; onClose: () => void }) {
+function Suspend({ v, onClose }: { v: One; onClose: () => void }) {
   const [reason, setReason] = useState('')
   return (
     <Dialog
@@ -336,7 +335,7 @@ function Suspend({ v, onClose }: { v: Vm; onClose: () => void }) {
     </Dialog>
   )
 }
-function Move({ v, onClose }: { v: Vm; onClose: () => void }) {
+function Move({ v, onClose }: { v: One; onClose: () => void }) {
   const q = useApi('/vms/{vmId}/targets', { path: { vmId: v.id } })
   const list = q.data ?? []
   const [id, setId] = useState('')
@@ -491,7 +490,7 @@ export function NewVm() {
                 variant="primary"
                 to={!host || !pool ? '/admin/virtualization' : '/admin/virtualization/images'}
               >
-                {t('Virtualization')}
+                {!host || !pool ? t('Nodes and clusters') : t('System images')}
               </LinkButton>
             }
           />

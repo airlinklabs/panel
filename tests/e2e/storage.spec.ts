@@ -65,7 +65,7 @@ test('servers and backups on another disk', async ({ page: p }) => {
   await file(s.id, 'one')
   const old = await back(s.id)
 
-  await p.goto(on)
+  await p.goto(`${on}/storage`)
   await p.getByRole('button', { name: 'Add storage' }).click()
   const d = dialog(p)
   await d.getByLabel('Name').fill('Big disk')
@@ -159,7 +159,7 @@ test('servers and backups on another disk', async ({ page: p }) => {
 
   // A storage in use cannot be removed.
   await expect(call('DELETE', `${on}/storages/${big.id}`)).rejects.toThrow('in_use')
-  await p.goto(on)
+  await p.goto(`${on}/storage`)
   await expect(p.getByText('Big disk')).toBeVisible()
   expect(has(`${first}/airlink/${two.id}/servers/${s.id}/files/note.txt`)).toBe(true)
   if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/node.png`, fullPage: true })

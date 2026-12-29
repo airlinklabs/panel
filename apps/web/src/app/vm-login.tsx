@@ -20,7 +20,7 @@ import {
   useAction,
 } from '../ui/core.tsx'
 import { useMe } from './session.tsx'
-import type { VmDetail } from './vm.tsx'
+import { isPrivate, type VmDetail } from './vm.tsx'
 
 // Without signs that look alike, because people also type it into the console.
 const signs = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -39,10 +39,13 @@ export function VmLogin({ v }: { v: VmDetail }) {
   const [edit, setEdit] = useState(false)
   const [saved, setSaved] = useState(0)
   const forward = v.forwards.find((f) => f.protocol === 'tcp' && f.target === 22)
-  const direct = v.networks.find((n) => !n.nat)
+  // Only addresses that work from outside.
+  const open = v.networks.filter((n) => !n.nat && !isPrivate(n.ip))
+  const shared = v.sharedIpv4 && !isPrivate(v.sharedIpv4) ? v.sharedIpv4 : null
+  const direct = open[0]
   // An IPv4 address or a name that works over IPv4 comes first, so that everybody can sign in.
-  const entry = v.ssh
-  const host = entry?.host ?? v.host ?? (direct ? direct.ip : v.nodeAddress)
+  const entry = v.ssh && !isPrivate(v.ssh.host) ? v.ssh : null
+  const host = entry?.host ?? [v.host, direct?.ip, shared].find((x) => !!x && !isPrivate(x))
   const port = entry ? entry.port : direct ? null : (forward?.port ?? null)
   const l = v.login
   const restart = useAction(() =>
@@ -69,12 +72,9 @@ export function VmLogin({ v }: { v: VmDetail }) {
         items={[
           !!entry && [t('Address for SSH'), value(entry.host)],
           !!port && port !== 22 && [t('Port for SSH'), value(String(port))],
-          !!v.sharedIpv4 && [t('Public IPv4'), value(v.sharedIpv4)],
-          ...v.networks.map((n): [ReactNode, ReactNode] => [
-            n.nat ? t('Address inside the node') : n.ip.includes(':') ? 'IPv6' : 'IPv4',
-            value(n.ip),
-          ]),
-          !!v.sharedIpv4 &&
+          !!shared && [t('Public IPv4'), value(shared)],
+          ...open.map((n): [ReactNode, ReactNode] => [n.ip.includes(':') ? 'IPv6' : 'IPv4', value(n.ip)]),
+          !!shared &&
             v.forwards.length > 0 && [
               t('Ports on the IPv4'),
               <span key="ports" className="font-mono">
@@ -90,6 +90,11 @@ export function VmLogin({ v }: { v: VmDetail }) {
           !!l && [t('Password'), <Password key={`${v.id} ${l.password} ${saved}`} v={v} />],
         ]}
       />
+      {!host && (
+        <p className="mt-2 text-sm text-dim">
+          {t('It has no public address yet. Ask an administrator for one.')}
+        </p>
+      )}
       {!l && (
         <p className="mt-2 text-sm text-dim">
           {t('This system was installed by hand, so the panel does not know its login.')}

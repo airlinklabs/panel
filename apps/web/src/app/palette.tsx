@@ -6,7 +6,7 @@ import { t } from '../lib/i18n.ts'
 import { clsx, Dialog, toast, toastError, useDebounced } from '../ui/core.tsx'
 import { both, pageWords, places, pointOut, score } from './search.ts'
 import type { Server } from './servers.tsx'
-import { useCan, useMe } from './session.tsx'
+import { useCan, useLook, useMe } from './session.tsx'
 import {
   accountNav,
   currentServer,
@@ -39,12 +39,16 @@ export default function Palette() {
   const go = useNavigate()
   const can = useCan()
   const me = useMe()
+  const look = useLook()
   const nav = useNav()
   const admin = useAdminNav()
   const own = nav.title ? nav.server : []
   const pages = [
     ...useGlobalNav().map((g) => ({ ...g, label: null })),
-    ...(me.adminPermissions.length ? admin : []),
+    // The area is the hint, so that people learn where a page is.
+    ...(me.adminPermissions.length ? admin : []).flatMap((g) =>
+      g.items.map((e) => (e.tabs ? { label: e.label, items: e.tabs } : { label: g.label, items: [e] })),
+    ),
     ...accountNav(),
   ]
   const [q, setQ] = useState('')
@@ -102,13 +106,13 @@ export default function Palette() {
   const base = s ? `/${s.vm ? 'vms' : 'servers'}/${s.id}` : ''
   const allowed = (need: string) =>
     need === 'owner'
-      ? s?.relation === 'owner' || s?.relation === 'admin'
+      ? s?.relation === 'owner' && look.selfService
       : need.startsWith('admin.')
         ? can(need)
         : !!s?.can(need)
   /** Pages and the settings on them. Settings show only when their page does, so rights need no second list. */
   const known = (groups: Group[], here: boolean): Hit[] => {
-    const all = groups.flatMap((g) => [...g.items, ...(g.more ?? [])].map((e) => ({ e, g })))
+    const all = groups.flatMap((g) => g.items.map((e) => ({ e, g })))
     const short = (x: string) => (here ? x.replace(base, '~') : x)
     const seen = new Set<string>()
     const kind = s?.vm ? 'vm' : s?.site ? 'site' : 'server'
@@ -116,7 +120,7 @@ export default function Palette() {
       ...all.map(({ e, g }) => ({
         id: e.to,
         label: e.label,
-        hint: here ? '' : (g.label ?? ''),
+        hint: here || g.label === e.label ? '' : (g.label ?? ''),
         icon: <e.icon />,
         score: score(n, e.label, pageWords[short(e.to)], here ? '' : (g.label ?? '')) * 1.1,
         run: to(e.to),
@@ -139,7 +143,7 @@ export default function Palette() {
           return {
             id: `${path}#${x.label}`,
             label: t(x.label),
-            hint: [!here && g.label, e.label].filter(Boolean).join(' › '),
+            hint: [!here && g.label !== e.label && g.label, e.label].filter(Boolean).join(' › '),
             icon: <e.icon />,
             score: score(n, both(x.label), x.words, `${e.label} ${g.label ?? ''}`),
             run: show(path, t(x.label)),

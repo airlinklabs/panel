@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import { routes } from '../src/core/http.ts'
+import { defs, routeTools } from '../src/modules/mcp-tools.ts'
 import { boot, client, server, shutdown, user } from './helpers.ts'
 
 beforeAll(boot)
@@ -46,4 +48,62 @@ test('a person decides about destructive actions', async () => {
   expect((await u.call('POST', `/account/approvals/${p.id}/deny`)).status).toBe(200)
   const after = await c.tool('check_approval', { approval: p.id })
   expect([after.isError, after.content[0]!.text]).toEqual([true, expect.stringContaining('denied')])
+})
+test('every tool fits its route and says which right it needs', () => {
+  const tools = routeTools()
+  for (const [name, [spec, d]] of Object.entries(defs)) {
+    const [method, path] = spec.split(' ') as [string, string]
+    const r = routes.find(
+      (r) => r.method === method && r.url === `/api/v1${path.replace(':section', 'general')}`,
+    )!
+    expect('public' in r.policy || ('noApiKey' in r.policy && r.policy.noApiKey), name).toBe(false)
+    // A route for any account has no right of its own, so the tool has to name one.
+    if ('user' in r.policy) expect(d.scope, name).toMatch(/^admin\./)
+    const known = Object.keys((r.query as any)?.shape ?? {})
+    for (const k of [...Object.keys(d.query ?? {}), ...Object.keys(d.fixed ?? {})])
+      expect(known, name).toContain(k)
+    const fields = Object.keys(tools[name]!.input.shape)
+    for (const k of fields) expect(k, name).not.toMatch(/password|secret|token|twoFactor|roles/i)
+  }
+})
+test('administrators get tools for the panel, other people do not', async () => {
+  const [boss, u] = [await user('owner'), await user()]
+  const s = await server(u.id)
+  expect(await (await connect(u, ['server.files.read'])).names()).not.toContain('list_users')
+  const c = await connect(boss, ['admin.users.manage', 'admin.servers.manage', 'admin.overview.read'])
+  const names = await c.names()
+  for (const n of ['list_users', 'suspend_user', 'change_server', 'get_overview', 'list_jobs'])
+    expect(names).toContain(n)
+  for (const n of ['delete_vm', 'list_nodes', 'change_settings', 'read_ticket'])
+    expect(names).not.toContain(n)
+  for (const n of ['get_overview', 'list_jobs']) expect((await c.tool(n, {})).isError, n).toBe(false)
+  const found = await c.tool('list_users', { search: u.name })
+  expect(found.content[0]!.text).toContain(u.id)
+  // A typing error must not reach the person who approves.
+  expect((await c.tool('suspend_user', { user: u.id, reasn: 'x' })).isError).toBe(true)
+
+  const asked = await c.tool('change_server', { server: s.id, name: 'Renamed', ownerId: boss.id })
+  expect(asked.content[0]!.text).toMatch(/approv/i)
+  const [p] = (await boss.call('GET', '/account/approvals')).body
+  expect(p.input).toEqual({ server: s.id, name: 'Renamed', ownerId: boss.id })
+  expect(Object.keys(p.names).sort()).toEqual([s.id, boss.id].sort())
+  const before = await boss.call('GET', `/servers/${s.id}`)
+  expect(before.body.name).not.toBe('Renamed')
+  expect((await boss.call('POST', `/account/approvals/${p.id}/approve`)).body).toEqual({
+    ok: true,
+    message: null,
+  })
+  expect((await boss.call('GET', `/servers/${s.id}`)).body.name).toBe('Renamed')
+})
+test('settings change only in the sections that are open to AI clients', async () => {
+  const boss = await user('owner')
+  const c = await connect(boss, ['admin.settings.manage'])
+  expect((await c.tool('get_settings', {})).isError).toBe(false)
+  expect((await c.tool('change_settings', { section: 'security', values: {} })).isError).toBe(true)
+  await c.tool('change_settings', { section: 'general', values: { name: 'By an AI' } })
+  const [p] = (await boss.call('GET', '/account/approvals')).body
+  expect((await boss.call('POST', `/account/approvals/${p.id}/approve`)).body.ok).toBe(true)
+  expect((await boss.call('GET', '/admin/settings')).body.groups.general.name).toBe('By an AI')
+  // Other tests share this database.
+  await boss.call('PATCH', '/admin/settings/general', { name: 'Airlink' })
 })

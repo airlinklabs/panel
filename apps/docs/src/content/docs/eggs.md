@@ -12,7 +12,7 @@ An egg says how a game is installed, how it starts, and which settings it has. A
 
 ## Import
 
-**Administration → Eggs → Import** takes a file or an address. Airlink shows the install script and everything it cannot translate exactly before you confirm. The script runs in a container of its own that sees only the folder of the server. Import eggs only from sources you trust anyway.
+**Administration → Servers → Eggs → Import** takes a file or an address. Airlink shows the install script and everything it cannot translate exactly before you confirm. The script runs in a container of its own that sees only the folder of the server. Import eggs only from sources you trust anyway.
 
 ## Update
 

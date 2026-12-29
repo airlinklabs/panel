@@ -10,7 +10,7 @@ Each server has one main port. On its page **Network** people can add more, up t
 
 ## Names for players
 
-Connect a domain at Cloudflare under **Administration → Domains**. People can then choose names such as `survival.example.com` for their server. Airlink creates the DNS records, for Minecraft also the one that lets players leave out the port.
+Connect a domain at Cloudflare under **Administration → Nodes → Domains**. People can then choose names such as `survival.example.com` for their server. Airlink creates the DNS records, for Minecraft also the one that lets players leave out the port.
 
 A domain at another provider works for [websites](/panel/websites/) with one wildcard record.
 

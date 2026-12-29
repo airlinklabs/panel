@@ -138,8 +138,14 @@ export function VmPower({ v }: { v: Pick<Vm, 'id' | 'name' | 'status' | 'state' 
     </div>
   )
 }
-/** What people use to reach it. The address behind the node only counts when there is nothing else. */
-export const vmHost = (v: Vm) => v.host ?? v.sharedIpv4 ?? v.addresses[0] ?? null
+/** An address that only works inside a network, for example the one of a machine behind its node. */
+export const isPrivate = (ip: string) =>
+  /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|f[cd][0-9a-f]{2}:|fe80:)/i.test(
+    ip,
+  )
+/** What people use to reach it. Private addresses are of no use to them, so only administrators see those. */
+export const vmHost = (v: Pick<Vm, 'host' | 'sharedIpv4' | 'addresses'>, all?: boolean) =>
+  [v.host, v.sharedIpv4, ...v.addresses].find((x) => !!x && (all || !isPrivate(x))) ?? null
 export const VmCard = ({ v, owner }: { v: Vm; owner: boolean }) => (
   <Card
     href={`/vms/${v.id}`}

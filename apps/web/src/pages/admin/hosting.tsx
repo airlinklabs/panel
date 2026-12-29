@@ -1,10 +1,11 @@
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, Navigate, useNavigate, useParams } from '@tanstack/react-router'
 import {
   ArrowRightLeft,
   Ban,
   CircleCheck,
   Copy,
   Download,
+  ExternalLink,
   Pencil,
   RefreshCw,
   Server as ServerIcon,
@@ -14,17 +15,27 @@ import { useEffect, useState } from 'react'
 import { EditServer } from '../../app/edit-server.tsx'
 import { FeatureFields, type Features, LimitFields, type Limits, startLimits } from '../../app/inputs.tsx'
 import { showJob } from '../../app/jobs.tsx'
-import { addressOf, isOn, power, type Server, StatusBadge, useServersLive } from '../../app/servers.tsx'
+import {
+  addressOf,
+  isOn,
+  PowerButtons,
+  power,
+  type Server,
+  ServerIcon as ServerPicture,
+  StatusBadge,
+  useServersLive,
+} from '../../app/servers.tsx'
 import { useCan } from '../../app/session.tsx'
 import { api, type Result, refresh, useApi, usePages } from '../../lib/api.ts'
 import { issueText } from '../../lib/egg-issues.ts'
 import { ago, bytes, percent } from '../../lib/format.ts'
 import { t } from '../../lib/i18n.ts'
-import { history, place } from '../../lib/place.ts'
+import { place } from '../../lib/place.ts'
 import {
   Button,
   Checkbox,
   confirm,
+  Definition,
   Dialog,
   EmptyState,
   Field,
@@ -36,6 +47,7 @@ import {
   More,
   Note,
   PageHeader,
+  Panel,
   Segmented,
   Select,
   Sensitive,
@@ -48,16 +60,182 @@ import {
 } from '../../ui/core.tsx'
 import { placeLabel } from './storage.tsx'
 
+/** What an administrator can do with a server or a website. Its page and the lists offer the same. */
+type One = Pick<Server, 'id' | 'shortId' | 'name' | 'node' | 'kind'> & { suspended?: unknown }
+const homeOf = (s: Pick<One, 'kind'>) => (s.kind === 'site' ? '/admin/websites' : '/admin/servers')
+function useActions(onDeleted?: () => void) {
+  const can = useCan()
+  const nodes = useApi('/admin/nodes', can('admin.nodes.read') ? {} : null).data ?? []
+  const [move, setMove] = useState<One | null>(null)
+  const [clone, setClone] = useState<One | null>(null)
+  const [suspend, setSuspend] = useState<One | null>(null)
+  const act = useAction(async (fn: () => Promise<unknown>) => {
+    await fn()
+    await refresh('/servers')
+  })
+  const remove = async (s: One) => {
+    if (
+      !(await confirm({
+        title: t('Delete {name}?', { name: s.name }),
+        body: t(
+          'It stops at once. You can restore it for a while, then its files, databases and backups are gone.',
+        ),
+        action: t('Delete'),
+        danger: true,
+        typed: s.name,
+      }))
+    )
+      return
+    void act.run(async () => {
+      await api.delete('/servers/{serverId}', { path: { serverId: s.id } })
+      onDeleted?.()
+    })
+  }
+  const menu = (s: One, list?: boolean) =>
+    can('admin.servers.manage') && (
+      <Menu
+        label={t('Actions for {name}', { name: s.name })}
+        items={[
+          list && { icon: <Pencil />, label: t('Edit'), to: `${homeOf(s)}/${s.id}` },
+          list && { icon: <ExternalLink />, label: t('Open user page'), to: `/servers/${s.shortId}` },
+          {
+            icon: <ArrowRightLeft />,
+            label: t('Move to another node'),
+            onClick: () => setMove(s),
+          },
+          s.kind !== 'site' &&
+            can('admin.servers.create') && {
+              icon: <Copy />,
+              label: t('Copy server'),
+              onClick: () => setClone(s),
+            },
+          s.suspended
+            ? {
+                icon: <CircleCheck />,
+                label: t('Lift suspension'),
+                onClick: () =>
+                  void act.run(() =>
+                    api.post('/admin/servers/{serverId}/unsuspend', { path: { serverId: s.id } }),
+                  ),
+              }
+            : { icon: <Ban />, label: t('Suspend'), onClick: () => setSuspend(s) },
+          can('admin.servers.delete') && '-',
+          can('admin.servers.delete') && {
+            label: t('Delete'),
+            danger: true,
+            icon: <Trash2 />,
+            onClick: () => void remove(s),
+          },
+        ]}
+      />
+    )
+  const dialogs = (
+    <>
+      {move && <Move s={move} onClose={() => setMove(null)} />}
+      {clone && <Clone s={clone} onClose={() => setClone(null)} />}
+      {suspend && <Suspend s={suspend} onClose={() => setSuspend(null)} />}
+    </>
+  )
+  return { menu, dialogs, nodes }
+}
+/** One server or website for administrators: owner, limits and everything its owner cannot change. */
+export function ServerPage() {
+  const { server: id } = useParams({ strict: false }) as { server: string }
+  const q = useApi('/servers/{serverId}', { path: { serverId: id } })
+  const s = q.data
+  const go = useNavigate()
+  const can = useCan()
+  useServersLive(s ? [s.id] : [])
+  const [saved, setSaved] = useState(0)
+  const { menu, dialogs } = useActions(() => void go({ to: homeOf(s!) }))
+  if (!s) return <Load q={q}>{null}</Load>
+  const person = can('admin.users.read')
+  return (
+    <>
+      <PageHeader
+        title={s.name}
+        icon={<ServerPicture s={s} className="size-12" />}
+        description={
+          <span className="flex flex-wrap items-center gap-x-3">
+            <StatusBadge status={s.status} />
+            {(s.site?.host || s.address) && (
+              <span className="font-mono text-sm">
+                <Sensitive copyable>{s.site?.host ?? addressOf(s.address)}</Sensitive>
+              </span>
+            )}
+          </span>
+        }
+        actions={
+          <>
+            <PowerButtons id={s.id} status={s.status} can={(x) => s.permissions.includes(x)} />
+            <LinkButton to={`/servers/${s.shortId}`}>{t('Open user page')}</LinkButton>
+            {menu(s)}
+          </>
+        }
+      />
+      <div className="grid gap-5">
+        {s.suspended && (
+          <Note
+            kind="bad"
+            title={s.kind === 'site' ? t('This website is suspended') : t('This server is suspended')}
+          >
+            {s.suspended.reason}
+          </Note>
+        )}
+        <Panel title={t('Details')}>
+          <Definition
+            items={[
+              [
+                t('Owner'),
+                person ? (
+                  <Link key="o" className="link" to={`/admin/users/${s.owner.id}`}>
+                    {s.owner.username}
+                  </Link>
+                ) : (
+                  s.owner.username
+                ),
+              ],
+              [
+                t('Node'),
+                can('admin.nodes.read') ? (
+                  <Link key="n" className="link" to={`/admin/nodes/${s.node.id}`}>
+                    {s.node.name}
+                  </Link>
+                ) : (
+                  s.node.name
+                ),
+              ],
+              s.kind !== 'site' && [t('Egg'), s.image.name],
+              [
+                t('ID'),
+                <span key="i" className="font-mono text-sm">
+                  {s.id}
+                </span>,
+              ],
+            ]}
+          />
+        </Panel>
+        {can('admin.servers.manage') && (
+          <Panel title={t('Limits and owner')}>
+            <EditServer key={`${s.id} ${saved}`} s={s} onSaved={() => setSaved(saved + 1)} />
+          </Panel>
+        )}
+      </div>
+      {dialogs}
+    </>
+  )
+}
+
 export const Servers = () => <List kind="server" />
 export const Websites = () => <List kind="site" />
 function List({ kind }: { kind: 'server' | 'site' }) {
   const site = kind === 'site'
   const home = site ? '/admin/websites' : '/admin/servers'
   const can = useCan()
+  const { menu, dialogs, nodes } = useActions()
   const p = new URLSearchParams(place.search)
   const [search, setSearch] = useState('')
   const [node, setNode] = useState(p.get('node') ?? '')
-  const nodes = useApi('/admin/nodes', can('admin.nodes.read') ? {} : null).data ?? []
   const q = usePages('/servers', {
     query: {
       kind,
@@ -72,12 +250,7 @@ function List({ kind }: { kind: 'server' | 'site' }) {
   const l = q.items as Server[]
   useServersLive(l.map((s) => s.id))
   const [chosen, setChosen] = useState<string[]>([])
-  const [edit, setEdit] = useState(p.get('open') ?? '')
   const [deleted, setDeleted] = useState(false)
-  const [move, setMove] = useState<Server | null>(null)
-  const [clone, setClone] = useState<Server | null>(null)
-  const [suspend, setSuspend] = useState<Server | null>(null)
-  const manage = can('admin.servers.manage')
   const act = useAction(async (fn: () => Promise<unknown>) => {
     await fn()
     await refresh('/servers')
@@ -91,6 +264,9 @@ function List({ kind }: { kind: 'server' | 'site' }) {
         bad: bad > 0,
       })
     })
+  // Old links opened a window here.
+  const open = p.get('open')
+  if (open) return <Navigate to={`${home}/${open}`} replace />
   const all = l.length > 0 && l.every((s) => chosen.includes(s.id))
   return (
     <>
@@ -186,7 +362,7 @@ function List({ kind }: { kind: 'server' | 'site' }) {
                       />
                     </td>
                     <td className="min-w-40 px-3 py-1.5">
-                      <Link className="font-medium hover:underline" to={`/servers/${s.shortId}`}>
+                      <Link className="font-medium hover:underline" to={`${home}/${s.id}`}>
                         {s.name}
                       </Link>
                       <span className="block text-sm text-dim">
@@ -210,66 +386,7 @@ function List({ kind }: { kind: 'server' | 'site' }) {
                       {s.usage ? bytes(s.usage.disk) : '–'}
                       <span className="text-dim"> / {s.limits.disk ? bytes(s.limits.disk) : '∞'}</span>
                     </td>
-                    <td className="pe-3">
-                      {manage && (
-                        <Menu
-                          label={t('Actions for {name}', { name: s.name })}
-                          items={[
-                            {
-                              icon: <Pencil />,
-                              label: t('Edit'),
-                              onClick: () => setEdit(s.id),
-                            },
-                            {
-                              icon: <ArrowRightLeft />,
-                              label: t('Move to another node'),
-                              disabled: nodes.length < 2,
-                              onClick: () => setMove(s),
-                            },
-                            !site &&
-                              can('admin.servers.create') && {
-                                icon: <Copy />,
-                                label: t('Copy server'),
-                                onClick: () => setClone(s),
-                              },
-                            s.suspended
-                              ? {
-                                  icon: <CircleCheck />,
-                                  label: t('Lift suspension'),
-                                  onClick: () =>
-                                    void act.run(() =>
-                                      api.post('/admin/servers/{serverId}/unsuspend', {
-                                        path: { serverId: s.id },
-                                      }),
-                                    ),
-                                }
-                              : { icon: <Ban />, label: t('Suspend'), onClick: () => setSuspend(s) },
-                            can('admin.servers.delete') && '-',
-                            can('admin.servers.delete') && {
-                              label: t('Delete'),
-                              danger: true,
-                              icon: <Trash2 />,
-                              onClick: async () => {
-                                if (
-                                  await confirm({
-                                    title: t('Delete {name}?', { name: s.name }),
-                                    body: t(
-                                      'It stops at once. You can restore it for a while, then its files, databases and backups are gone.',
-                                    ),
-                                    action: t('Delete'),
-                                    danger: true,
-                                    typed: s.name,
-                                  })
-                                )
-                                  void act.run(() =>
-                                    api.delete('/servers/{serverId}', { path: { serverId: s.id } }),
-                                  )
-                              },
-                            },
-                          ]}
-                        />
-                      )}
-                    </td>
+                    <td className="pe-3">{menu(s, true)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -278,19 +395,8 @@ function List({ kind }: { kind: 'server' | 'site' }) {
           <More q={q} />
         </Load>
       </div>
-      {edit && (
-        <EditServer
-          id={edit}
-          onClose={() => {
-            setEdit('')
-            if (p.has('open')) history.replace(home)
-          }}
-        />
-      )}
       {deleted && <Deleted onClose={() => setDeleted(false)} />}
-      {move && <Move s={move} onClose={() => setMove(null)} />}
-      {clone && <Clone s={clone} onClose={() => setClone(null)} />}
-      {suspend && <Suspend s={suspend} onClose={() => setSuspend(null)} />}
+      {dialogs}
     </>
   )
 }
@@ -325,7 +431,7 @@ function Deleted({ onClose }: { onClose: () => void }) {
     </Dialog>
   )
 }
-function Move({ s, onClose }: { s: Server; onClose: () => void }) {
+function Move({ s, onClose }: { s: One; onClose: () => void }) {
   const all = (useApi('/admin/nodes').data ?? []).filter((n) => n.status === 'online')
   /** Storages of a node that this server is not on already. */
   const free = (n: (typeof all)[number]) =>
@@ -405,7 +511,7 @@ function Move({ s, onClose }: { s: Server; onClose: () => void }) {
     </Dialog>
   )
 }
-function Clone({ s, onClose }: { s: Server; onClose: () => void }) {
+function Clone({ s, onClose }: { s: One; onClose: () => void }) {
   const go = useNavigate()
   const [name, setName] = useState(t('{name} copy', { name: s.name }).slice(0, 100))
   const [files, setFiles] = useState(true)
@@ -422,7 +528,7 @@ function Clone({ s, onClose }: { s: Server; onClose: () => void }) {
           await refresh('/servers')
           onClose()
           if (r.jobId) showJob(r.jobId)
-          void go({ to: `/servers/${r.id}` })
+          void go({ to: `/admin/servers/${r.id}` })
         }}
       >
         <Field label={t('Name')}>
@@ -438,7 +544,7 @@ function Clone({ s, onClose }: { s: Server; onClose: () => void }) {
     </Dialog>
   )
 }
-function Suspend({ s, onClose }: { s: Server; onClose: () => void }) {
+function Suspend({ s, onClose }: { s: One; onClose: () => void }) {
   const [reason, setReason] = useState('')
   const [until, setUntil] = useState('')
   return (

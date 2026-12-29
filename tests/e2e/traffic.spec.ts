@@ -1,7 +1,7 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import { expect, test } from '@playwright/test'
-import { api, dialog, echoServer, menu, unique, until, watch } from './lib.ts'
+import { api, echoServer, menu, unique, until, watch } from './lib.ts'
 
 const MB = 1024 ** 2
 test('a server keeps to its speed and to the traffic of a month', async ({ page: p }) => {
@@ -34,15 +34,12 @@ test('a server keeps to its speed and to the traffic of a month', async ({ page:
 
   // 8 Mbit/s are 1 MB per second.
   await p.goto('/admin/servers')
-  const edit = async (label: string, value: string) => {
-    await dialog(p).getByLabel(label, { exact: true }).fill(value)
-  }
   const name = (await call('GET', at)).name
   await p.getByRole('searchbox').first().fill(name)
   await menu(p, new RegExp(`Actions for ${name}`), 'Edit')
-  await edit('Network speed in Mbit/s', '8')
-  await dialog(p).getByRole('button', { name: 'Save' }).click()
-  await expect(p.getByRole('dialog')).toHaveCount(0)
+  await p.getByLabel('Network speed in Mbit/s', { exact: true }).fill('8')
+  await p.locator('main').getByRole('button', { name: 'Save' }).click()
+  await expect(p.getByText(/^Saved/).first()).toBeVisible()
   expect((await call('GET', at)).limits.network).toBe(1_000_000)
   await p.waitForTimeout(1500)
   // Sending to the server is measured, because the other way needs a module (act_police) that test machines can lack.

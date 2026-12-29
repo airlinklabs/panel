@@ -1,25 +1,20 @@
-import type { VmFirewall, VmNaming } from '@airlink/schemas'
-import { Link, useParams } from '@tanstack/react-router'
-import { Trash2 } from 'lucide-react'
+import type { VmFirewall } from '@airlink/schemas'
+import { useParams } from '@tanstack/react-router'
+import { ShieldUser, Trash2 } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
-import { GiB, NumberInput, SizeInput, TrafficNote, TrafficUse } from '../app/inputs.tsx'
+import { NumberInput, TrafficNote, TrafficUse } from '../app/inputs.tsx'
 import { showJob } from '../app/jobs.tsx'
 import { Slot } from '../app/plugins.tsx'
-import { useMe } from '../app/session.tsx'
+import { useCan, useMe } from '../app/session.tsx'
 import { rememberServer, useServerNav } from '../app/shell.tsx'
 import {
-  AddressFields,
   type CloudDraft,
   CloudFields,
   Experimental,
   emptyCloud,
   FirewallFields,
-  NamingFields,
+  isPrivate,
   nameOfUse,
-  namingExample,
-  startAddresses,
-  startNaming,
-  toNetworks,
   useVmsLive,
   VmBadge,
   type VmDetail,
@@ -27,6 +22,7 @@ import {
   vmHost,
 } from '../app/vm.tsx'
 import { VmLogin } from '../app/vm-login.tsx'
+import { OpenPorts } from '../app/vm-ports.tsx'
 import { ApiError, api, refresh, useApi } from '../lib/api.ts'
 import { ago, bytes, dateTime, duration, percent } from '../lib/format.ts'
 import { t } from '../lib/i18n.ts'
@@ -44,7 +40,6 @@ import {
   Form,
   IconButton,
   Input,
-  LinkButton,
   Load,
   Meter,
   Note,
@@ -68,7 +63,7 @@ const started = (r: { jobId: string | null } | undefined) => {
 
 /** What the owner of this machine may install. */
 const installable = <T extends { id: string }>(v: VmDetail, l: T[] = []) =>
-  v.admin || !v.limits.images ? l : l.filter((i) => v.limits.images!.includes(i.id))
+  !v.limits.images ? l : l.filter((i) => v.limits.images!.includes(i.id))
 
 function Frame({ children }: { children: (v: VmDetail) => ReactNode }) {
   const { vm } = useParams({ strict: false }) as { vm: string }
@@ -78,7 +73,7 @@ function Frame({ children }: { children: (v: VmDetail) => ReactNode }) {
   useEffect(() => {
     if (v) document.title = `${v.name} · ${document.documentElement.dataset.name ?? 'Airlink'}`
   }, [v?.name])
-  const [nav, me] = [useServerNav(), useMe()]
+  const [nav, me, can] = [useServerNav(), useMe(), useCan()]
   useEffect(() => {
     if (v)
       rememberServer({
@@ -126,6 +121,13 @@ function Frame({ children }: { children: (v: VmDetail) => ReactNode }) {
             exact: !!e.exact,
             icon: <e.icon aria-hidden className="size-4 flex-none" strokeWidth={1.75} />,
           }))}
+          end={
+            can('admin.vms.read') && {
+              to: `/admin/vms/${v.id}`,
+              label: t('Admin'),
+              icon: <ShieldUser aria-hidden className="size-4 flex-none" strokeWidth={1.75} />,
+            }
+          }
         />
       )}
       <div className="mb-4 grid gap-2 empty:hidden">
@@ -212,7 +214,6 @@ function OverviewBody({ v }: { v: VmDetail }) {
               items={[
                 [t('System'), v.image ?? v.iso?.name ?? '–'],
                 [t('Node'), v.node.name],
-                v.admin && [t('Owner'), v.owner.username],
                 on && !!v.stat.uptime && [t('On for'), duration(v.stat.uptime)],
               ]}
             />
@@ -415,147 +416,57 @@ function Usage({ v }: { v: VmDetail }) {
 
 // ── Network ───────────────────────────────────────────────────────────────────
 export const NetworkPage = () => <Frame>{(v) => <NetworkBody key={v.id} v={v} />}</Frame>
-const isPrivate = (ip: string) =>
-  /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(
-    ip,
-  )
 function NetworkBody({ v }: { v: VmDetail }) {
   const [fw, setFw] = useState<VmFirewall>(v.firewall)
-  const [port, setPort] = useState<{ protocol: 'tcp' | 'udp'; target: number; port: number } | null>(null)
-  const [edit, setEdit] = useState<'name' | 'addresses' | null>(null)
   const path = { vmId: v.id }
-  const close = useAction((forwardId: string) =>
-    api.delete('/vms/{vmId}/forwards/{forwardId}', { path: { ...path, forwardId } }),
-  )
-  const share = useAction(async () => {
-    await api.post('/vms/{vmId}/ipv4', { path })
-    await refresh('/vms')
-    toast(t('The machine has IPv4 after its next start from the panel.'))
-  })
-  const nat = v.networks.some((n) => n.nat)
+  const open = [
+    ...(v.dns ? [{ ip: v.dns.host, hint: '' }] : []),
+    ...(v.sharedIpv4 && !isPrivate(v.sharedIpv4)
+      ? [
+          {
+            ip: v.sharedIpv4,
+            hint: t('Shared with others. The open ports of this address lead to this machine.'),
+          },
+        ]
+      : []),
+    ...v.networks.filter((n) => !n.nat && !isPrivate(n.ip)).map((n) => ({ ip: n.ip, hint: '' })),
+  ]
   return (
     <Cards>
-      <Panel
-        title={t('Addresses')}
-        actions={
-          v.admin && (
-            <>
-              {v.networks.every((n) => n.ip.includes(':')) && (
-                <Button size="sm" busy={share.busy} onClick={() => void share.run()}>
-                  {t('Add shared IPv4')}
-                </Button>
-              )}
-              <Button size="sm" onClick={() => setEdit('addresses')}>
-                {t('Change')}
-              </Button>
-            </>
-          )
-        }
-        flush
-      >
-        {v.networks.length ? (
+      <Panel title={t('Addresses')} flush>
+        {open.length ? (
           <ul className="rows">
-            {v.sharedIpv4 && (
-              <li className="px-5 py-3">
-                <div className="flex flex-wrap items-center gap-2 font-mono">
-                  <Sensitive copyable>{v.sharedIpv4}</Sensitive>
-                  <Tag>{isPrivate(v.sharedIpv4) ? t('not public') : t('public')}</Tag>
-                </div>
-                <p className={isPrivate(v.sharedIpv4) ? 'text-sm text-warn' : 'text-sm text-dim'}>
-                  {isPrivate(v.sharedIpv4)
-                    ? t(
-                        'The node is only known by a private address. An administrator can enter a public one or use a tunnel under Internet connection of the node.',
-                      )
-                    : t('Shared with others. The open ports of this address lead to this machine.')}
-                </p>
-              </li>
-            )}
-            {v.networks.map((n) => (
-              <li key={n.id} className="px-5 py-3">
-                <div className="flex flex-wrap items-center gap-2 font-mono">
-                  <Sensitive copyable>{n.ip}</Sensitive>
-                  <Tag>{n.nat ? t('only inside the node') : t('public')}</Tag>
-                </div>
-                <p className="text-sm text-dim">
-                  {t('{network} · network size {prefix} · gateway {gateway}', {
-                    network: n.network,
-                    prefix: `/${n.prefix}`,
-                    gateway: n.gateway,
-                  })}
-                  {n.onLink && ` (${t('outside of the network: on-link')})`}
-                </p>
+            {open.map((x) => (
+              <li key={x.ip} className="px-5 py-3">
+                <span className="font-mono">
+                  <Sensitive copyable>{x.ip}</Sensitive>
+                </span>
+                {x.hint && <p className="text-sm text-dim">{x.hint}</p>}
               </li>
             ))}
           </ul>
         ) : (
-          <EmptyState title={t('This machine has no network')} />
+          <EmptyState
+            title={t('No public address yet')}
+            hint={t('Ask an administrator if the machine should be reachable from outside.')}
+          />
         )}
-      </Panel>
-      <Panel
-        title={t('Name')}
-        actions={
-          v.admin && (
-            <Button size="sm" onClick={() => setEdit('name')}>
-              {v.dns ? t('Change') : t('Give it a name')}
-            </Button>
-          )
-        }
-      >
-        {v.dns ? (
-          <div className="grid gap-2">
-            <p className="font-mono">
-              <Sensitive copyable>{v.dns.host}</Sensitive>
-            </p>
-            <p className="text-sm text-dim">
-              {v.dns.uses.length
-                ? t('For {uses}', { uses: v.dns.uses.map(nameOfUse).join(', ') })
-                : t('For everything')}
-              {v.dns.locked && ` · ${t('everything else is closed')}`}
-            </p>
-            {v.dns.error && (
-              <Note kind="warn">
-                {v.dns.error === 'no_public_address'
-                  ? t('The machine has no public address for this name.')
-                  : t('The name could not be set up: {reason}', { reason: v.dns.error })}
-              </Note>
-            )}
-          </div>
-        ) : (
-          <p className="text-dim">{t('This machine is only reached by its address.')}</p>
-        )}
-      </Panel>
-      {nat && (
-        <Panel
-          title={t('Open ports')}
-          description={t('A port on the shared IPv4 that leads to this machine.')}
-          actions={
-            <Button size="sm" onClick={() => setPort({ protocol: 'tcp', target: 80, port: 0 })}>
-              {t('Open port')}
-            </Button>
-          }
-          flush
-        >
-          {v.forwards.length ? (
-            <ul className="rows">
-              {v.forwards.map((f) => (
-                <li key={f.id} className="flex items-center gap-3 px-5 py-2.5">
-                  <span className="min-w-0 flex-1 font-mono text-sm">
-                    {`${v.sharedIpv4 ?? v.nodeAddress ?? v.node.name}:${f.port} → ${f.target} (${f.protocol.toUpperCase()})`}
-                  </span>
-                  <IconButton
-                    label={t('Close port {port}', { port: String(f.port) })}
-                    icon={<Trash2 className="size-4" />}
-                    disabled={close.busy}
-                    onClick={() => void close.run(f.id)}
-                  />
+        {/* Nobody else can tell a system that was installed by hand what to enter. */}
+        {!v.login && v.networks.length > 0 && (
+          <details className="border-t px-5 py-3">
+            <summary className="text-dim">{t('Set up the network by hand')}</summary>
+            <ul className="mt-2 grid gap-1 font-mono text-sm">
+              {v.networks.map((n) => (
+                <li key={n.id}>
+                  <Sensitive copyable>{`${n.ip}/${n.prefix}`}</Sensitive>{' '}
+                  <span className="font-sans text-dim">{t('gateway {gateway}', { gateway: n.gateway })}</span>
                 </li>
               ))}
             </ul>
-          ) : (
-            <EmptyState title={t('No open ports')} />
-          )}
-        </Panel>
-      )}
+          </details>
+        )}
+      </Panel>
+      <OpenPorts v={v} />
       <Panel
         title={t('Firewall')}
         description={t('It works on the node. Nothing inside the machine can switch it off.')}
@@ -577,151 +488,13 @@ function NetworkBody({ v }: { v: VmDetail }) {
             toast(t('The firewall is active.'))
           }}
         >
-          <FirewallFields value={fw} mail={v.admin || v.limits.mail} onChange={setFw} />
+          <FirewallFields value={fw} mail={v.limits.mail} onChange={setFw} />
         </Form>
       </Panel>
-      <Dialog open={!!port} onClose={() => setPort(null)} title={t('Open port')}>
-        {port && (
-          <Form
-            submit={t('Open port')}
-            cancel={() => setPort(null)}
-            onSubmit={async () => {
-              const r = await api.post('/vms/{vmId}/forwards', {
-                path,
-                body: {
-                  protocol: port.protocol,
-                  target: port.target,
-                  ...(port.port ? { port: port.port } : {}),
-                },
-              })
-              setPort(null)
-              toast(t('Port {port} is open.', { port: String(r.port) }))
-            }}
-          >
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t('Port of the machine')} name="target">
-                <NumberInput
-                  required
-                  min={1}
-                  max={65535}
-                  value={port.target || null}
-                  onChange={(target) => setPort({ ...port, target })}
-                />
-              </Field>
-              <Field label={t('Protocol')}>
-                <Select
-                  value={port.protocol}
-                  onChange={(e) => setPort({ ...port, protocol: e.target.value as 'tcp' })}
-                  options={[
-                    { value: 'tcp', label: 'TCP' },
-                    { value: 'udp', label: 'UDP' },
-                  ]}
-                />
-              </Field>
-              {v.admin && (
-                <Field
-                  label={t('Port of the node')}
-                  name="port"
-                  optional
-                  hint={t('Empty: a free one is chosen.')}
-                >
-                  <NumberInput
-                    min={1}
-                    max={65535}
-                    value={port.port || null}
-                    onChange={(p) => setPort({ ...port, port: p })}
-                  />
-                </Field>
-              )}
-            </div>
-          </Form>
-        )}
-      </Dialog>
-      {edit === 'name' && <NameDialog v={v} onClose={() => setEdit(null)} />}
-      {edit === 'addresses' && <AddressDialog v={v} onClose={() => setEdit(null)} />}
     </Cards>
   )
 }
-function NameDialog({ v, onClose }: { v: VmDetail; onClose: () => void }) {
-  const q = useApi('/admin/vm', {})
-  const domains = q.data?.domains ?? []
-  const old = v.dns
-  const [n, setN] = useState<VmNaming | null>(null)
-  const now = n ?? startNaming(v, q.data)
-  const save = async (name: VmNaming | null) => {
-    await api.put('/vms/{vmId}/name', { path: { vmId: v.id }, body: { name } })
-    onClose()
-  }
-  return (
-    <Dialog open onClose={onClose} title={t('Name')} wide>
-      <Load
-        q={q}
-        empty={
-          q.data &&
-          !domains.length && (
-            <EmptyState
-              title={t('No domain is set up')}
-              hint={t('Connect a domain first. The panel then creates the names by itself.')}
-              action={
-                <Link to={'/admin/domains' as any} className="link">
-                  {t('Domains')}
-                </Link>
-              }
-            />
-          )
-        }
-      >
-        <Form
-          submit={t('Save')}
-          cancel={onClose}
-          footer={
-            old && (
-              <Button variant="danger" onClick={() => void save(null).catch(() => {})}>
-                {t('Remove name')}
-              </Button>
-            )
-          }
-          onSubmit={() => save(now)}
-        >
-          <NamingFields value={now} onChange={setN} domains={domains} example={namingExample(v)} />
-        </Form>
-      </Load>
-    </Dialog>
-  )
-}
-function AddressDialog({ v, onClose }: { v: VmDetail; onClose: () => void }) {
-  const q = useApi('/admin/vm', {})
-  const nets = q.data?.networks.filter((n) => n.nodeId === v.node.id) ?? []
-  const [a, setA] = useState(() => startAddresses(v))
-  return (
-    <Dialog open onClose={onClose} title={t('Addresses')} wide>
-      <Load q={q}>
-        <Form
-          submit={t('Save')}
-          cancel={onClose}
-          disabled={v.state !== 'offline'}
-          onSubmit={async () => {
-            await api.put('/vms/{vmId}/networks', {
-              path: { vmId: v.id },
-              body: { networks: toNetworks(a) },
-            })
-            onClose()
-          }}
-        >
-          {v.state !== 'offline' && <Note kind="warn">{t('Shut the machine down first.')}</Note>}
-          <AddressFields value={a} onChange={setA} networks={nets} />
-          <p className="text-sm text-dim">
-            {t(
-              'cloud-init sets the new addresses up at the next start. On systems installed by hand you do it yourself.',
-            )}
-          </p>
-        </Form>
-      </Load>
-    </Dialog>
-  )
-}
-
-// ── System and disks ──────────────────────────────────────────────────────────
+// ── System ──────────────────────────────────────────────────────────
 export const SystemPage = () => <Frame>{(v) => <SystemBody key={v.id} v={v} />}</Frame>
 function SystemBody({ v }: { v: VmDetail }) {
   const path = { vmId: v.id }
@@ -729,69 +502,14 @@ function SystemBody({ v }: { v: VmDetail }) {
   const images = installable(v, useApi('/vms/images', {}).data)
   const [c, setC] = useState<CloudDraft | null>(null)
   const [again, setAgain] = useState(false)
-  const [disk, setDisk] = useState<{ id: string | null; size: number; poolId: string } | null>(null)
   const old = cloud.data
   const now: CloudDraft | null = c ?? (old ? { ...old, password: '' } : null)
   const isos = images.filter((i) => i.kind === 'iso')
   const iso = useAction(async (imageId: string | null, first: boolean) =>
     started(await api.put('/vms/{vmId}/iso', { path, body: { imageId, first } })),
   )
-  const drop = useAction(async (diskId: string) =>
-    started(await api.delete('/vms/{vmId}/disks/{diskId}', { path: { ...path, diskId } })),
-  )
   return (
     <Cards>
-      <Panel
-        title={t('Disks')}
-        flush
-        actions={
-          v.admin && (
-            <Button
-              size="sm"
-              onClick={() => setDisk({ id: null, size: 20 * GiB, poolId: v.disks[0]?.poolId ?? '' })}
-            >
-              {t('Add disk')}
-            </Button>
-          )
-        }
-      >
-        <ul className="rows">
-          {v.disks.map((d, i) => (
-            <li key={d.id} className="flex items-center gap-3 px-5 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 font-medium">
-                  {bytes(d.size)} {i === 0 && <Tag>{t('system')}</Tag>}
-                </p>
-                <p className="text-sm text-dim">{d.pool}</p>
-              </div>
-              {v.admin && (
-                <>
-                  <Button size="sm" onClick={() => setDisk({ ...d })}>
-                    {t('Enlarge')}
-                  </Button>
-                  {i > 0 && (
-                    <IconButton
-                      label={t('Delete disk')}
-                      icon={<Trash2 className="size-4" />}
-                      onClick={async () => {
-                        if (
-                          await confirm({
-                            title: t('Delete this disk?'),
-                            body: t('Everything on it is lost. The machine has to be off.'),
-                            action: t('Delete'),
-                            danger: true,
-                          })
-                        )
-                          void drop.run(d.id)
-                      }}
-                    />
-                  )}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Panel>
       <Panel
         title={t('Installation disk')}
         description={t('An ISO in the drive of the machine. Changes are active after the next start.')}
@@ -862,68 +580,7 @@ function SystemBody({ v }: { v: VmDetail }) {
         </Button>
       </Panel>
       {again && <Again v={v} start={now} onClose={() => setAgain(false)} />}
-      {disk && <DiskDialog v={v} disk={disk} onClose={() => setDisk(null)} />}
     </Cards>
-  )
-}
-function DiskDialog({
-  v,
-  disk,
-  onClose,
-}: {
-  v: VmDetail
-  disk: { id: string | null; size: number; poolId: string }
-  onClose: () => void
-}) {
-  const q = useApi('/admin/vm', {})
-  const [size, setSize] = useState(disk.size)
-  const [poolId, setPool] = useState(disk.poolId)
-  const pools = q.data?.pools.filter((p) => p.nodeId === v.node.id && p.kinds.includes('disks')) ?? []
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={disk.id ? t('Enlarge disk') : t('Add disk')}
-      description={
-        disk.id
-          ? t('Cloud images use the new space after a restart. Elsewhere you enlarge the partition yourself.')
-          : undefined
-      }
-    >
-      <Form
-        submit={disk.id ? t('Enlarge') : t('Add disk')}
-        cancel={onClose}
-        disabled={disk.id ? size <= disk.size : v.state !== 'offline'}
-        onSubmit={async () => {
-          started(
-            disk.id
-              ? await api.patch('/vms/{vmId}/disks/{diskId}', {
-                  path: { vmId: v.id, diskId: disk.id },
-                  body: { size },
-                })
-              : await api.post('/vms/{vmId}/disks', { path: { vmId: v.id }, body: { size, poolId } }),
-          )
-          onClose()
-        }}
-      >
-        {!disk.id && v.state !== 'offline' && <Note kind="warn">{t('Shut the machine down first.')}</Note>}
-        <Field label={t('Size')} name="size" hint={disk.id ? t('Disks can only grow.') : undefined}>
-          <SizeInput zero={false} value={size} onChange={setSize} />
-        </Field>
-        {!disk.id && (
-          <Field label={t('Storage')}>
-            <Select
-              value={poolId}
-              onChange={(e) => setPool(e.target.value)}
-              options={pools.map((p) => ({
-                value: p.id,
-                label: t('{name} ({size} free)', { name: p.name, size: bytes(p.total - p.used) }),
-              }))}
-            />
-          </Field>
-        )}
-      </Form>
-    </Dialog>
   )
 }
 function Again({ v, start, onClose }: { v: VmDetail; start: CloudDraft | null; onClose: () => void }) {
@@ -992,12 +649,11 @@ function BackupsBody({ v }: { v: VmDetail }) {
       <Panel
         title={t('Backups')}
         description={
-          v.admin
-            ? undefined
-            : t('{n} of {max} used', {
-                n: q.data?.items.filter((b) => !b.automatic).length ?? 0,
-                max: q.data?.limit ?? 0,
-              })
+          q.data &&
+          t('{n} of {max} used', {
+            n: q.data.items.filter((b) => !b.automatic).length,
+            max: q.data.limit,
+          })
         }
         flush
         actions={
@@ -1176,10 +832,7 @@ function SettingsBody({ v }: { v: VmDetail }) {
   const [name, setName] = useState(v.name)
   return (
     <>
-      <PageHeader
-        title={t('Settings')}
-        actions={v.admin && <LinkButton to={`/admin/vms?open=${v.id}`}>{t('Limits and owner')}</LinkButton>}
-      />
+      <PageHeader title={t('Settings')} />
       <Cards>
         <Panel title={t('General')}>
           <Form

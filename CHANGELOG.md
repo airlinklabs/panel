@@ -4,6 +4,12 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 
 ## [Unreleased]
 
+- **Tidier administration:** 11 entries instead of 25. What belongs together is one entry with tabs: Settings also has webhooks, updates, backups and the migration, Nodes has IP addresses, tunnels, domains, backup targets, database hosts and mounts, Security has accounts, login services and Radar, and Activity has the log and the tasks. Old addresses still work
+- **A page for every server, website and machine in the administration:** with owner, limits and all actions, for machines also disks, addresses, name and ports. **Admin** on the right of the tabs leads there
+- **Simpler pages for owners:** they no longer show private addresses, disks, tunnels and other things that only administrators change. Administrators see the same there as everyone else. Owners can delete a server or give it away only if **People can create servers themselves** is on
+- **A better first sign-in:** after your own password you choose picture, username and email, and Airlink asks whether you want to move from Pterodactyl, Pelican or Airlink V1
+- **Many more tools for AI clients (MCP):** administrators can let them look after nodes, servers, websites, virtual machines, users, tickets, settings and updates. Changes still wait for approval, which now also shows the names behind the ids
+- **The page of a node has tabs:** overview, ports and internet, storage
 - **IPv4 for every virtual machine:** a new machine without an IPv4 address of its own shares the one of its node and gets 4 random ports there, one of them for SSH. Before, it had no IPv4 at all if only an IPv6 network was chosen. The private network is created if there is none. For existing machines, use **Network → Add shared IPv4**, or in Free hosting 2.2 **Use for existing machines too**
 - **Ports of machines come from the list of the node:** servers and machines only get ports that you added under **Ports** of the node, and never the same one. The list shows which machine uses a port. Ports that machines already have are added by the update. **Add more if your nodes have few: each machine needs 4**
 - **Fixed:** with PostgreSQL 18, deleting something that is still in use shows the reason instead of an internal error

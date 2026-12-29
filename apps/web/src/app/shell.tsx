@@ -4,30 +4,20 @@ import {
   Archive,
   Bell,
   Bot,
-  Boxes,
   CalendarClock,
-  ChevronDown,
-  ChevronLeft,
   CircleHelp,
-  CloudUpload,
-  Cpu,
   Database,
   EyeOff,
-  FileClock,
-  FileCog,
   Files,
   Gauge,
   Globe,
   HardDrive,
   History,
-  House,
-  Layers,
   LayoutGrid,
   Link2,
   ListTodo,
   LogOut,
   type LucideIcon,
-  Megaphone,
   Menu as MenuIcon,
   MessageSquareText,
   Monitor,
@@ -36,8 +26,6 @@ import {
   Package,
   PlugZap,
   Puzzle,
-  Radar,
-  ScrollText,
   Search,
   Server,
   Settings,
@@ -46,11 +34,8 @@ import {
   Sun,
   Swords,
   Terminal,
-  Ticket,
-  TriangleAlert,
   User,
   Users,
-  Webhook,
   Wrench,
 } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
@@ -78,6 +63,7 @@ import {
   Tabs,
   useAction,
 } from '../ui/core.tsx'
+import { useAdminAreas } from './admin-nav.tsx'
 import { Avatar } from './avatar.tsx'
 import { Elevate } from './elevate.tsx'
 import { AirlinkFooter } from './footer.tsx'
@@ -96,14 +82,12 @@ export interface Entry {
   icon: LucideIcon
   exact?: boolean
   badge?: number
+  /** Pages behind this entry. They are tabs. */
+  tabs?: Entry[]
 }
 export interface Group {
   label: string | null
   items: Entry[]
-  /** Has pages that are needed less often. This browser remembers under the name whether they are shown. */
-  fold?: string
-  /** Pages that are needed less often. */
-  more?: Entry[]
 }
 /** The server that was opened last. It stays in the sidebar on other pages, so there is always a way back. */
 type CurrentServer = {
@@ -177,150 +161,16 @@ export const accountNav = (): Group[] => [
     ],
   },
 ]
-const adminAll = (): (Entry & { need: string; group: string })[] => [
-  { to: '/admin', label: t('Overview'), icon: House, exact: true, need: 'admin.overview.read', group: '' },
-  { to: '/admin/alerts', label: t('Alerts'), icon: TriangleAlert, need: 'admin.overview.read', group: '' },
-  { to: '/admin/analytics', label: t('Analytics'), icon: Gauge, need: 'admin.overview.read', group: '' },
-  {
-    to: '/admin/servers',
-    label: t('Servers'),
-    icon: Server,
-    need: 'admin.servers.read',
-    group: t('Hosting'),
-  },
-  {
-    to: '/admin/websites',
-    label: t('Websites'),
-    icon: Globe,
-    need: 'admin.servers.read',
-    group: t('Hosting'),
-  },
-  {
-    to: '/admin/vms',
-    label: t('Virtual machines'),
-    icon: Monitor,
-    need: 'admin.vms.read',
-    group: t('Hosting'),
-  },
-  { to: '/admin/nodes', label: t('Nodes'), icon: Cpu, need: 'admin.nodes.read', group: t('Hosting') },
-  { to: '/admin/images', label: t('Eggs'), icon: Boxes, need: 'admin.images.read', group: t('Hosting') },
-  {
-    to: '/admin/templates',
-    label: t('Templates'),
-    icon: FileCog,
-    need: 'admin.servers.manage',
-    group: t('Hosting'),
-  },
-  {
-    to: '/admin/virtualization',
-    label: t('Virtualization'),
-    icon: Layers,
-    need: 'admin.vms.read',
-    group: t('Infrastructure'),
-  },
-  {
-    to: '/admin/backup-targets',
-    label: t('Backup targets'),
-    icon: Archive,
-    need: 'admin.backups.manage',
-    group: t('Infrastructure'),
-  },
-  {
-    to: '/admin/database-hosts',
-    label: t('Database hosts'),
-    icon: Database,
-    need: 'admin.databases.manage',
-    group: t('Infrastructure'),
-  },
-  {
-    to: '/admin/domains',
-    label: t('Domains'),
-    icon: Link2,
-    need: 'admin.domains.manage',
-    group: t('Infrastructure'),
-  },
-  {
-    to: '/admin/mounts',
-    label: t('Mounts'),
-    icon: HardDrive,
-    need: 'admin.mounts.manage',
-    group: t('Infrastructure'),
-  },
-  { to: '/admin/users', label: t('Users'), icon: Users, need: 'admin.users.read', group: t('People') },
-  { to: '/admin/roles', label: t('Roles'), icon: Shield, need: 'admin.roles.read', group: t('People') },
-  { to: '/admin/tickets', label: t('Tickets'), icon: Ticket, need: 'admin.tickets.read', group: t('People') },
-  {
-    to: '/admin/announcements',
-    label: t('Announcements'),
-    icon: Megaphone,
-    need: 'admin.announcements.manage',
-    group: t('People'),
-  },
-  { to: '/admin/radar', label: t('Radar'), icon: Radar, need: 'admin.scanner.read', group: t('Operations') },
-  {
-    to: '/admin/jobs',
-    label: t('Tasks'),
-    icon: ListTodo,
-    need: 'admin.overview.read',
-    group: t('Operations'),
-  },
-  {
-    to: '/admin/audit',
-    label: t('Audit log'),
-    icon: ScrollText,
-    need: 'admin.audit.read',
-    group: t('Operations'),
-  },
-  {
-    to: '/admin/webhooks',
-    label: t('Webhooks'),
-    icon: Webhook,
-    need: 'admin.settings.manage',
-    group: t('Operations'),
-  },
-  {
-    to: '/admin/extensions',
-    label: t('Extensions'),
-    icon: Puzzle,
-    need: 'admin.extensions.manage',
-    group: t('System'),
-  },
-  {
-    to: '/admin/settings',
-    label: t('Settings'),
-    icon: Settings,
-    need: 'admin.settings.read',
-    group: t('System'),
-  },
-  {
-    to: '/admin/system',
-    label: t('Updates and backups'),
-    icon: CloudUpload,
-    need: 'admin.settings.read',
-    group: t('System'),
-  },
-  { to: '/admin/migrations', label: t('Migration'), icon: FileClock, need: '*', group: t('System') },
-]
-const often = [
-  '',
-  'servers',
-  'websites',
-  'vms',
-  'nodes',
-  'images',
-  'users',
-  'tickets',
-  'extensions',
-  'settings',
-  'system',
-]
 export function useAdminNav(): Group[] {
   const can = useCan()
   const look = useLook()
   const locale = useLocale()
-  const all = can('admin.settings.manage') && can('admin.users.manage') && can('admin.nodes.manage')
-  const mine = adminAll().filter((e) => (e.need === '*' ? all : can(e.need)))
-  const top = (e: Entry) => often.includes(e.to.replace(/^\/admin\/?/, ''))
+  const areas = useAdminAreas().map((a) => ({
+    to: a.pages[0]!.to,
+    label: a.label,
+    icon: a.icon,
+    tabs: a.pages.map((x) => ({ ...x, icon: a.icon })),
+  }))
   const extra = look.plugins.flatMap((p) =>
     p.pages
       .filter((x) => x.scope === 'admin' && (!x.permission || can(x.permission)))
@@ -331,15 +181,7 @@ export function useAdminNav(): Group[] {
         exact: true,
       })),
   )
-  if (!mine.length && !extra.length) return []
-  return [
-    {
-      label: t('Admin'),
-      fold: 'admin',
-      items: [...mine.filter(top), ...extra],
-      more: mine.filter((e) => !top(e)),
-    },
-  ]
+  return areas.length || extra.length ? [{ label: t('Admin'), items: [...areas, ...extra] }] : []
 }
 export function useServerNav(): Group[] {
   const s = currentServer.use()
@@ -355,7 +197,7 @@ export function useServerNav(): Group[] {
         items: [
           { to: b, label: t('Overview'), icon: Monitor, exact: true },
           { to: `${b}/network`, label: t('Network'), icon: Network },
-          { to: `${b}/system`, label: t('System and disks'), icon: HardDrive },
+          { to: `${b}/system`, label: t('System'), icon: HardDrive },
           { to: `${b}/backups`, label: t('Backups'), icon: Archive },
           { to: `${b}/settings`, label: t('Settings'), icon: Settings },
         ],
@@ -490,14 +332,6 @@ export function useNav() {
   const s = currentServer.use()
   const on = (s?.vm ? /^\/vms\// : /^\/servers\/(?!new)/).test(path) && s
   return {
-    back:
-      on && s.relation === 'admin'
-        ? s.vm
-          ? { to: '/admin/vms', label: t('Virtual machines') }
-          : s.site
-            ? { to: '/admin/websites', label: t('Websites') }
-            : { to: '/admin/servers', label: t('Servers') }
-        : null,
     title: on ? s.name : null,
     // One entry for the server that was opened last. Its pages are tabs.
     groups: [
@@ -522,8 +356,12 @@ export function useNav() {
     path,
   }
 }
-const isActive = (e: Entry, path: string) =>
-  e.exact ? path === e.to : path === e.to || path.startsWith(`${e.to}/`)
+const isActive = (e: Entry, path: string): boolean =>
+  e.tabs
+    ? e.tabs.some((x) => isActive(x, path))
+    : e.exact
+      ? path === e.to
+      : path === e.to || path.startsWith(`${e.to}/`)
 const linkClass =
   'flex min-h-9 items-center gap-3 rounded-lg px-3 text-dim transition-colors duration-100 hover:bg-raise/60 hover:text-ink aria-[current=page]:bg-raise aria-[current=page]:font-medium aria-[current=page]:text-ink pointer-coarse:min-h-11'
 function NavLink({ e, path, onPick }: { e: Entry; path: string; onPick?: (() => void) | undefined }) {
@@ -541,21 +379,7 @@ function NavLink({ e, path, onPick }: { e: Entry; path: string; onPick?: (() => 
     </Link>
   )
 }
-/** Remembers in this browser whether a part of the sidebar is folded. */
-function useFold(name: string): [boolean, () => void] {
-  const k = `airlink.fold.${name}`
-  const [open, setOpen] = useState(() => localStorage.getItem(k) === '1')
-  return [
-    open,
-    () => {
-      localStorage.setItem(k, open ? '0' : '1')
-      setOpen(!open)
-    },
-  ]
-}
 function NavGroup({ g, path, onPick }: { g: Group; path: string; onPick?: (() => void) | undefined }) {
-  const [more, flipMore] = useFold(`${g.fold}.more`)
-  const inMore = !!g.more?.some((e) => isActive(e, path))
   const title = 'px-3 pt-5 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase'
   return (
     <div
@@ -568,25 +392,11 @@ function NavGroup({ g, path, onPick }: { g: Group; path: string; onPick?: (() =>
       {g.items.map((e) => (
         <NavLink key={e.to} e={e} path={path} onPick={onPick} />
       ))}
-      {!!g.more?.length && (
-        <>
-          {(more || inMore) && g.more.map((e) => <NavLink key={e.to} e={e} path={path} onPick={onPick} />)}
-          {!inMore && (
-            <button type="button" aria-expanded={more} onClick={flipMore} className={linkClass}>
-              <ChevronDown
-                aria-hidden
-                className={clsx('size-[18px] flex-none transition-transform', more && 'rotate-180')}
-              />
-              {more ? t('Show less') : t('Show all')}
-            </button>
-          )}
-        </>
-      )}
     </div>
   )
 }
 const NavList = ({ groups, path, onPick }: { groups: Group[]; path: string; onPick?: () => void }) =>
-  groups.map((g, n) => <NavGroup key={g.fold ?? g.label ?? n} g={g} path={path} onPick={onPick} />)
+  groups.map((g, n) => <NavGroup key={g.label ?? n} g={g} path={path} onPick={onPick} />)
 export function Brand() {
   const look = useLook()
   return (
@@ -997,19 +807,10 @@ export function Shell() {
   const [more, setMore] = useState(false)
   const layout = look.theme?.layout ?? {}
   const here = [...nav.groups, ...(nav.title ? nav.server : [])]
-    .flatMap((g) => [...g.items, ...(g.more ?? [])])
+    .flatMap((g) => g.items)
     .findLast((e) => isActive(e, nav.path))
   const account = nav.path.startsWith('/account')
   const [TShell, TSide, TTop] = [part('Shell'), part('Sidebar'), part('Topbar')]
-  const head = nav.back && (
-    <Link
-      to={nav.back.to}
-      className="flex min-h-8 items-center gap-1 rounded-md px-2 text-sm text-dim hover:text-ink"
-    >
-      <ChevronLeft className="size-4 rtl:rotate-180" />
-      {nav.back.label}
-    </Link>
-  )
   const tools = (
     <div className="flex items-center gap-1">
       <Bell_ />
@@ -1043,7 +844,8 @@ export function Shell() {
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
         <NavList groups={nav.groups} path={nav.path} />
       </div>
-      <div className="border-t p-2">
+      {/* As high as the footer next to it, so both lines meet. */}
+      <div className="flex h-18 flex-none items-center border-t px-2">
         <AccountMenu />
       </div>
     </nav>
@@ -1055,12 +857,6 @@ export function Shell() {
     <header className="sticky top-0 z-20 flex items-center gap-4 border-b bg-side px-5 py-2 max-md:hidden">
       <Brand />
       <nav aria-label={t('Main navigation')} className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
-        {nav.back && (
-          <Link to={nav.back.to} className={buttonClass('ghost', 'sm')}>
-            <ChevronLeft className="size-4 rtl:rotate-180" />
-            {nav.back.label}
-          </Link>
-        )}
         {nav.groups
           .flatMap((g) => g.items)
           .map((e) => (
@@ -1146,7 +942,7 @@ export function Shell() {
               )}
               {page}
             </main>
-            <AirlinkFooter className="px-8 py-4 max-md:px-4 max-md:pb-32" />
+            <AirlinkFooter className="px-8 py-4 max-md:px-4 max-md:pb-32 md:min-h-18" />
           </div>
         </div>
       )}
@@ -1172,7 +968,6 @@ export function Shell() {
       </nav>
       <Dialog open={more} onClose={() => setMore(false)} title={nav.title ?? look.name}>
         <div className="grid gap-3">
-          {head}
           <div>
             <NavList groups={nav.groups} path={nav.path} onPick={() => setMore(false)} />
           </div>

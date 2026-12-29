@@ -1,4 +1,4 @@
-import { useParams } from '@tanstack/react-router'
+import { Navigate, useParams } from '@tanstack/react-router'
 import { Pencil, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Channels } from '../../app/channels.tsx'
@@ -32,7 +32,6 @@ import {
   Panel,
   PasswordInput,
   Select,
-  Tabs,
   Tag,
   Toggle,
   toast,
@@ -43,37 +42,56 @@ import { QuotaFields } from './people.tsx'
 type Settings = Result<'/admin/settings'>
 type G = Record<string, any>
 const zones = () => ['UTC', ...Intl.supportedValuesOf('timeZone').filter((z) => z !== 'UTC')]
-const sections = (): [string, string][] => [
-  ['general', t('General')],
-  ['look', t('Appearance')],
-  ['accounts', t('Accounts')],
-  ['login', t('Login services')],
-  ['servers', t('Servers')],
-  ['mail', t('Email')],
-  ['notifications', t('Notifications')],
-  ['minecraft', 'Minecraft'],
-  ['scanner', t('Scanner')],
-  ['status', t('Status page')],
-]
-export function SettingsPage() {
-  const { section = 'general' } = useParams({ strict: false }) as { section?: string }
+/** What each page of the settings shows, one below the other. */
+const pages = (): Record<string, { title: string; parts: string[] }> => ({
+  general: { title: t('General'), parts: ['general', 'address', 'status', 'retention'] },
+  look: { title: t('Appearance'), parts: ['look'] },
+  servers: { title: t('Servers'), parts: ['servers', 'minecraft'] },
+  mail: { title: t('Email and notifications'), parts: ['mail', 'notifications'] },
+})
+/** Addresses from before these pages were put together. */
+const moved: Record<string, string> = {
+  accounts: '/admin/security',
+  login: '/admin/security',
+  scanner: '/admin/radar',
+  notifications: '/admin/settings/mail',
+  minecraft: '/admin/settings/servers',
+}
+function Parts({ names }: { names: string[] }) {
   const q = useApi('/admin/settings')
   return (
+    <Load q={q}>
+      {q.data && (
+        <div className="grid gap-5">
+          {names.map((x) => (
+            <Section key={x} name={x} s={q.data!} />
+          ))}
+        </div>
+      )}
+    </Load>
+  )
+}
+export function SettingsPage() {
+  const { section = 'general' } = useParams({ strict: false }) as { section?: string }
+  const page = pages()[section]
+  if (!page) return <Navigate to={moved[section] ?? '/admin/settings'} replace />
+  return (
     <>
-      <PageHeader title={t('Settings')} />
-      <Tabs
-        items={sections().map(([k, label]) => ({
-          to: k === 'general' ? '/admin/settings' : `/admin/settings/${k}`,
-          label,
-          exact: true,
-        }))}
-      />
-      <div className="mt-5">
-        <Load q={q}>{q.data && <Section key={section} name={section} s={q.data} />}</Load>
-      </div>
+      <PageHeader title={page.title} />
+      <Parts key={section} names={page.parts} />
     </>
   )
 }
+export const SecurityPage = () => (
+  <>
+    <PageHeader
+      title={t('Accounts and login')}
+      description={t('Who can get an account, and how people sign in.')}
+    />
+    <Parts names={['accounts', 'login']} />
+  </>
+)
+export const ScannerSettings = () => <Parts names={['scanner']} />
 /** One group of settings with its own Save button. */
 function Group({
   s,
@@ -324,6 +342,23 @@ function Section({ name, s }: { name: string; s: Settings }) {
             )}
           </Group>
         </div>
+      )
+    case 'address':
+      return can ? <Address /> : null
+    case 'retention':
+      return (
+        <Group s={s} name="retention" title={t('Keep history')}>
+          {(g, set) => (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={t('Activity log, in days')}>
+                <NumberInput min={7} value={g.auditDays} onChange={(auditDays) => set({ auditDays })} />
+              </Field>
+              <Field label={t('Finished tasks, in days')}>
+                <NumberInput min={1} value={g.jobDays} onChange={(jobDays) => set({ jobDays })} />
+              </Field>
+            </div>
+          )}
+        </Group>
       )
     case 'login':
       return <Providers can={can} />
@@ -966,33 +1001,10 @@ export function SystemPage() {
   return (
     <div className="grid gap-5">
       <PageHeader title={t('Updates and backups')} />
-      {can && (
-        <>
-          <Address />
-          <Updates />
-        </>
-      )}
+      {can && <Updates />}
       {s.data && <AutomaticUpdates s={s.data} />}
       {can && <Backups />}
-      <Load q={s}>
-        {s.data && (
-          <div className="grid gap-5">
-            <PanelBackupSettings s={s.data} />
-            <Group s={s.data} name="retention" title={t('Keep history')}>
-              {(g, set) => (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label={t('Activity log, in days')}>
-                    <NumberInput min={7} value={g.auditDays} onChange={(auditDays) => set({ auditDays })} />
-                  </Field>
-                  <Field label={t('Finished tasks, in days')}>
-                    <NumberInput min={1} value={g.jobDays} onChange={(jobDays) => set({ jobDays })} />
-                  </Field>
-                </div>
-              )}
-            </Group>
-          </div>
-        )}
-      </Load>
+      <Load q={s}>{s.data && <PanelBackupSettings s={s.data} />}</Load>
     </div>
   )
 }

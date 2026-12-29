@@ -41,6 +41,7 @@ import {
   Segmented,
   Select,
   Sensitive,
+  Tabs,
   Tag,
   toast,
   useAction,
@@ -421,7 +422,7 @@ const checks = (): Record<string, string> => ({
   ports: t('Ports'),
 })
 export function NodePage() {
-  const { node: id } = useParams({ strict: false }) as { node: string }
+  const { node: id, section = '' } = useParams({ strict: false }) as { node: string; section?: string }
   const p = { path: { nodeId: id } }
   const go = useNavigate()
   const can = useCan()
@@ -596,97 +597,110 @@ export function NodePage() {
           <Note kind="warn">{w}</Note>
         </div>
       ))}
-      <div className="grid gap-5">
-        <div className="grid gap-5 lg:grid-cols-2">
-          <Panel title={t('Machine')}>
-            <Definition
-              items={[
-                !!i?.os && [t('System'), `${i.os}, ${i.arch}`],
-                !!i?.runtime && [t('Containers'), `${i.runtime} ${i.runtimeVersion}`],
-                !!i?.cpuThreads && [t('CPU threads'), number(i.cpuThreads)],
-                !!i?.uptimeSeconds && [t('Running for'), duration(i.uptimeSeconds)],
-                [t('Daemon'), n.version ?? '–'],
-                n.latencyMs !== null && [t('Delay to the panel'), t('{n} ms', { n: n.latencyMs })],
-                [
-                  t('Files and console'),
-                  n.directUrl ? <Sensitive key="d">{n.directUrl}</Sensitive> : t('through the panel'),
-                ],
-                !!i?.sftpPort && [t('SFTP port'), String(i.sftpPort)],
-              ]}
-            />
-          </Panel>
-          <Panel title={t('Promised to servers')}>
-            <div className="grid gap-4">
-              {(['memory', 'disk', 'cpu'] as const).map((k) => {
-                const max =
-                  (n.limits[k] ||
-                    (k === 'memory'
-                      ? i?.memoryTotal
-                      : k === 'disk'
-                        ? diskOf(n)
-                        : (i?.cpuThreads ?? 0) * 100) ||
-                    0) *
-                  (1 + (n.overallocate[k] ?? 0) / 100)
-                const l = k === 'cpu' ? t('CPU') : k === 'memory' ? t('Memory') : t('Disk')
-                const f = (v: number) => (k === 'cpu' ? percent(v) : bytes(v))
-                return (
-                  <div key={k}>
-                    <div className="mb-1 flex justify-between">
-                      <span>{l}</span>
-                      <span className="text-dim tabular-nums">
-                        {t('{used} of {total}', { used: f(n.allocated[k]), total: f(max) })}
-                      </span>
-                    </div>
-                    <Meter label={l} value={n.allocated[k]} max={max || 1} />
-                  </div>
-                )
-              })}
-              <LinkButton className="justify-self-start" to={`/admin/servers?node=${n.id}`}>
-                {t('{n, plural, one {# server} other {# servers}}', { n: n.servers })}
-              </LinkButton>
-            </div>
-          </Panel>
+      <Tabs
+        items={[
+          { to: `/admin/nodes/${id}`, label: t('Overview'), exact: true },
+          { to: `/admin/nodes/${id}/network`, label: t('Ports and internet') },
+          { to: `/admin/nodes/${id}/storage`, label: t('Storage') },
+        ]}
+      />
+      {section === 'network' ? (
+        <div className="grid gap-5">
+          <Ports id={id} manage={manage} />
+          <NodeTunnel n={n} manage={manage} />
         </div>
+      ) : section === 'storage' ? (
         <Storages n={n} manage={manage} />
-        <NodeTunnel n={n} manage={manage} />
-        <History id={id} total={i} />
-        <Ports id={id} manage={manage} />
-        {manage && (
-          <Panel
-            title={t('Checks')}
-            description={t('Looks for problems on the machine.')}
-            actions={
-              <Button
-                busy={act.busy}
-                disabled={n.status !== 'online'}
-                onClick={() =>
-                  act.run(async () => setFound(await api.post('/admin/nodes/{nodeId}/diagnose', p)))
-                }
-              >
-                {t('Run checks')}
-              </Button>
-            }
-          >
-            {found && (
-              <ul className="grid gap-1.5">
-                {found.map((c, k) => (
-                  <li key={k} className="flex items-start gap-2">
-                    {c.ok ? (
-                      <Check className="mt-0.5 size-4 flex-none text-ok" />
-                    ) : (
-                      <X className="mt-0.5 size-4 flex-none text-bad" />
-                    )}
-                    <span>
-                      <span className="font-medium">{checks()[c.check] ?? c.check}</span>{' '}
-                      <span className="text-dim">{c.detail}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-        )}
-      </div>
+      ) : (
+        <div className="grid gap-5">
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Panel title={t('Machine')}>
+              <Definition
+                items={[
+                  !!i?.os && [t('System'), `${i.os}, ${i.arch}`],
+                  !!i?.runtime && [t('Containers'), `${i.runtime} ${i.runtimeVersion}`],
+                  !!i?.cpuThreads && [t('CPU threads'), number(i.cpuThreads)],
+                  !!i?.uptimeSeconds && [t('Running for'), duration(i.uptimeSeconds)],
+                  [t('Daemon'), n.version ?? '–'],
+                  n.latencyMs !== null && [t('Delay to the panel'), t('{n} ms', { n: n.latencyMs })],
+                  [
+                    t('Files and console'),
+                    n.directUrl ? <Sensitive key="d">{n.directUrl}</Sensitive> : t('through the panel'),
+                  ],
+                  !!i?.sftpPort && [t('SFTP port'), String(i.sftpPort)],
+                ]}
+              />
+            </Panel>
+            <Panel title={t('Promised to servers')}>
+              <div className="grid gap-4">
+                {(['memory', 'disk', 'cpu'] as const).map((k) => {
+                  const max =
+                    (n.limits[k] ||
+                      (k === 'memory'
+                        ? i?.memoryTotal
+                        : k === 'disk'
+                          ? diskOf(n)
+                          : (i?.cpuThreads ?? 0) * 100) ||
+                      0) *
+                    (1 + (n.overallocate[k] ?? 0) / 100)
+                  const l = k === 'cpu' ? t('CPU') : k === 'memory' ? t('Memory') : t('Disk')
+                  const f = (v: number) => (k === 'cpu' ? percent(v) : bytes(v))
+                  return (
+                    <div key={k}>
+                      <div className="mb-1 flex justify-between">
+                        <span>{l}</span>
+                        <span className="text-dim tabular-nums">
+                          {t('{used} of {total}', { used: f(n.allocated[k]), total: f(max) })}
+                        </span>
+                      </div>
+                      <Meter label={l} value={n.allocated[k]} max={max || 1} />
+                    </div>
+                  )
+                })}
+                <LinkButton className="justify-self-start" to={`/admin/servers?node=${n.id}`}>
+                  {t('{n, plural, one {# server} other {# servers}}', { n: n.servers })}
+                </LinkButton>
+              </div>
+            </Panel>
+          </div>
+          <History id={id} total={i} />
+          {manage && (
+            <Panel
+              title={t('Checks')}
+              description={t('Looks for problems on the machine.')}
+              actions={
+                <Button
+                  busy={act.busy}
+                  disabled={n.status !== 'online'}
+                  onClick={() =>
+                    act.run(async () => setFound(await api.post('/admin/nodes/{nodeId}/diagnose', p)))
+                  }
+                >
+                  {t('Run checks')}
+                </Button>
+              }
+            >
+              {found && (
+                <ul className="grid gap-1.5">
+                  {found.map((c, k) => (
+                    <li key={k} className="flex items-start gap-2">
+                      {c.ok ? (
+                        <Check className="mt-0.5 size-4 flex-none text-ok" />
+                      ) : (
+                        <X className="mt-0.5 size-4 flex-none text-bad" />
+                      )}
+                      <span>
+                        <span className="font-medium">{checks()[c.check] ?? c.check}</span>{' '}
+                        <span className="text-dim">{c.detail}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          )}
+        </div>
+      )}
       {edit && <NodeForm n={n} onClose={() => setEdit(false)} onDone={() => setEdit(false)} />}
       {backup && <BackupNode n={n} onClose={() => setBackup(false)} />}
     </>

@@ -13,6 +13,7 @@ import {
   Load,
   Menu,
   PageHeader,
+  Panel,
   Tag,
   Toggle,
   toast,
@@ -74,106 +75,115 @@ export function Channels({ admin }: { admin?: boolean }) {
     await refresh(base)
   })
   const p = (id: string) => ({ path: { channelId: id } })
+  const add = (
+    <Menu
+      trigger={<Button variant="primary">{t('Add channel')}</Button>}
+      items={Object.entries(channelNames())
+        .filter(([k]) => !admin || k !== 'push')
+        .map(([kind, label]) => ({
+          label,
+          onClick: () =>
+            setEdit({
+              kind,
+              name: label,
+              kinds: admin
+                ? adminKinds
+                : [
+                    'server.crash',
+                    'backup.failed',
+                    'automation.failed',
+                    'automation.message',
+                    'ticket.reply',
+                    'security',
+                  ],
+            }),
+        }))}
+    />
+  )
+  const list = (
+    <Load
+      q={q}
+      empty={
+        q.data &&
+        !q.data.length && (
+          <EmptyState
+            title={t('No channels')}
+            hint={t(
+              'Get an email, a push message or a Discord message when a server crashes or a backup fails.',
+            )}
+          />
+        )
+      }
+    >
+      <ul className="rows">
+        {(q.data as Channel[] | undefined)?.map((c) => (
+          <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
+            <span className="min-w-0 flex-1 basis-48">
+              <span className="flex items-center gap-2 font-medium">
+                {c.name}
+                <Tag>{channelNames()[c.kind]}</Tag>
+              </span>
+              <span className="block text-sm text-dim">
+                {c.lastError ? (
+                  <span className="text-bad">{c.lastError}</span>
+                ) : (
+                  c.kinds.map((k) => t(kindNames[k] ?? k)).join(', ')
+                )}
+              </span>
+            </span>
+            <Toggle
+              label={<span className="sr-only">{t('{name} is on', { name: c.name })}</span>}
+              checked={c.enabled}
+              disabled={act.busy}
+              onChange={(enabled) => void act.run(() => api.patch(one, { ...p(c.id), body: { enabled } }))}
+            />
+            <Menu
+              label={t('Actions for {name}', { name: c.name })}
+              items={[
+                {
+                  icon: <Send />,
+                  label: t('Send a test'),
+                  onClick: () =>
+                    void act.run(async () => {
+                      await api.post(`${one}/test`, p(c.id))
+                      toast(t('Test sent.'))
+                    }),
+                },
+                { icon: <Pencil />, label: t('Change'), onClick: () => setEdit(c) },
+                {
+                  label: t('Delete'),
+                  danger: true,
+                  icon: <Trash2 />,
+                  onClick: () => void act.run(() => api.delete(one, p(c.id))),
+                },
+              ]}
+            />
+          </li>
+        ))}
+      </ul>
+    </Load>
+  )
   return (
     <div>
-      <PageHeader
-        title={admin ? t('Notifications of the panel') : t('Notifications')}
-        description={
-          admin
-            ? t('For everyone who runs this panel, for example a Discord channel of your team.')
-            : t('You always see them in the panel. Channels send them elsewhere too.')
-        }
-        actions={
-          <Menu
-            trigger={<Button variant="primary">{t('Add channel')}</Button>}
-            items={Object.entries(channelNames())
-              .filter(([k]) => !admin || k !== 'push')
-              .map(([kind, label]) => ({
-                label,
-                onClick: () =>
-                  setEdit({
-                    kind,
-                    name: label,
-                    kinds: admin
-                      ? adminKinds
-                      : [
-                          'server.crash',
-                          'backup.failed',
-                          'automation.failed',
-                          'automation.message',
-                          'ticket.reply',
-                          'security',
-                        ],
-                  }),
-              }))}
-          />
-        }
-      />
-      <div className="panel">
-        <Load
-          q={q}
-          empty={
-            q.data &&
-            !q.data.length && (
-              <EmptyState
-                title={t('No channels')}
-                hint={t(
-                  'Get an email, a push message or a Discord message when a server crashes or a backup fails.',
-                )}
-              />
-            )
-          }
+      {admin ? (
+        <Panel
+          title={t('Notifications of the panel')}
+          description={t('For everyone who runs this panel, for example a Discord channel of your team.')}
+          actions={add}
+          flush
         >
-          <ul className="rows">
-            {(q.data as Channel[] | undefined)?.map((c) => (
-              <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
-                <span className="min-w-0 flex-1 basis-48">
-                  <span className="flex items-center gap-2 font-medium">
-                    {c.name}
-                    <Tag>{channelNames()[c.kind]}</Tag>
-                  </span>
-                  <span className="block text-sm text-dim">
-                    {c.lastError ? (
-                      <span className="text-bad">{c.lastError}</span>
-                    ) : (
-                      c.kinds.map((k) => t(kindNames[k] ?? k)).join(', ')
-                    )}
-                  </span>
-                </span>
-                <Toggle
-                  label={<span className="sr-only">{t('{name} is on', { name: c.name })}</span>}
-                  checked={c.enabled}
-                  disabled={act.busy}
-                  onChange={(enabled) =>
-                    void act.run(() => api.patch(one, { ...p(c.id), body: { enabled } }))
-                  }
-                />
-                <Menu
-                  label={t('Actions for {name}', { name: c.name })}
-                  items={[
-                    {
-                      icon: <Send />,
-                      label: t('Send a test'),
-                      onClick: () =>
-                        void act.run(async () => {
-                          await api.post(`${one}/test`, p(c.id))
-                          toast(t('Test sent.'))
-                        }),
-                    },
-                    { icon: <Pencil />, label: t('Change'), onClick: () => setEdit(c) },
-                    {
-                      label: t('Delete'),
-                      danger: true,
-                      icon: <Trash2 />,
-                      onClick: () => void act.run(() => api.delete(one, p(c.id))),
-                    },
-                  ]}
-                />
-              </li>
-            ))}
-          </ul>
-        </Load>
-      </div>
+          {list}
+        </Panel>
+      ) : (
+        <>
+          <PageHeader
+            title={t('Notifications')}
+            description={t('You always see them in the panel. Channels send them elsewhere too.')}
+            actions={add}
+          />
+          <div className="panel">{list}</div>
+        </>
+      )}
       {edit && <ChannelForm admin={!!admin} c={edit} onClose={() => setEdit(null)} />}
     </div>
   )

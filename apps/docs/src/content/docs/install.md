@@ -39,9 +39,14 @@ The rest is automatic. The installer
 
 ## The first sign-in
 
-Open the address and sign in with the username and password from the installer. Airlink then asks you to choose your own password. Until then nothing else works, because the first one was on a screen. Afterwards you can
+Open the address and sign in with the username and password from the installer. Airlink then leads you through three steps:
 
-- change your username and email under **Account**,
+1. **Password:** choose your own. Until then nothing else works, because the first one was on a screen.
+2. **Account:** picture, username and email.
+3. **Old panel:** if you have Pterodactyl, Pelican or Airlink V1, you can [move from there](../migration/) right away.
+
+Afterwards you can
+
 - add a [second factor](../security/),
 - invite people under **Administration → Users**.
 
