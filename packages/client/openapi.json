@@ -11101,6 +11101,9 @@
               "type": "null"
              }
             ]
+           },
+           "usable": {
+            "type": "boolean"
            }
           },
           "required": [
@@ -11109,7 +11112,8 @@
            "port",
            "alias",
            "notes",
-           "server"
+           "server",
+           "usable"
           ],
           "additionalProperties": false
          }

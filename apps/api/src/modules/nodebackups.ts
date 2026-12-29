@@ -163,6 +163,7 @@ defineJob('node.restore', {
           // A local backup lies on the lost machine itself.
           if (s.kind === 'local') throw new JobError('backup_is_local')
           await db.transaction().execute(async (trx) => {
+            await sql`select pg_advisory_xact_lock(727276)`.execute(trx)
             const ports = network.filter((p) => p.server_id === s.id)
             await trx
               .updateTable('allocations')
@@ -170,7 +171,14 @@ defineJob('node.restore', {
               .where('server_id', '=', s.id)
               .execute()
             for (const p of ports) {
-              const got = await trx
+              const shared = (
+                await sql<{
+                  t: boolean
+                }>`select shared_port_taken(${i.nodeId}::uuid, ${p.port}) as t`.execute(trx)
+              ).rows[0]?.t
+              const got = shared
+                ? undefined
+                : await trx
                 .insertInto('allocations')
                 .values({
                   id: uuidv7(),

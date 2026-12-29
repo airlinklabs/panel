@@ -897,8 +897,12 @@ function Ports({ id, manage }: { id: string; manage: boolean }) {
                       <Link className="font-medium hover:underline" to={`/servers/${a.server.id}`}>
                         {a.server.name}
                       </Link>
-                    ) : (
+                    ) : a.usable ? (
                       <span className="text-dim">{t('free')}</span>
+                    ) : (
+                      <span className="text-warn">
+                        {t('Not usable: used on another node with the same address')}
+                      </span>
                     )}
                   </td>
                 </tr>

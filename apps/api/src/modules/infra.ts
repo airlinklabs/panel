@@ -171,6 +171,7 @@ defineJob('server.transfer', {
         .executeTakeFirstOrThrow()
     ).normalized as unknown as ImageSpec
     await db.transaction().execute(async (trx) => {
+      await sql`select pg_advisory_xact_lock(727276)`.execute(trx)
       const old = await trx
         .selectFrom('allocations')
         .selectAll()

@@ -533,6 +533,8 @@ type Create = z.output<typeof createBody>
 
 /** Takes free ports on a node. Row locks keep two servers from getting the same one. */
 export async function takePorts(trx: Db, nodeId: string, serverId: string, count: number, first?: string) {
+  // Ports on nodes with the same public address, for example through the panel tunnel, are given out one at a time.
+  await sql`select pg_advisory_xact_lock(727276)`.execute(trx)
   const rows = await trx
     .selectFrom('allocations')
     .select(['id', 'ip', 'port'])
@@ -547,7 +549,24 @@ export async function takePorts(trx: Db, nodeId: string, serverId: string, count
     .forUpdate()
     .skipLocked()
     .execute()
-  if (rows.length < count || (first && rows[0]?.id !== first)) throw conflict('no_free_ports')
+  if (rows.length < count || (first && rows[0]?.id !== first)) {
+    if (first) {
+      const p = await trx
+        .selectFrom('allocations')
+        .select('port')
+        .where('id', '=', first)
+        .where('node_id', '=', nodeId)
+        .where('server_id', 'is', null)
+        .executeTakeFirst()
+      if (p) {
+        const shared = await sql<{
+          t: boolean
+        }>`select shared_port_taken(${nodeId}::uuid, ${p.port}) as t`.execute(trx)
+        if (shared.rows[0]?.t) throw conflict('port_shared', { ports: String(p.port) })
+      }
+    }
+    throw conflict('no_free_ports')
+  }
   await trx
     .updateTable('allocations')
     .set({ server_id: serverId })

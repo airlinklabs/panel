@@ -356,6 +356,7 @@ const ports = new Map(
         alias: null,
         notes: '',
         server: s ? { id: s.id, name: s.name } : null,
+        usable: true,
       }
     }),
   ]),
@@ -369,7 +370,15 @@ on('POST /admin/nodes/{nodeId}/allocations', (c) => {
     const [a, b] = part.split('-').map(Number)
     for (let p = a!; p <= (b ?? a!) && added < 500; p++)
       if (!l.some((x) => x.port === p)) {
-        l.push({ id: id(), ip: c.b.ip, port: p, alias: c.b.alias ?? null, notes: '', server: null })
+        l.push({
+          id: id(),
+          ip: c.b.ip,
+          port: p,
+          alias: c.b.alias ?? null,
+          notes: '',
+          server: null,
+          usable: true,
+        })
         added++
       }
   }

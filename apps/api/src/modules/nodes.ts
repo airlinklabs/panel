@@ -491,6 +491,8 @@ export default function nodes(app: FastifyInstance) {
     alias: z.string().nullable(),
     notes: z.string(),
     server: z.object({ id: z.string(), name: z.string() }).nullable(),
+    /** False when another node or the panel tunnel uses this port at the same public address. */
+    usable: z.boolean(),
   })
   route('GET /:nodeId/allocations', {
     summary: 'Ports of a node',
@@ -503,7 +505,16 @@ export default function nodes(app: FastifyInstance) {
         await db
           .selectFrom('allocations as a')
           .leftJoin('servers as s', 's.id', 'a.server_id')
-          .select(['a.id', 'a.ip', 'a.port', 'a.alias', 'a.notes', 's.id as sid', 's.name'])
+          .select([
+            'a.id',
+            'a.ip',
+            'a.port',
+            'a.alias',
+            'a.notes',
+            's.id as sid',
+            's.name',
+            sql<boolean>`not shared_port_taken(a.node_id, a.port)`.as('usable'),
+          ])
           .where('a.node_id', '=', n.id)
           .$if(!!query.free, (q) => q.where('a.server_id', 'is', null))
           .orderBy('a.ip')
@@ -517,6 +528,7 @@ export default function nodes(app: FastifyInstance) {
         alias: a.alias,
         notes: a.notes,
         server: a.sid ? { id: a.sid, name: a.name! } : null,
+        usable: a.usable,
       }))
     },
   })
@@ -534,26 +546,35 @@ export default function nodes(app: FastifyInstance) {
       if (!ipaddr.isValid(b.ip)) throw invalid('invalid_ip')
       const ports = parsePorts(b.ports)
       if (!ports.length) throw invalid('invalid_port_range', { value: b.ports })
-      const r = await db
-        .insertInto('allocations')
-        .values(
-          ports.map((port) => ({
-            id: uuidv7(),
-            node_id: n.id,
-            ip: ipaddr.parse(b.ip).toString(),
-            port,
-            alias: b.alias,
-          })),
-        )
-        .onConflict((c) => c.doNothing())
-        .executeTakeFirst()
+      const added = await db.transaction().execute(async (trx) => {
+        // Two nodes with the same public address must not take the same port at the same time.
+        await sql`select pg_advisory_xact_lock(727276)`.execute(trx)
+        const bad = await sql<{ port: number }>`
+          select p.port from unnest(array[${sql.raw(ports.join(','))}]::int[]) as p(port)
+          where shared_port_taken(${n.id}::uuid, p.port) order by p.port`.execute(trx)
+        if (bad.rows.length)
+          throw conflict('port_shared', { ports: bad.rows.slice(0, 20).map((x) => x.port).join(', ') })
+        const r = await trx
+          .insertInto('allocations')
+          .values(
+            ports.map((port) => ({
+              id: uuidv7(),
+              node_id: n.id,
+              ip: ipaddr.parse(b.ip).toString(),
+              port,
+              alias: b.alias,
+            })),
+          )
+          .onConflict((c) => c.doNothing())
+          .executeTakeFirst()
+        return Number(r.numInsertedOrUpdatedRows)
+      })
       await audit(actor, {
         action: 'node.allocations.add',
         targetType: 'node',
         targetId: n.id,
         changes: { ip: b.ip, ports: b.ports },
       })
-      const added = Number(r.numInsertedOrUpdatedRows)
       return { added, existing: ports.length - added }
     },
   })

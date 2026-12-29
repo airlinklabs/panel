@@ -75,6 +75,9 @@ const texts: Record<string, string> = {
   disk_full: msg('The disk limit of this server is reached. Delete files or raise the limit.'),
   image_unavailable: msg('The container image could not be downloaded.'),
   no_free_ports: msg('There is no free port on this node. An administrator can add more.'),
+  port_shared: msg(
+    'These ports are already used on another node with the same public IPv4, for example through the panel tunnel: {ports}',
+  ),
   no_node_fits: msg('No online node has enough free resources and ports.'),
   node_full: msg('This node does not have enough free memory or disk.'),
   node_in_maintenance: msg('This node is in maintenance.'),

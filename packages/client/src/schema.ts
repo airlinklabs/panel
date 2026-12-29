@@ -12625,6 +12625,7 @@ export interface operations {
                             id: string;
                             name: string;
                         } | null;
+                        usable: boolean;
                     }[];
                 };
             };

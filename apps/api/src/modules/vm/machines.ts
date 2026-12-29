@@ -41,6 +41,7 @@ import {
   newMac,
   plain,
   portFree,
+  portShared,
   push,
   requireHost,
   requireVm,
@@ -785,7 +786,10 @@ export default function machines(app: FastifyInstance) {
           .where('node_id', '=', vm.node_id)
           .forUpdate()
           .execute()
-        if (b.port && !(await portFree(trx, vm.node_id, b.protocol, b.port))) throw conflict('port_taken')
+        if (b.port && !(await portFree(trx, vm.node_id, b.protocol, b.port)))
+          throw conflict((await portShared(trx, vm.node_id, b.port)) ? 'port_shared' : 'port_taken', {
+            ports: String(b.port),
+          })
         const port = b.port ?? (await takePort(trx, vm.node_id, b.protocol))
         await trx
           .insertInto('vm_forwards')

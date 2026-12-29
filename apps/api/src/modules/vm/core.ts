@@ -632,13 +632,17 @@ export async function takeAddress(trx: Db, nodeId: string, networkId: string, vm
     .execute()
   return { ip: text, nat: n.nat, v6: r.v6 }
 }
-export async function portFree(trx: Db, nodeId: string, protocol: string, port: number) {
-  const reserved = [22, 80, 443, 2022, 8443, 8444]
-  if (reserved.includes(port)) return false
+/** True when another node or the panel tunnel already uses this port at the same public address. */
+export async function portShared(trx: Db, nodeId: string, port: number) {
   const shared = await sql<{
     taken: boolean
   }>`select shared_port_taken(${nodeId}::uuid, ${port}) as taken`.execute(trx)
-  if (shared.rows[0]!.taken) return false
+  return shared.rows[0]!.taken
+}
+export async function portFree(trx: Db, nodeId: string, protocol: string, port: number) {
+  const reserved = [22, 80, 443, 2022, 8443, 8444]
+  if (reserved.includes(port)) return false
+  if (await portShared(trx, nodeId, port)) return false
   const used = await trx
     .selectFrom('allocations')
     .select('id')
@@ -655,6 +659,7 @@ export async function portFree(trx: Db, nodeId: string, protocol: string, port: 
     .executeTakeFirst())
 }
 export async function takePort(trx: Db, nodeId: string, protocol: string) {
+  await sql`select pg_advisory_xact_lock(727276)`.execute(trx)
   for (let p = 22_000; p < 30_000; p++) if (await portFree(trx, nodeId, protocol, p)) return p
   throw conflict('no_free_port')
 }
