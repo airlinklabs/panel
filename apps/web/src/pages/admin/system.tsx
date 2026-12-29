@@ -891,6 +891,75 @@ function ProviderForm({ p, onClose }: { p: Partial<Provider>; onClose: () => voi
 }
 
 // ── System ────────────────────────────────────────────────────────────────────
+const channels = () => [
+  { value: 'stable', label: t('Stable') },
+  { value: 'beta', label: t('Beta') },
+]
+function AutomaticUpdates({ s }: { s: Settings }) {
+  const u = useApi('/admin/system/updates').data
+  return (
+    <Group
+      s={s}
+      name="updates"
+      title={t('Automatic updates')}
+      description={t(
+        'Airlink backs itself up first and goes back to the old version if the new one does not start. Servers keep running.',
+      )}
+    >
+      {(g, set) => (
+        <>
+          <Toggle
+            label={t('Install updates by itself')}
+            hint={t(
+              'First the panel, then the daemon of one node after another. If a node fails, the others wait.',
+            )}
+            checked={g.auto}
+            onChange={(auto) => set({ auto })}
+          />
+          {u && !u.automatic && (
+            <Note kind="warn" title={t('This panel cannot update itself')}>
+              {t('It was not set up with the installer. Nodes that were are still updated.')}
+            </Note>
+          )}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field
+              label={t('Versions')}
+              hint={u?.source ? t('Chosen on the machine with airlink update --channel') : undefined}
+            >
+              {u?.source ? (
+                <Input disabled value={t('Newest code')} />
+              ) : (
+                <Select
+                  value={g.channel}
+                  onChange={(e) => set({ channel: e.target.value })}
+                  options={channels()}
+                />
+              )}
+            </Field>
+            <Field label={t('Not before')} hint={t('In the time zone of the panel')}>
+              <Select
+                value={String(g.windowStart)}
+                onChange={(e) => set({ windowStart: Number(e.target.value) })}
+                options={Array.from({ length: 24 }, (_, h) => ({
+                  value: String(h),
+                  label: `${String(h).padStart(2, '0')}:00`,
+                }))}
+              />
+            </Field>
+            <Field label={t('For hours')}>
+              <NumberInput
+                min={1}
+                max={24}
+                value={g.windowHours}
+                onChange={(windowHours) => set({ windowHours })}
+              />
+            </Field>
+          </div>
+        </>
+      )}
+    </Group>
+  )
+}
 export function SystemPage() {
   const can = useCan()('admin.settings.manage')
   const s = useApi('/admin/settings')
@@ -901,60 +970,13 @@ export function SystemPage() {
         <>
           <Address />
           <Updates />
-          <Backups />
         </>
       )}
+      {s.data && <AutomaticUpdates s={s.data} />}
+      {can && <Backups />}
       <Load q={s}>
         {s.data && (
           <div className="grid gap-5">
-            <Group
-              s={s.data}
-              name="updates"
-              title={t('Automatic updates')}
-              description={t(
-                'Airlink backs itself up first and goes back to the old version if the new one does not start. Servers keep running.',
-              )}
-            >
-              {(g, set) => (
-                <>
-                  <Toggle
-                    label={t('Install updates by itself')}
-                    checked={g.auto}
-                    onChange={(auto) => set({ auto })}
-                  />
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <Field label={t('Versions')}>
-                      <Select
-                        value={g.channel}
-                        onChange={(e) => set({ channel: e.target.value })}
-                        options={[
-                          { value: 'stable', label: t('Stable') },
-                          { value: 'beta', label: t('Beta') },
-                        ]}
-                      />
-                    </Field>
-                    <Field label={t('Not before')} hint={t('In the time zone of the panel')}>
-                      <Select
-                        value={String(g.windowStart)}
-                        onChange={(e) => set({ windowStart: Number(e.target.value) })}
-                        options={Array.from({ length: 24 }, (_, h) => ({
-                          value: String(h),
-                          label: `${String(h).padStart(2, '0')}:00`,
-                        }))}
-                      />
-                    </Field>
-                    <Field label={t('For hours')}>
-                      <NumberInput
-                        min={1}
-                        max={24}
-                        value={g.windowHours}
-                        onChange={(windowHours) => set({ windowHours })}
-                      />
-                    </Field>
-                  </div>
-                </>
-              )}
-            </Group>
             <PanelBackupSettings s={s.data} />
             <Group s={s.data} name="retention" title={t('Keep history')}>
               {(g, set) => (

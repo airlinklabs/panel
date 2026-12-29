@@ -30762,6 +30762,7 @@
             "scan.finding",
             "mcp.approval",
             "panel.update",
+            "node.update.failed",
             "panel.backup.failed",
             "security",
             "announcement"
@@ -31020,6 +31021,7 @@
             "scan.finding",
             "mcp.approval",
             "panel.update",
+            "node.update.failed",
             "panel.backup.failed",
             "security",
             "announcement"
@@ -31381,6 +31383,7 @@
             "scan.finding",
             "mcp.approval",
             "panel.update",
+            "node.update.failed",
             "panel.backup.failed",
             "security",
             "announcement"
@@ -31640,6 +31643,7 @@
             "scan.finding",
             "mcp.approval",
             "panel.update",
+            "node.update.failed",
             "panel.backup.failed",
             "security",
             "announcement"
@@ -52921,6 +52925,9 @@
           "automatic": {
            "type": "boolean"
           },
+          "source": {
+           "type": "boolean"
+          },
           "last": {},
           "nodes": {
            "type": "array",
@@ -52964,6 +52971,7 @@
           "error",
           "configured",
           "automatic",
+          "source",
           "last",
           "nodes"
          ],

@@ -183,6 +183,7 @@ const adminKinds = [
   'alert.opened',
   'alert.resolved',
   'panel.update',
+  'node.update.failed',
   'panel.backup.failed',
   'scan.finding',
 ]

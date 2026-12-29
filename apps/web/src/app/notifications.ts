@@ -25,6 +25,10 @@ const texts: Record<string, [string, string?]> = {
     msg('Airlink {version} is available'),
     msg('Read the notes and install it when it suits you.'),
   ],
+  'node.update.failed': [
+    msg('A node could not be updated to {version}'),
+    msg('{reason} The other nodes keep their version.'),
+  ],
   'panel.backup.failed': [msg('The panel could not be backed up'), '{reason}'],
 }
 export const kindNames: Record<string, string> = {
@@ -44,6 +48,7 @@ export const kindNames: Record<string, string> = {
   'scan.finding': msg('Suspicious file'),
   'mcp.approval': msg('AI client asks for approval'),
   'panel.update': msg('Panel update'),
+  'node.update.failed': msg('Node update failed'),
   'panel.backup.failed': msg('Panel backup failed'),
   security: msg('Security of your account'),
   announcement: msg('Announcement'),

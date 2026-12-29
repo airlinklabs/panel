@@ -26,6 +26,7 @@ export const notificationKinds = [
   'scan.finding',
   'mcp.approval',
   'panel.update',
+  'node.update.failed',
   'panel.backup.failed',
   'security',
   'announcement',
@@ -85,7 +86,10 @@ export async function notifyAdmins(permission: string, n: Note) {
     .innerJoin('users', 'users.id', 'user_id')
     .select('user_id')
     .distinct()
-    .where((e) => e(e.val(permission), '=', e.fn.any('roles.permissions')))
+    // The role of the administrators may do everything and has no list.
+    .where((e) =>
+      e.or([e('roles.is_system', '=', true), e(e.val(permission), '=', e.fn.any('roles.permissions'))]),
+    )
     .where('users.suspended_at', 'is', null)
     .execute()
   await notifyUsers(

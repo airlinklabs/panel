@@ -813,6 +813,7 @@ get('/admin/system/updates', () => ({
   error: null,
   configured: true,
   automatic: true,
+  source: false,
   last: null,
   nodes: nodes
     .filter((n) => n.version)

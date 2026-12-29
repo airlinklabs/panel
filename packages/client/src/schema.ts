@@ -20366,7 +20366,7 @@ export interface operations {
                 "application/json": {
                     name: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     channel: {
                         /** @enum {string} */
                         kind: "email";
@@ -20488,7 +20488,7 @@ export interface operations {
                 "application/json": {
                     name?: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     enabled?: boolean;
                 };
             };
@@ -20613,7 +20613,7 @@ export interface operations {
                 "application/json": {
                     name: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     channel: {
                         /** @enum {string} */
                         kind: "email";
@@ -20735,7 +20735,7 @@ export interface operations {
                 "application/json": {
                     name?: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     enabled?: boolean;
                 };
             };
@@ -29151,6 +29151,7 @@ export interface operations {
                         error: string | null;
                         configured: boolean;
                         automatic: boolean;
+                        source: boolean;
                         last: unknown;
                         nodes: {
                             id: string;

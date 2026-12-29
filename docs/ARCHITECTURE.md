@@ -341,7 +341,9 @@ Passkeys need a domain, because WebAuthn does not allow an IP address as its ide
 
 **Built on the server.** GitHub only signs. `SHA256SUMS` of a release names one commit of the panel and one of the daemon, and every machine builds them with `deploy/build.sh` as the account `airlink-build`. Caddy is downloaded from its own project and checked against `deploy/caddy.sums`.
 
-**Channel `source`.** Builds the newest commit of the main branch in the same way, without a signature. Versions are `<version of the changelog>.<number of commits>.g<commit>`, so they sort like releases. Panel and daemon count the commits of their own repository, so the daemon keeps its version while only the panel changes. The panel asks GitHub for the newest commit but only requests "source"; the updater decides what is built.
+**Channel `source`.** Builds the newest commit of the main branch in the same way, without a signature. Versions are `<version of the changelog>.<number of commits>.g<commit>`, so they sort like releases. Panel and daemon count the commits of their own repository, so the daemon keeps its version while only the panel changes. The panel asks GitHub for the newest commit but only requests "source"; the updater decides what is built. For nodes the panel works out the name of the newest daemon version (`latestDaemonCode`), and the updater of the node refuses a name that does not match the main branch.
+
+**Automatic updates.** Twice an hour within the chosen hours: first the panel, and once that is current, the job `nodes.update` takes one node after another and reads the result of its updater through `Diagnose`. A failure stops the job, and the same version is not tried again by itself.
 
 **Programs on the PC.** `deploy/windows/` holds a helper for Windows that the setup compiles on the PC. `airlink://` links carry a ticket for one use, which the helper exchanges for a short-lived key (`modules/desktop.ts`).
 

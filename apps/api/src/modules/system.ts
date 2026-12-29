@@ -3,6 +3,7 @@ import { createReadStream, existsSync } from 'node:fs'
 import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FastifyInstance } from 'fastify'
+import { sql } from 'kysely'
 import { z } from 'zod'
 import { audit } from '../core/audit.ts'
 import { commit, config, daemonVersion, version } from '../core/config.ts'
@@ -10,12 +11,12 @@ import { decrypt, keyFingerprint } from '../core/crypto.ts'
 import { ApiError, conflict, notFound } from '../core/errors.ts'
 import { command, isOnline } from '../core/gateway.ts'
 import { iso, router } from '../core/http.ts'
-import { defineCron, defineJob, enqueue } from '../core/jobs.ts'
+import { defineCron, defineJob, enqueue, JobError } from '../core/jobs.ts'
 import { log } from '../core/log.ts'
 import { notifyAdmins } from '../core/notify.ts'
 import { backupDir, createPanelBackup, NAME, readHeader } from '../core/panel-backup.ts'
 import { type Actor, isFullAdmin } from '../core/policy.ts'
-import { type Channel, isNewer, latestCode, latestRelease } from '../core/release.ts'
+import { type Channel, isNewer, latestCode, latestDaemonCode, latestRelease } from '../core/release.ts'
 import { getSetting } from '../core/settings.ts'
 import { type Storage, s3Config, s3Storage, sftpConfig, sftpStorage } from '../core/storage.ts'
 import { db } from '../db/index.ts'
@@ -77,14 +78,24 @@ defineCron('panel-backup', '7 * * * *', async () => {
 
 // ── Updates ───────────────────────────────────────────────────────────────
 /** The panel cannot replace itself. It leaves a request for the updater service, which runs with the rights to do so. */
-let known: { at: Date; stable: Channel | null; beta: Channel | null; error: string | null } | null = null
+let known: {
+  at: Date
+  stable: Channel | null
+  beta: Channel | null
+  daemon: string | null
+  error: string | null
+} | null = null
 export async function checkReleases() {
   if (commit) {
-    const r = await latestCode().then(
-      (c) => ({ stable: c, error: null }),
-      (e: Error) => ({ stable: known?.stable ?? null, error: e.message }),
-    )
-    known = { at: new Date(), beta: null, ...r }
+    const [panel, daemon] = await Promise.allSettled([latestCode(), latestDaemonCode()])
+    const bad = [panel, daemon].find((x) => x.status === 'rejected')
+    known = {
+      at: new Date(),
+      stable: panel.status === 'fulfilled' ? panel.value : (known?.stable ?? null),
+      beta: null,
+      daemon: daemon.status === 'fulfilled' ? daemon.value : (known?.daemon ?? null),
+      error: bad ? String(bad.reason?.message) : null,
+    }
     return known
   }
   const r = await Promise.allSettled([latestRelease('stable'), latestRelease('beta')])
@@ -95,6 +106,7 @@ export async function checkReleases() {
     at: new Date(),
     stable: v(0),
     beta: v(1),
+    daemon: null,
     error: bad ? String(bad.reason?.message) : null,
   }
   return known
@@ -141,7 +153,112 @@ const lastAddress = async () => {
   }
 }
 const requestNode = (id: string, v: string) => command(id, { case: 'updateDaemon', value: { version: v } })
-defineCron('updates', '41 * * * *', async () => {
+/** The version that nodes should run. With a release it is the one of the panel; code of the daemon may be newer. */
+const wantedDaemon = () =>
+  known?.daemon && isNewer(known.daemon, daemonVersion) ? known.daemon : daemonVersion
+export const inWindow = (s: { windowStart: number; windowHours: number }, hour = new Date().getHours()) =>
+  (hour - s.windowStart + 24) % 24 < s.windowHours
+const outdatedNodes = async (v: string) =>
+  (
+    await db
+      .selectFrom('nodes')
+      .select(['id', 'name', 'version'])
+      .where('status', '=', 'online')
+      .orderBy('name')
+      .execute()
+  ).filter((n) => n.version && isNewer(v, n.version))
+
+/** What the updater of a node wrote down last. The daemon reports it as "<version> <state>: <message>". */
+export function updateState(checks: unknown) {
+  const c = Array.isArray(checks) ? checks.find((x) => x?.check === 'update') : null
+  const m = /^(\S+) (running|succeeded|failed|rolled_back): ?(.*)$/s.exec(String(c?.detail ?? ''))
+  return m && { to: m[1]!, state: m[2]!, message: m[3]! }
+}
+const nodeState = async (id: string) =>
+  updateState(await command(id, { case: 'diagnose', value: {} }, 30_000).catch(() => null))
+const gone = (e: unknown) => e instanceof ApiError && ['node_offline', 'update_manual'].includes(e.code)
+
+/** Updates one node after another. The first one that fails stops the others. */
+export const rollout = { poll: 5000, limit: 2 * 3_600_000 }
+defineJob('nodes.update', {
+  where: 'panel',
+  async run({ job, signal, progress, log }) {
+    const to = (job.input as { version: string }).version
+    const nodes = await outdatedNodes(to)
+    let done = 0
+    for (const n of nodes) {
+      // Whatever does not fit into the hours is left for the next night.
+      if (signal.aborted || (done && !inWindow(await getSetting('updates')))) break
+      await progress({ phase: 'updating', done, total: nodes.length })
+      const before = JSON.stringify(await nodeState(n.id))
+      try {
+        await requestNode(n.id, to)
+      } catch (e) {
+        if (!gone(e)) throw new JobError('node_update_failed', `${n.name}: ${(e as Error).message}`)
+        await log(`${n.name}: skipped, it is offline or was not installed with the installer`)
+        continue
+      }
+      await log(`${n.name}: ${n.version} → ${to}`)
+      const end = Date.now() + rollout.limit
+      let fresh = false
+      for (;;) {
+        await new Promise((r) => setTimeout(r, rollout.poll))
+        if (signal.aborted) return { updated: done }
+        if (Date.now() > end) throw new JobError('node_update_failed', `${n.name}: no answer`)
+        const s = await nodeState(n.id)
+        if (!s || s.to !== to) continue
+        // The result of an earlier attempt stays there until the updater starts.
+        fresh ||= s.state === 'running' || JSON.stringify(s) !== before
+        if (!fresh || s.state === 'running') continue
+        if (s.state !== 'succeeded') throw new JobError('node_update_failed', `${n.name}: ${s.message}`)
+        const now = await db.selectFrom('nodes').select('version').where('id', '=', n.id).executeTakeFirst()
+        if (!now || (now.version && !isNewer(to, now.version))) break
+      }
+      await log(`${n.name}: done`)
+      done++
+    }
+    return { updated: done }
+  },
+  async onDone(job, status) {
+    if (status === 'failed' && job.error_code !== 'interrupted')
+      await notifyAdmins('admin.settings.manage', {
+        kind: 'node.update.failed',
+        severity: 'critical',
+        params: { version: (job.input as { version: string }).version, reason: job.error_message ?? '' },
+        link: '/admin/system',
+      })
+  },
+})
+export async function updateNodes() {
+  const v = wantedDaemon()
+  if (!(await outdatedNodes(v)).length) return
+  // Runs already, or this version failed before. Then somebody has to look at it, or a newer version comes.
+  // After a run that went well, nodes that were left out get another chance the next night.
+  const stop = await db
+    .selectFrom('jobs')
+    .select('id')
+    .where('type', '=', 'nodes.update')
+    .where((e) =>
+      e.or([
+        e('status', 'in', ['queued', 'running', 'cancelling']),
+        e.and([
+          e.or([
+            e.and([e('status', '=', 'failed'), e('error_code', '!=', 'interrupted')]),
+            e.and([
+              e('status', 'in', ['succeeded', 'cancelled']),
+              e('created_at', '>', new Date(Date.now() - 20 * 3_600_000)),
+            ]),
+          ]),
+          e(sql`input->>'version'`, '=', v),
+        ]),
+      ]),
+    )
+    .executeTakeFirst()
+  if (stop) return
+  await enqueue({ type: 'nodes.update', concurrencyKey: 'nodes.update', input: { label: v, version: v } })
+}
+// Twice an hour, so nodes still get their turn after the panel in a window of one hour.
+defineCron('updates', '11,41 * * * *', async () => {
   const before = known?.stable?.version
   if (!config.releaseKey) return
   await checkReleases()
@@ -153,8 +270,7 @@ defineCron('updates', '41 * * * *', async () => {
       params: { version: next.version },
       link: '/admin/system',
     })
-  const hour = new Date().getHours()
-  if (!s.auto || (hour - s.windowStart + 24) % 24 >= s.windowHours) return
+  if (!s.auto || !inWindow(s)) return
   // The panel goes first. Nodes follow once it runs the new version, so both sides speak a protocol the other knows.
   if (next) {
     const last = await lastRun()
@@ -164,15 +280,7 @@ defineCron('updates', '41 * * * *', async () => {
       log.warn({ err: (err as Error).message }, 'automatic update not possible'),
     )
   }
-  for (const n of await db
-    .selectFrom('nodes')
-    .select(['id', 'version'])
-    .where('status', '=', 'online')
-    .execute())
-    if (n.version && isNewer(daemonVersion, n.version))
-      await requestNode(n.id, daemonVersion).catch((err) =>
-        log.warn({ node: n.id, err: (err as Error).message }, 'node was not updated'),
-      )
+  await updateNodes()
 })
 
 export default function system(app: FastifyInstance) {
@@ -317,6 +425,7 @@ export default function system(app: FastifyInstance) {
       error: z.string().nullable(),
       configured: z.boolean(),
       automatic: z.boolean(),
+      source: z.boolean(),
       last: z.any(),
       nodes: z.array(
         z.object({
@@ -335,9 +444,14 @@ export default function system(app: FastifyInstance) {
       error: known?.error ?? null,
       configured: !!config.releaseKey,
       automatic: canUpdate(),
+      source: !!commit,
       last: await lastRun(),
       nodes: (await db.selectFrom('nodes').select(['id', 'name', 'version']).orderBy('name').execute()).map(
-        (n) => ({ ...n, online: isOnline(n.id), outdated: !!n.version && isNewer(daemonVersion, n.version) }),
+        (n) => ({
+          ...n,
+          online: isOnline(n.id),
+          outdated: !!n.version && isNewer(wantedDaemon(), n.version),
+        }),
       ),
     }),
   })
@@ -368,12 +482,13 @@ export default function system(app: FastifyInstance) {
     status: 202,
     handler: async ({ actor, params }) => {
       const id = (params as any).nodeId
-      await requestNode(id, daemonVersion)
+      const to = wantedDaemon()
+      await requestNode(id, to)
       await audit(actor, {
         action: 'node.update',
         targetType: 'node',
         targetId: id,
-        changes: { to: version },
+        changes: { to },
       })
     },
   })

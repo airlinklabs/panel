@@ -5,10 +5,11 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 ## [Unreleased]
 
 - **Footer:** the panel, the login page and the public pages say that they run on Airlink, with links to its website and code. Turn it off under **Settings → Appearance**
+- **Automatic updates of nodes:** the daemon is updated by itself too when only its own code changed (channel `source`). Nodes really go one after another, and if one fails, the others wait and administrators are told
+- **Fixed:** administrators with the built-in role get notifications about the panel, for example new versions and failed backups of the panel
 - **Disks of a node:** the page Storage of the virtualization shows every disk and what it is used for. Free space in LVM, also in thin pools as on Proxmox, can be used as storage
 - **Join your Discord server:** whoever signs in with Discord can be added to a Discord server you choose. Off until you turn it on in the login service
 - **Documentation of the API:** examples for servers, files, the console and live events, a list of all requests and rights, and an example for every request. Requests for files and the console are now also described in `openapi.json`
-
 - **Accounts without a password:** whoever signs in with Discord or another service confirms deleting a server and other sensitive actions there. Until now the panel asked for a code from an authenticator app, even if none was set up
 - **Discord login with an authenticator:** the panel now asks for the code. Before, it went back to the login page without a word
 

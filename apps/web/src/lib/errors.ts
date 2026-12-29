@@ -255,6 +255,7 @@ const texts: Record<string, string> = {
     'This installation cannot change its own address. Use the commands from the documentation.',
   ),
   domain_not_found: msg('There is no DNS record for {domain} yet. New records can take a while to appear.'),
+  node_update_failed: msg('The node could not be updated.'),
   update_manual: msg('This installation cannot update itself. Use the commands from the documentation.'),
   update_key_missing: msg('Updates are not configured for this build.'),
   update_check_failed: msg('Looking for updates failed. {reason}'),

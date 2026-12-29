@@ -19,7 +19,11 @@ Airlink checks the signature of the release, builds this version, saves the pane
 
 ## Automatically
 
-Turn on **Install updates by itself** and choose the hours. The panel is updated first, then one node after another. If a node fails, the others wait.
+It is off after the installation. Under **Administration → Updates and backups → Automatic updates**, turn on **Install updates by itself** and choose the hours. By default that is from 3:00 to 6:00.
+
+The panel is updated first, then the daemon of one node after another. Nodes that do not fit into the hours follow the next night. If a node fails, it goes back to its old version, the others wait, and administrators get a notification. After you fixed the reason, run the task again under **Tasks**, or wait for the next version.
+
+Only machines set up with the installer can update themselves. Nodes that are offline are left out and follow the next night.
 
 ## Channels
 
@@ -40,7 +44,7 @@ sudo airlink update --channel source
 ```
 
 - The panel and the daemon come from [their](https://github.com/airlinklabs/panel) [repositories](https://github.com/airlinklabs/daemon) and count their versions separately. Each is only replaced when its own code changed.
-- If only the daemon changed, the panel does not announce it. `sudo airlink update` on the node installs it.
+- If only the daemon changed, only the nodes are updated. The panel shows this at the node and installs it by itself if automatic updates are on.
 - You get code that nobody has released yet, and there is no signature to check. You trust the repository and GitHub. For a server others depend on, use `stable`.
 - You can switch back with `--channel beta`. The next release that is newer than your version is then installed.
 

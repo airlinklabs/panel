@@ -3603,5 +3603,16 @@
  "{variables, plural, one {# setting} other {# settings}}, {images, plural, one {# runtime} other {# runtimes}}, format {format}": "{variables, plural, one {# Einstellung} other {# Einstellungen}}, {images, plural, one {# Laufzeit} other {# Laufzeiten}}, Format {format}",
  "{version} (does not fit this Airlink)": "{version} (passt nicht zu diesem Airlink)",
  "“{key}” is also set in line {line}. The last one counts.": "„{key}“ steht auch in Zeile {line}. Die letzte zählt.",
- "…": "…"
+ "…": "…",
+ "A node could not be updated to {version}": "Ein Node konnte nicht auf {version} aktualisiert werden",
+ "Chosen on the machine with airlink update --channel": "Wird auf der Maschine mit airlink update --channel gewählt",
+ "First the panel, then the daemon of one node after another. If a node fails, the others wait.": "Zuerst das Panel, dann der Daemon eines Nodes nach dem anderen. Schlägt ein Node fehl, warten die anderen.",
+ "It was not set up with the installer. Nodes that were are still updated.": "Es wurde nicht mit dem Installer eingerichtet. Nodes, bei denen das der Fall ist, werden trotzdem aktualisiert.",
+ "Newest code": "Neuester Code",
+ "Node update failed": "Update eines Nodes fehlgeschlagen",
+ "This panel cannot update itself": "Dieses Panel kann sich nicht selbst aktualisieren",
+ "Update nodes": "Nodes aktualisieren",
+ "Updating": "Aktualisieren",
+ "The node could not be updated.": "Der Node konnte nicht aktualisiert werden.",
+ "{reason} The other nodes keep their version.": "{reason} Die anderen Nodes behalten ihre Version."
 }
