@@ -10,6 +10,7 @@ import {
   siteFeatures,
   siteRanges,
   siteTypes,
+  usualPerDay,
 } from './shared.ts'
 
 interface Row {
@@ -33,7 +34,8 @@ export async function sites(h: Host) {
   const { ctx, q, no } = h
   /** One after the other, so nobody gets more than the node has. */
   const alone = lane()
-  let config: SiteConfig = { ...siteDefaults, ...(await ctx.kv.get<Partial<SiteConfig>>('sites')) }
+  const stored = await ctx.kv.get<Partial<SiteConfig>>('sites')
+  let config: SiteConfig = { ...siteDefaults, perDay: usualPerDay(stored), ...stored }
   const time = renewal(h, 'sites', 'server_id')
   const row = async (id: string) =>
     (await q<Row>('select * from sites where server_id = $1 and not trashed', [id]))[0]
@@ -167,7 +169,7 @@ export async function sites(h: Host) {
     return alone(async () => {
       if ((await mine(u.id)).length >= config.perUser) return no(req, 'siteOne')
       if (config.max && (await total()) >= config.max) return no(req, 'siteFull')
-      if (await h.often(u.id, 'site', config.perUser + 2)) return no(req, 'siteOften')
+      if (await h.often(u.id, 'site', config.perDay)) return no(req, 'siteOften')
       const size = config.memory * MiB
       const fit = (await nodes())
         .filter((n) => n.online && n.share - n.booked >= size)

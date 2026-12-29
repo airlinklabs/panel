@@ -404,6 +404,7 @@ function SitesForm({ d, load }: { d: AdminSites; load: () => Promise<unknown> })
             />
             <div style={grid(190)}>
               {num('perUser', t.sitePerUser)}
+              {num('perDay', t.sitePerDay, t.perDayHint)}
               {num('max', t.siteMax, t.zero)}
               {num('days', t.days, t.daysHint)}
             </div>

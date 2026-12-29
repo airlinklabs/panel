@@ -1596,6 +1596,7 @@ function Settings({ d, load, pages }: { d: AdminData; load: () => Promise<unknow
       <Panel title={t.queueTitle} description={t.queueHint}>
         <div style={grid(190)}>
           {num('perUser', t.perUser)}
+          {num('perDay', t.perDay, t.perDayHint)}
           {num('maxServers', t.maxServers, t.zero)}
           {num('slots', t.slots, t.zero)}
           {num('idleMinutes', t.idleMinutes)}

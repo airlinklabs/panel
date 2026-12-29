@@ -12,6 +12,7 @@ import {
   ranges,
   type Section,
   tools,
+  usualPerDay,
 } from './shared.ts'
 import { sites } from './sites.ts'
 import { vms } from './vms.ts'
@@ -197,6 +198,7 @@ const sections = (v: unknown): Section[] => {
 const joined = (old: Record<string, any> | null | undefined): Partial<Config> => {
   if (!old) return {}
   const { nodeId, ...stored } = old
+  stored.perDay ??= usualPerDay(stored)
   if (!('share' in stored)) {
     stored.share = 100
     stored.nodes = nodeId ? { [nodeId]: 100 } : null
@@ -474,6 +476,7 @@ export default definePlugin({
     // ── Websites and virtual machines ─────────────────────────────────────
     const creating = new Set<string>()
     const often = async (user: string, type: string, most: number) =>
+      most > 0 &&
       (
         await q("select 1 from created where user_id = $1 and type = $2 and at > now() - interval '1 day'", [
           user,
@@ -989,7 +992,7 @@ export default definePlugin({
       try {
         if ((await mine(u.id)).length >= config.perUser) return no(req, 'one')
         if (config.maxServers && (await count('true')) >= config.maxServers) return no(req, 'full')
-        if (await often(u.id, 'server', config.perUser + 2)) return no(req, 'often')
+        if (await often(u.id, 'server', config.perDay)) return no(req, 'often')
         const { ask } = await egg(image)
         const given = req.body?.variables ?? {}
         // The node where free servers have booked the smallest part of what they may use comes first.

@@ -1,6 +1,14 @@
 import type { PluginRequest } from '@airlink/plugin-sdk'
 import { bad, entries, type Host, lane, MiB, percent, renewal, simple, strings } from './host.ts'
-import { type AdminVms, type MyVm, type VmConfig, type VmInfo, vmDefaults, vmRanges } from './shared.ts'
+import {
+  type AdminVms,
+  type MyVm,
+  usualPerDay,
+  type VmConfig,
+  type VmInfo,
+  vmDefaults,
+  vmRanges,
+} from './shared.ts'
 
 interface Row {
   vm_id: string
@@ -59,7 +67,8 @@ export async function vms(h: Host) {
   const alone = lane()
   /** Creating takes longer and must not hold up the queue. */
   const making = lane()
-  let config: VmConfig = { ...vmDefaults, ...(await ctx.kv.get<Partial<VmConfig>>('vms')) }
+  const stored = await ctx.kv.get<Partial<VmConfig>>('vms')
+  let config: VmConfig = { ...vmDefaults, perDay: usualPerDay(stored), ...stored }
   const time = renewal(h, 'vms', 'vm_id')
   const row = async (id: string) => (await q<Row>('select * from vms where vm_id = $1', [id]))[0]
   const mine = (user: string) =>
@@ -314,7 +323,7 @@ export async function vms(h: Host) {
     return making(async () => {
       if ((await mine(u.id)).length >= config.perUser) return no(req, 'vmOne')
       if (config.max && (await count('true')) >= config.max) return no(req, 'vmFull')
-      if (await h.often(u.id, 'vm', config.perUser + 2)) return no(req, 'vmOften')
+      if (await h.often(u.id, 'vm', config.perDay)) return no(req, 'vmOften')
       const booked = new Map(
         (await q<{ node_id: string; sum: string }>('select node_id, sum(memory) from vms group by 1')).map(
           (x) => [x.node_id, Number(x.sum)],

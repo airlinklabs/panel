@@ -20,6 +20,7 @@ export interface Host {
     blocked: boolean,
   ): Promise<string | null>
   /** Whether someone created too many in one day. Deleted ones count. */
+  /** Whether someone already created `most` of them in 24 hours. 0: never. */
   often(user: string, type: string, most: number): Promise<boolean>
   created(user: string, type: string): Promise<unknown>
   block(): boolean

@@ -39,6 +39,8 @@ export interface Config extends Pages {
   maxServers: number
   /** For each account. */
   perUser: number
+  /** How many one account can create in 24 hours. 0: no limit. */
+  perDay: number
   idleMinutes: number
   unknownMinutes: number
   maxHours: number
@@ -135,6 +137,7 @@ export const defaults: Config = {
   slots: 0,
   maxServers: 0,
   perUser: 1,
+  perDay: 3,
   idleMinutes: 5,
   unknownMinutes: 60,
   maxHours: 0,
@@ -154,6 +157,8 @@ export const defaults: Config = {
   block: true,
   programs: '',
 }
+/** Before this was a setting, everyone could create two more in a day than they can have. */
+export const usualPerDay = (stored: { perUser?: number } | null | undefined) => (stored?.perUser ?? 1) + 2
 /** Lowest and highest value of every number. */
 export const ranges = {
   slots: [0, 10_000],
@@ -161,6 +166,7 @@ export const ranges = {
   othersShare: [1, 1000],
   maxServers: [0, 100_000],
   perUser: [1, 100],
+  perDay: [0, 1000],
   idleMinutes: [1, 1440],
   unknownMinutes: [1, 10_080],
   maxHours: [0, 720],
@@ -257,6 +263,7 @@ export interface SiteConfig {
   domainId: string
   types: SiteType[]
   perUser: number
+  perDay: number
   max: number
   /** Percent of the memory of each node that websites may book together. Null: every node, with `share`. */
   nodes: Record<string, number> | null
@@ -290,6 +297,7 @@ export const siteDefaults: SiteConfig = {
   domainId: '',
   types: ['static', 'build', 'php', 'wordpress'],
   perUser: 1,
+  perDay: 3,
   max: 0,
   nodes: null,
   share: 20,
@@ -305,6 +313,7 @@ export const siteRanges = {
   databases: [0, 100],
   domains: [0, 100],
   perUser: [1, 100],
+  perDay: [0, 1000],
   max: [0, 100_000],
   share: [1, 1000],
   days: [0, 3650],
@@ -358,6 +367,7 @@ export interface VmConfig {
   forwards: number
   images: string[]
   perUser: number
+  perDay: number
   max: number
   slots: number
   nodes: Record<string, VmNode>
@@ -384,6 +394,7 @@ export const vmDefaults: VmConfig = {
   forwards: 4,
   images: [],
   perUser: 1,
+  perDay: 3,
   max: 0,
   slots: 0,
   nodes: {},
@@ -405,6 +416,7 @@ export const vmRanges = {
   backups: [0, 1000],
   forwards: [0, 1000],
   perUser: [1, 100],
+  perDay: [0, 1000],
   max: [0, 100_000],
   slots: [0, 10_000],
   maxHours: [0, 8760],

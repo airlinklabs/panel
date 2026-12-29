@@ -288,6 +288,7 @@ function VmsForm({ d, load }: { d: AdminVms; load: () => Promise<unknown> }) {
             <Toggle checked={c.open} onChange={(open) => set({ open })} label={t.vmOpen} hint={t.openHint} />
             <div style={grid(190)}>
               {num('perUser', t.vmPerUser)}
+              {num('perDay', t.vmPerDay, t.perDayHint)}
               {num('max', t.vmMax, t.zero)}
               {num('slots', t.vmSlots, t.zero)}
               {num('maxHours', t.vmMaxHours, t.vmMaxHoursHint)}

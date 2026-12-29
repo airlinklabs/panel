@@ -75,17 +75,18 @@ All other servers have no queue. They start at once, even when a node has promis
 
 Under **Free hosting → Websites**, turn on **Offer free websites** and click **Save**. Websites are always online, so there is no queue. Each one books its memory on a node for good. When no node has room, nobody can create another one.
 
-| Setting                              | What it does                                                                                          |
-| :----------------------------------- | :---------------------------------------------------------------------------------------------------- |
-| **Websites for each account**        | 1 if you do not change it                                                                             |
-| **Websites in total**                | 0 means no limit                                                                                      |
-| **Days until people have to extend** | See [Renewal](#renewal)                                                                               |
-| **Allowed kinds**                    | Static pages, React and similar, PHP and WordPress. Node.js and Python run own programs and start off |
-| **Fixed size**                       | Memory, storage, processor, backups and databases                                                     |
-| **Domain for new websites**          | One of your [connected domains](/panel/websites/#domains). People choose the name in front of it      |
-| **Domains for each website**         | The first one counts too                                                                              |
-| **Nodes for free websites**          | How much of the memory of each node they may book. This is on top of the part for free servers        |
-| **Available features**               | The same as for servers. The terminal starts off                                                      |
+| Setting                                 | What it does                                                                                          |
+| :-------------------------------------- | :---------------------------------------------------------------------------------------------------- |
+| **Websites for each account**           | 1 if you do not change it                                                                             |
+| **New websites a day for each account** | 3 within 24 hours if you do not change it. Deleted ones count too. 0 means no limit                   |
+| **Websites in total**                   | 0 means no limit                                                                                      |
+| **Days until people have to extend**    | See [Renewal](#renewal)                                                                               |
+| **Allowed kinds**                       | Static pages, React and similar, PHP and WordPress. Node.js and Python run own programs and start off |
+| **Fixed size**                          | Memory, storage, processor, backups and databases                                                     |
+| **Domain for new websites**             | One of your [connected domains](/panel/websites/#domains). People choose the name in front of it      |
+| **Domains for each website**            | The first one counts too                                                                              |
+| **Nodes for free websites**             | How much of the memory of each node they may book. This is on top of the part for free servers        |
+| **Available features**                  | The same as for servers. The terminal starts off                                                      |
 
 People enter a name, an address and, if they like, a Git repository. Everything else is on the page of the website, the same as for [other websites](/panel/websites/). They cannot take names that you reserved for a domain, and have to prove that a domain of their own belongs to them.
 
@@ -141,7 +142,7 @@ A miner inside of a Minecraft plugin runs in the same program as the game. Only 
 ## Good to know
 
 - Changes of the size, backups, databases and ports are for new servers. **Use for existing servers too** changes the others. Websites and machines have the same button. Machines without IPv4 get it there too, with ports, and use it after their next start. The storage of a machine never changes.
-- In 24 hours, someone can create two more servers than they can have, so 3 with one server for each account. Deleted ones count. The same is true for websites and machines.
+- In 24 hours, someone can create 3 servers, 3 websites and 3 machines. Deleted ones count. Change it with **New servers a day for each account** and the same field for websites and machines. 0 means no limit.
 - A deleted virtual machine is gone for good, and so are its backups.
 - People can bring back the server they deleted for as long as the panel keeps deleted servers. Only administrators can bring back one that an administrator deleted.
 - If you turn the plugin off, everything stays and can be started without a queue.
