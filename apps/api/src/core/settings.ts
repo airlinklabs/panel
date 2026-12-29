@@ -19,6 +19,7 @@ export const settingGroups = {
   }),
   branding: z.object({
     logoUrl: z.string().default(''),
+    faviconUrl: z.string().default(''),
     brandColor: z
       .string()
       .regex(/^(#[0-9a-f]{6})?$/i)

@@ -152,6 +152,36 @@ test('the footer about Airlink can be turned off', async ({ page: p }) => {
   }
   w.check()
 })
+test('the panel can have its own favicon', async ({ page: p }) => {
+  const w = watch(p)
+  await p.goto('/admin/settings/look')
+  const icon = p.locator('link[rel=icon]')
+  const pick = p.getByRole('button', { name: 'Change favicon' })
+  await expect(icon).toHaveAttribute('href', '/icon.svg')
+  await pick.click()
+  const chooser = p.waitForEvent('filechooser')
+  await p.getByRole('menuitem', { name: 'Choose an image' }).click()
+  await (await chooser).setFiles({
+    name: 'icon.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="red"/></svg>',
+    ),
+  })
+  await expect(pick.locator('img')).toHaveAttribute('src', /\/pictures\//)
+  await p.getByRole('button', { name: 'Save' }).first().click()
+  await expect(icon).toHaveAttribute('href', /\/pictures\//)
+  await p.reload()
+  await expect(icon).toHaveAttribute('href', /\/pictures\//)
+  expect((await p.request.get((await icon.getAttribute('href'))!)).headers()['content-type']).toBe(
+    'image/png',
+  )
+  await pick.click()
+  await p.getByRole('menuitem', { name: 'Remove' }).click()
+  await p.getByRole('button', { name: 'Save' }).first().click()
+  await expect(icon).toHaveAttribute('href', '/icon.svg')
+  w.check()
+})
 test('webhooks are signed', async ({ page: p }) => {
   let got: { head: string; body: string } | undefined
   const srv = createServer((q, r) => {

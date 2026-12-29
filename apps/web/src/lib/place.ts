@@ -1,4 +1,4 @@
-import { createBrowserHistory, createMemoryHistory } from '@tanstack/react-router'
+import { createBrowserHistory, createMemoryHistory, useMatch } from '@tanstack/react-router'
 
 /**
  * Where the panel is. A demo inside a page of someone else cannot change the address there, so it keeps its place in memory.
@@ -18,6 +18,22 @@ export const place = {
   },
   get search() {
     return history.location.search
+  },
+}
+/**
+ * What is behind the `?` of the page that is open. Pages that lead to themselves with something else there need this:
+ * `place` alone does not draw them again.
+ */
+export const useQuery = () =>
+  new URLSearchParams(useMatch({ strict: false, select: (m) => m.search as Record<string, string> }) as any)
+/** Everything behind the `?` is text. The router would make a number of a folder called 2024. */
+export const query = {
+  parseSearch: (s: string): Record<string, string> => Object.fromEntries(new URLSearchParams(s)),
+  stringifySearch: (o: Record<string, unknown>) => {
+    const s = new URLSearchParams(
+      Object.entries(o).flatMap(([k, v]) => (v === undefined || v === null ? [] : [[k, String(v)]])),
+    ).toString()
+    return s && `?${s}`
   },
 }
 /** Leaves with a full reload. */

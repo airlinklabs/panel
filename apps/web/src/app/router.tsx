@@ -7,7 +7,7 @@ import {
   Outlet,
 } from '@tanstack/react-router'
 import { t } from '../lib/i18n.ts'
-import { history, place } from '../lib/place.ts'
+import { history, place, query } from '../lib/place.ts'
 import { reserve } from '../lib/plugin-path.ts'
 import { Button, EmptyState } from '../ui/core.tsx'
 import { AdminFrame } from './admin-nav.tsx'
@@ -222,6 +222,7 @@ const tree = root.addChildren([
 ])
 export const router = createRouter({
   history,
+  ...query,
   routeTree: tree as any,
   defaultPreload: 'intent',
   scrollRestoration: true,

@@ -20,6 +20,8 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 - **Change and delete single ports of a node:** also when a server or a virtual machine uses them. It keeps the port under the new number, and a Minecraft subdomain follows
 - **Fixed:** some pages could be scrolled far below their content, for example those with a long table
 - **New nodes start with 20 ports:** no other node has the same ones, so nodes can share one address
+- **Fixed:** folders and files open when you click on their name, and the path and **Up** in the file manager work again. A double click next to the name works too, because the bar for chosen files is now below the list and no longer moves it. Folders with a number as name, such as `2024`, open too
+- **Favicon:** choose the icon in the tab of the browser next to the logo, under **Settings → Appearance**
 - **Footer:** the panel, the login page and the public pages say that they run on Airlink, with links to its website and code. Turn it off under **Settings → Appearance**
 - **Automatic updates of nodes:** the daemon is updated by itself too when only its own code changed (channel `source`). Nodes really go one after another, and if one fails, the others wait and administrators are told
 - **Fixed:** administrators with the built-in role get notifications about the panel, for example new versions and failed backups of the panel

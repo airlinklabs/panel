@@ -175,24 +175,41 @@ function Section({ name, s }: { name: string; s: Settings }) {
           <Group s={s} name="branding" title={t('Branding')}>
             {(g, set) => (
               <>
-                <Field
-                  label={t('Logo')}
-                  optional
-                  hint={t('An image with a transparent background fits best.')}
-                >
-                  <ImagePick
-                    label={t('Change logo')}
-                    value={g.logoUrl || null}
-                    link
-                    fit="contain"
-                    size={[512, 256]}
-                    onChange={(logoUrl) => set({ logoUrl })}
-                    className="h-16 w-32 p-2"
-                    imageClass="object-contain"
+                <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+                  <Field
+                    label={t('Logo')}
+                    optional
+                    hint={t('An image with a transparent background fits best.')}
                   >
-                    <Logo />
-                  </ImagePick>
-                </Field>
+                    <ImagePick
+                      label={t('Change logo')}
+                      value={g.logoUrl || null}
+                      link
+                      fit="contain"
+                      size={[512, 256]}
+                      onChange={(logoUrl) => set({ logoUrl })}
+                      className="h-16 w-32 p-2"
+                      imageClass="object-contain"
+                    >
+                      <Logo />
+                    </ImagePick>
+                  </Field>
+                  <Field label={t('Favicon')} optional hint={t('The small icon in the tab of the browser.')}>
+                    <ImagePick
+                      label={t('Change favicon')}
+                      value={g.faviconUrl || null}
+                      link
+                      fit="contain"
+                      type="image/png"
+                      size={[192, 192]}
+                      onChange={(faviconUrl) => set({ faviconUrl })}
+                      className="size-16 p-3"
+                      imageClass="object-contain"
+                    >
+                      <img src="/icon.svg" alt="" className="size-full object-contain" />
+                    </ImagePick>
+                  </Field>
+                </div>
                 <Field
                   label={t('Color')}
                   optional

@@ -878,6 +878,9 @@
             "logoUrl": {
              "type": "string"
             },
+            "faviconUrl": {
+             "type": "string"
+            },
             "brandColor": {
              "type": "string"
             },
@@ -890,6 +893,7 @@
            },
            "required": [
             "logoUrl",
+            "faviconUrl",
             "brandColor",
             "loginBackground",
             "footer"

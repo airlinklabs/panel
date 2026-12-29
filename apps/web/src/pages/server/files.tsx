@@ -51,7 +51,7 @@ import {
 } from '../../lib/files.ts'
 import { ago, bytes, dateTime, number } from '../../lib/format.ts'
 import { t } from '../../lib/i18n.ts'
-import { dragLink, place } from '../../lib/place.ts'
+import { dragLink, useQuery } from '../../lib/place.ts'
 import {
   Button,
   Checkbox,
@@ -112,10 +112,32 @@ const Icon = ({ e }: { e: Pick<Entry, 'name' | 'kind'> }) => {
   )
 }
 
+/**
+ * The bar for chosen files. It floats below the list, because above it, it would push the rows away between the two
+ * clicks of a double click. For the same reason it lets clicks through until a double click is over.
+ */
+function Chosen({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const x = setTimeout(() => setReady(true), 500)
+    return () => clearTimeout(x)
+  }, [])
+  return (
+    <div
+      className={clsx(
+        'panel sticky bottom-3 z-10 flex flex-wrap items-center gap-1 px-3 py-1.5 shadow-float max-md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))]',
+        !ready && 'pointer-events-none',
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
 export default function Files() {
   const s = useServer()
   const go = useNavigate()
-  const sp = new URLSearchParams(place.search)
+  const sp = useQuery()
   const path = sp.get('path') ?? ''
   const file = sp.get('file')
   const [write, del] = [s.can('server.files.write'), s.can('server.files.delete')]
@@ -587,77 +609,6 @@ export default function Files() {
           ]}
         />
       </div>
-      {names.length > 0 && (
-        <div className="panel flex flex-wrap items-center gap-1 px-3 py-1.5">
-          <span className="me-auto">
-            {t('{n, plural, one {# item} other {# items}} selected', { n: names.length })}{' '}
-            <span className="text-dim">
-              {bytes(sel.reduce((n, e) => n + (e.kind === 'dir' ? 0 : e.size), 0))}
-            </span>
-          </span>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<Download className="size-4" />}
-            onClick={() =>
-              void files
-                .download(
-                  s.id,
-                  sel.length === 1 && sel[0]!.kind !== 'dir'
-                    ? { path: join(path, sel[0]!.name) }
-                    : { root: path, paths: names },
-                )
-                .catch(toastError)
-            }
-          >
-            {t('Download')}
-          </Button>
-          {write && (
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<Scissors className="size-4" />}
-                onClick={() => hold(names, true)}
-              >
-                {t('Cut')}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<Copy className="size-4" />}
-                onClick={() => hold(names, false)}
-              >
-                {t('Copy')}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<Archive className="size-4" />}
-                onClick={() => setAsk({ kind: 'archive' })}
-              >
-                {t('Archive')}
-              </Button>
-            </>
-          )}
-          {del && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Trash2 className="size-4" />}
-              onClick={() => void remove(names)}
-            >
-              {t('Delete')}
-            </Button>
-          )}
-          <IconButton
-            size="sm"
-            label={t('Clear selection')}
-            icon={<X className="size-4" />}
-            onClick={() => setPicked(new Set())}
-          />
-        </div>
-      )}
       {deep !== 'here' && needle ? (
         <div className="panel">
           <Load
@@ -870,6 +821,77 @@ export default function Files() {
             </div>
           )}
         </div>
+      )}
+      {names.length > 0 && (
+        <Chosen>
+          <span className="me-auto">
+            {t('{n, plural, one {# item} other {# items}} selected', { n: names.length })}{' '}
+            <span className="text-dim">
+              {bytes(sel.reduce((n, e) => n + (e.kind === 'dir' ? 0 : e.size), 0))}
+            </span>
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Download className="size-4" />}
+            onClick={() =>
+              void files
+                .download(
+                  s.id,
+                  sel.length === 1 && sel[0]!.kind !== 'dir'
+                    ? { path: join(path, sel[0]!.name) }
+                    : { root: path, paths: names },
+                )
+                .catch(toastError)
+            }
+          >
+            {t('Download')}
+          </Button>
+          {write && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Scissors className="size-4" />}
+                onClick={() => hold(names, true)}
+              >
+                {t('Cut')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Copy className="size-4" />}
+                onClick={() => hold(names, false)}
+              >
+                {t('Copy')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Archive className="size-4" />}
+                onClick={() => setAsk({ kind: 'archive' })}
+              >
+                {t('Archive')}
+              </Button>
+            </>
+          )}
+          {del && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Trash2 className="size-4" />}
+              onClick={() => void remove(names)}
+            >
+              {t('Delete')}
+            </Button>
+          )}
+          <IconButton
+            size="sm"
+            label={t('Clear selection')}
+            icon={<X className="size-4" />}
+            onClick={() => setPicked(new Set())}
+          />
+        </Chosen>
       )}
       {setup && <NativeSetup onClose={() => setSetup(false)} />}
       {ask && (

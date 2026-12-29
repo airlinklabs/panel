@@ -3,7 +3,7 @@ import { Download } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo } from 'react'
 import { api, useApi } from '../lib/api.ts'
 import { t } from '../lib/i18n.ts'
-import { go, place } from '../lib/place.ts'
+import { go, useQuery } from '../lib/place.ts'
 import { ServerContext } from '../pages/server/context.tsx'
 import {
   Button,
@@ -157,7 +157,7 @@ export function ServerWindow() {
     const set = new Set(s?.permissions ?? [])
     return (p: string) => set.has(p)
   }, [s?.permissions])
-  const file = new URLSearchParams(place.search).get('file') ?? ''
+  const file = useQuery().get('file') ?? ''
   const open = (f: string) =>
     void nav({ to: `/window/${server}/edit`, search: { file: f } as any, replace: true })
   useEffect(() => {

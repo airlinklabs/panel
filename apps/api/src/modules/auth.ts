@@ -400,6 +400,7 @@ export default function auth(app: FastifyInstance) {
       captcha: z.object({ kind: z.string(), siteKey: z.string() }).nullable(),
       branding: z.object({
         logoUrl: z.string(),
+        faviconUrl: z.string(),
         brandColor: z.string(),
         loginBackground: z.string(),
         footer: z.boolean(),

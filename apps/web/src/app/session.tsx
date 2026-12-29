@@ -31,7 +31,13 @@ export interface Appearance {
   locale: string
   timezone: string
   legal: Record<string, string>
-  branding: { logoUrl: string; brandColor: string; loginBackground: string; footer: boolean }
+  branding: {
+    logoUrl: string
+    faviconUrl: string
+    brandColor: string
+    loginBackground: string
+    footer: boolean
+  }
   features: Record<string, boolean>
   statuspage: boolean
   selfService: boolean
@@ -62,6 +68,11 @@ export async function loadLook() {
   ])
   document.documentElement.dataset.name = look.name
   applyTokens(look.theme, look.branding.brandColor)
+  const icon = document.querySelector<HTMLLinkElement>('link[rel=icon]')
+  if (icon) {
+    icon.type = look.branding.faviconUrl ? '' : 'image/svg+xml'
+    icon.href = look.branding.faviconUrl || '/icon.svg'
+  }
   if (look.safeMode || new URLSearchParams(place.search).has('safe')) dropParts()
   else
     await loadParts(look.theme?.components).catch((e) => {

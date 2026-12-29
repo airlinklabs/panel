@@ -8686,6 +8686,7 @@ export interface operations {
                         } | null;
                         branding: {
                             logoUrl: string;
+                            faviconUrl: string;
                             brandColor: string;
                             loginBackground: string;
                             footer: boolean;
