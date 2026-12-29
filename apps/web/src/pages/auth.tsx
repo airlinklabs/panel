@@ -2,6 +2,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ContinueWith } from '../app/brands.tsx'
 import { tellConfirmed } from '../app/elevate.tsx'
+import { PoweredBy } from '../app/footer.tsx'
 import { passkeysPossible, signWithPasskey } from '../app/passkey.ts'
 import { signedIn, useConfig, useLook, useMaybeMe } from '../app/session.tsx'
 import picture from '../assets/login.webp'
@@ -66,6 +67,7 @@ function Frame({ title, hint, children }: { title: string; hint?: ReactNode; chi
               {t('Status')}
             </Link>
           )}
+          <PoweredBy />
           <Select
             aria-label={t('Language')}
             className="ms-auto w-36"

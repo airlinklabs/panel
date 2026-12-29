@@ -883,12 +883,16 @@
             },
             "loginBackground": {
              "type": "string"
+            },
+            "footer": {
+             "type": "boolean"
             }
            },
            "required": [
             "logoUrl",
             "brandColor",
-            "loginBackground"
+            "loginBackground",
+            "footer"
            ],
            "additionalProperties": false
           },

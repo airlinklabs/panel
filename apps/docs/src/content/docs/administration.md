@@ -38,6 +38,12 @@ Deleted servers can be restored for a day, in this list or from the bell of thei
 
 [Websites](../websites/) and [virtual machines](../virtual-machines/) have their own lists under **Administration**, which work in the same way. Only administrators create them, unless you offer free ones with the plugin [Free hosting](../free-hosting/). A deleted virtual machine cannot be restored.
 
+## Appearance
+
+Under **Settings → Appearance** you choose the logo, the color of the main buttons and the background of the login page. [Themes](../themes/) change more.
+
+A small footer tells people that the panel runs on Airlink. It is on by default. Turn off **Show a footer about Airlink** to hide it everywhere: in the panel, on the login page, on public pages of plugins and on the status page.
+
 ## Alerts
 
 Under **Alerts** you say when you want to know something: a node is offline, a disk is almost full, a server uses its CPU for hours, backups or tasks fail. **Notifications** in your account decide how it reaches you.

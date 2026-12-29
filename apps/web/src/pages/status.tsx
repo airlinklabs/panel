@@ -1,4 +1,5 @@
 import { useParams } from '@tanstack/react-router'
+import { PoweredBy } from '../app/footer.tsx'
 import { Markdown } from '../app/markdown.tsx'
 import { useLook } from '../app/session.tsx'
 import { type Result, useApi } from '../lib/api.ts'
@@ -26,6 +27,9 @@ const Page = ({ title, children }: { title: string; children: React.ReactNode })
         <h1>{title}</h1>
       </header>
       {children}
+      <p className="text-sm text-dim empty:hidden">
+        <PoweredBy />
+      </p>
     </main>
   )
 }

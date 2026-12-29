@@ -23,6 +23,7 @@ export const settingGroups = {
       .regex(/^(#[0-9a-f]{6})?$/i)
       .default(''),
     loginBackground: z.string().default(''),
+    footer: z.boolean().default(true),
   }),
   registration: z.object({
     enabled: z.boolean().default(false),

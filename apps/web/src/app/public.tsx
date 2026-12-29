@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { getLocale, languages, setLocale, t, useLocale } from '../lib/i18n.ts'
 import { go, place } from '../lib/place.ts'
 import { EmptyState, LinkButton, Logo, Select } from '../ui/core.tsx'
+import { PoweredBy } from './footer.tsx'
 import { PluginPage } from './plugins.tsx'
 import { label, useConfig, useLook, useMaybeMe } from './session.tsx'
 
@@ -82,6 +83,7 @@ export function PublicPage() {
               {t('Status')}
             </Link>
           )}
+          <PoweredBy />
           <Select
             aria-label={t('Language')}
             className="ms-auto w-36"

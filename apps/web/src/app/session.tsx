@@ -31,7 +31,7 @@ export interface Appearance {
   locale: string
   timezone: string
   legal: Record<string, string>
-  branding: { logoUrl: string; brandColor: string; loginBackground: string }
+  branding: { logoUrl: string; brandColor: string; loginBackground: string; footer: boolean }
   features: Record<string, boolean>
   statuspage: boolean
   selfService: boolean

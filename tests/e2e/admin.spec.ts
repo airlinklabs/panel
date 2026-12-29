@@ -139,6 +139,19 @@ test('settings are saved', async ({ page: p }) => {
   await expect.poll(async () => JSON.stringify(await api(p)('GET', '/auth/config'))).toContain(old)
   w.check()
 })
+test('the footer about Airlink can be turned off', async ({ page: p }) => {
+  const w = watch(p)
+  await p.goto('/admin/settings/look')
+  const footer = p.getByText('This panel runs on Airlink', { exact: false })
+  const toggle = p.getByLabel('Show a footer about Airlink')
+  await expect(footer).toBeVisible()
+  for (const visible of [false, true]) {
+    await toggle.click()
+    await p.getByRole('button', { name: 'Save' }).first().click()
+    await expect(footer).toBeVisible({ visible })
+  }
+  w.check()
+})
 test('webhooks are signed', async ({ page: p }) => {
   let got: { head: string; body: string } | undefined
   const srv = createServer((q, r) => {

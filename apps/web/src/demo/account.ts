@@ -38,7 +38,7 @@ on('PATCH /account', (c) => {
 })
 const name = 'Airlink Demo'
 const legal = { terms: '', privacy: '', imprint: '' }
-const branding = { logoUrl: '', brandColor: '', loginBackground: '' }
+const branding = { logoUrl: '', brandColor: '', loginBackground: '', footer: true }
 get('/auth/config', () => ({
   name,
   version: '3.0.0',

@@ -4,6 +4,7 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 
 ## [Unreleased]
 
+- **Footer:** the panel, the login page and the public pages say that they run on Airlink, with links to its website and code. Turn it off under **Settings → Appearance**
 - **Disks of a node:** the page Storage of the virtualization shows every disk and what it is used for. Free space in LVM, also in thin pools as on Proxmox, can be used as storage
 - **Join your Discord server:** whoever signs in with Discord can be added to a Discord server you choose. Off until you turn it on in the login service
 - **Documentation of the API:** examples for servers, files, the console and live events, a list of all requests and rights, and an example for every request. Requests for files and the console are now also described in `openapi.json`

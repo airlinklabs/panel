@@ -398,7 +398,12 @@ export default function auth(app: FastifyInstance) {
       locale: z.string(),
       safeMode: z.boolean(),
       captcha: z.object({ kind: z.string(), siteKey: z.string() }).nullable(),
-      branding: z.object({ logoUrl: z.string(), brandColor: z.string(), loginBackground: z.string() }),
+      branding: z.object({
+        logoUrl: z.string(),
+        brandColor: z.string(),
+        loginBackground: z.string(),
+        footer: z.boolean(),
+      }),
       legal: z.object({ terms: z.string(), privacy: z.string(), imprint: z.string() }),
       providers: z.array(z.object({ slug: z.string(), name: z.string(), kind: z.string() })),
       features: z.record(z.string(), z.boolean()),

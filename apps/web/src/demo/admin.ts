@@ -724,7 +724,7 @@ const settings: Result<'/admin/settings'> = {
       timezone: 'UTC',
       legal: { terms: '', privacy: '', imprint: '' },
     },
-    branding: { logoUrl: '', brandColor: '', loginBackground: '' },
+    branding: { logoUrl: '', brandColor: '', loginBackground: '', footer: true },
     registration: { enabled: true, verifyEmail: true, defaultQuota: quota },
     security: {
       require2fa: 'none',

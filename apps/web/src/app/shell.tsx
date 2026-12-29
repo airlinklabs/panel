@@ -79,6 +79,7 @@ import {
 } from '../ui/core.tsx'
 import { Avatar } from './avatar.tsx'
 import { Elevate } from './elevate.tsx'
+import { AirlinkFooter } from './footer.tsx'
 import { TaskButton, TaskTray } from './jobs.tsx'
 import { notificationText } from './notifications.ts'
 import { useTabs } from './plugins.tsx'
@@ -1093,17 +1094,19 @@ export function Shell() {
       {TShell ? (
         <TShell sidebar={side} topbar={top} banner={<Banners />}>
           <main id="main">{page}</main>
+          <AirlinkFooter className="mt-6 py-4 max-md:pb-20" />
         </TShell>
       ) : (
         <div className={clsx(!topNav && 'md:grid md:grid-cols-[var(--sidebar)_minmax(0,1fr)]')}>
           {!topNav && side}
-          <div className="min-w-0">
+          <div className="flex min-h-dvh min-w-0 flex-col">
             {top}
             <main
               id="main"
               tabIndex={-1}
               className={clsx(
-                'w-full px-8 pt-7 pb-24 outline-none max-md:px-4 max-md:pt-4 max-md:pb-32',
+                'w-full flex-1 px-8 pt-7 outline-none max-md:px-4 max-md:pt-4',
+                look.branding.footer ? 'pb-10' : 'pb-24 max-md:pb-32',
                 layout.width === 'centered' ? 'mx-auto max-w-5xl' : '',
               )}
             >
@@ -1120,6 +1123,7 @@ export function Shell() {
               )}
               {page}
             </main>
+            <AirlinkFooter className="px-8 py-4 max-md:px-4 max-md:pb-32" />
           </div>
         </div>
       )}

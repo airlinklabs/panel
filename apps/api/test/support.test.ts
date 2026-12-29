@@ -113,3 +113,14 @@ it('keeps folders and favorites per user', async () => {
     ).body.map((r: any) => r.ok),
   ).toEqual([false, false])
 })
+
+it('shows the footer about Airlink until an administrator turns it off', async () => {
+  const footer = async () => {
+    const [config, look] = [await a.call('GET', '/auth/config'), await a.call('GET', '/appearance')]
+    return [config.body.branding.footer, look.body.branding.footer]
+  }
+  expect(await footer()).toEqual([true, true])
+  expect((await a.call('PATCH', '/admin/settings/branding', { footer: false })).status).toBe(403)
+  expect((await staff.call('PATCH', '/admin/settings/branding', { footer: false })).status).toBeLessThan(300)
+  expect(await footer()).toEqual([false, false])
+})

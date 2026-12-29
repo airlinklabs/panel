@@ -8498,6 +8498,7 @@ export interface operations {
                             logoUrl: string;
                             brandColor: string;
                             loginBackground: string;
+                            footer: boolean;
                         };
                         legal: {
                             terms: string;

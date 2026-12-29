@@ -81,6 +81,7 @@ export const places: Place[] = [
   p(`${S}/look`, msg('Logo'), 'icon picture brand favicon bild'),
   p(`${S}/look`, msg('Color'), 'accent colour design akzent farbe'),
   p(`${S}/look`, msg('Background of the login page'), 'wallpaper image sign in bild anmeldeseite'),
+  p(`${S}/look`, msg('Show a footer about Airlink'), 'powered by credits copyright fusszeile hinweis'),
   p(`${S}/look`, msg('Theme'), 'design css skin dark light dunkel hell'),
   p(`${S}/accounts`, msg('Accounts'), 'users registration konten'),
   p(

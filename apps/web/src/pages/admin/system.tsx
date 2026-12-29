@@ -209,6 +209,12 @@ function Section({ name, s }: { name: string; s: Settings }) {
                     <img src={picture} alt="" className="size-full object-cover" />
                   </ImagePick>
                 </Field>
+                <Toggle
+                  label={t('Show a footer about Airlink')}
+                  hint={t('At the bottom of the panel, the login page and the public pages.')}
+                  checked={g.footer}
+                  onChange={(footer) => set({ footer })}
+                />
               </>
             )}
           </Group>
