@@ -15,6 +15,7 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 - **Documentation of the API:** examples for servers, files, the console and live events, a list of all requests and rights, and an example for every request. Requests for files and the console are now also described in `openapi.json`
 - **Accounts without a password:** whoever signs in with Discord or another service confirms deleting a server and other sensitive actions there. Until now the panel asked for a code from an authenticator app, even if none was set up
 - **Discord login with an authenticator:** the panel now asks for the code. Before, it went back to the login page without a word
+- **WireGuard installs itself:** a tunnel can be added to a node without WireGuard. The daemon installs it
 
 ## [3.0.0-beta.1]
 

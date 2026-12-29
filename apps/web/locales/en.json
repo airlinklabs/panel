@@ -3231,7 +3231,7 @@
  "Whole server": "Whole server",
  "Wildcard record": "Wildcard record",
  "WireGuard": "WireGuard",
- "WireGuard is missing on this node.": "WireGuard is missing on this node.",
+ "WireGuard is missing on this node. Update its daemon, which then installs it by itself, or install the package wireguard-tools there.": "WireGuard is missing on this node. Update its daemon, which then installs it by itself, or install the package wireguard-tools there.",
  "WireGuard tunnel": "WireGuard tunnel",
  "With HTTPS. Browsers then load files and the console directly from the node, which takes load off the panel.": "With HTTPS. Browsers then load files and the console directly from the node, which takes load off the panel.",
  "With a domain you get a trusted certificate. Passkeys and logins through other services need a domain too.": "With a domain you get a trusted certificate. Passkeys and logins through other services need a domain too.",

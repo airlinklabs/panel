@@ -384,7 +384,9 @@ const texts: Record<string, string> = {
   vm_silent: msg('The machine does not answer.'),
   vm_start_failed: msg('The machine did not start.'),
   vm_suspended: msg('This machine is suspended.'),
-  wireguard_missing: msg('WireGuard is missing on this node.'),
+  wireguard_missing: msg(
+    'WireGuard is missing on this node. Update its daemon, which then installs it by itself, or install the package wireguard-tools there.',
+  ),
 }
 const rules: Record<string, string> = {
   required: msg('This is required.'),

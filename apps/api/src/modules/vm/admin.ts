@@ -813,7 +813,16 @@ export default function vmAdmin(app: FastifyInstance) {
       const n = await nodeOf(actor, (params as any).nodeId)
       const h = await hostRow(n.id)
       if (!h?.enabled) throw conflict('vm_disabled')
-      if (!(h.report as any)?.wireguard) throw conflict('wireguard_missing')
+      if (!(h.report as any)?.wireguard) {
+        // The node may have it by now, or a newer daemon that installs it when the tunnel is built.
+        const r = await command(n.id, { case: 'vmCheck', value: {} }, 60_000)
+        await db
+          .updateTable('vm_hosts')
+          .set({ report: JSON.stringify(r) })
+          .where('node_id', '=', n.id)
+          .execute()
+        if (!r.wireguard) throw conflict('wireguard_missing')
+      }
       const id = uuidv7()
       const own = b.privateKey ? { privateKey: b.privateKey, publicKey: wgPublic(b.privateKey) } : wgKeys()
       let gate: { key: string; pub: string; port: number } | null = null
