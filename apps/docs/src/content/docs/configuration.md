@@ -10,18 +10,18 @@ Almost everything is a setting in the panel. These files hold only what has to b
 
 `/etc/airlink/panel.env`
 
-| Name                           | Default                   | Meaning                                                                  |
-| :----------------------------- | :------------------------ | :----------------------------------------------------------------------- |
-| `DATABASE_URL`                 | set by the installer      | PostgreSQL 15 or newer                                                   |
-| `AIRLINK_URL`                  | set by the installer      | Public address. Change it with `airlink address`                         |
-| `AIRLINK_HOST`, `AIRLINK_PORT` | `127.0.0.1`, `8080`       | Where the panel listens                                                  |
-| `AIRLINK_TRUST_PROXY`          | `127.0.0.1`               | Proxies whose `X-Forwarded-For` is believed                              |
-| `AIRLINK_RATE_LIMIT`           | `600`                     | Requests per minute for a person or API key. Without signing in, a fifth |
-| `AIRLINK_METRICS_TOKEN`        | –                         | Turns on `/metrics` for Prometheus. Send it as a bearer token            |
-| `AIRLINK_LOG`                  | `info`                    | `debug` shows more, `warn` less                                          |
-| `AIRLINK_CA_FILE`              | –                         | Certificate that nodes have to trust, if yours is not public             |
-| `AIRLINK_DATA`                 | `/var/lib/airlink-panel`  | Data of the panel                                                        |
-| `AIRLINK_MASTER_KEY_FILE`      | `/etc/airlink/master.key` | Key for secrets in the database and for backups                          |
+| Name                           | Default                   | Meaning                                                                                                                                                |
+| :----------------------------- | :------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                 | set by the installer      | PostgreSQL 15 or newer                                                                                                                                 |
+| `AIRLINK_URL`                  | set by the installer      | Public address. Change it with `airlink address`                                                                                                       |
+| `AIRLINK_HOST`, `AIRLINK_PORT` | `127.0.0.1`, `8080`       | Where the panel listens                                                                                                                                |
+| `AIRLINK_TRUST_PROXY`          | `127.0.0.1`               | Proxies whose `X-Forwarded-For` is believed                                                                                                            |
+| `AIRLINK_RATE_LIMIT`           | `600`                     | Requests per minute for a person or API key, and a fifth of it without signing in. Used until you save **Security → Accounts and login → Rate limits** |
+| `AIRLINK_METRICS_TOKEN`        | –                         | Turns on `/metrics` for Prometheus. Send it as a bearer token                                                                                          |
+| `AIRLINK_LOG`                  | `info`                    | `debug` shows more, `warn` less                                                                                                                        |
+| `AIRLINK_CA_FILE`              | –                         | Certificate that nodes have to trust, if yours is not public                                                                                           |
+| `AIRLINK_DATA`                 | `/var/lib/airlink-panel`  | Data of the panel                                                                                                                                      |
+| `AIRLINK_MASTER_KEY_FILE`      | `/etc/airlink/master.key` | Key for secrets in the database and for backups                                                                                                        |
 
 One panel process is enough for [a thousand servers](../performance/). Do not run two panels with the same database, because every node is connected to exactly one process.
 

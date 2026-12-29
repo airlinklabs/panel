@@ -10,9 +10,7 @@ const link = 'hover:text-ink'
 export function AirlinkFooter({ className }: { className?: string }) {
   if (!useLook().branding.footer) return null
   return (
-    <footer
-      className={clsx('flex flex-wrap items-center gap-x-4 gap-y-1 border-t text-sm text-dim', className)}
-    >
+    <footer className={clsx('flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-dim', className)}>
       <p className="min-w-0 flex-1 basis-72">
         {t('This panel runs on Airlink, free software for servers, websites and virtual machines.')}
       </p>

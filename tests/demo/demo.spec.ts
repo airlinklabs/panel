@@ -16,9 +16,9 @@ async function open(p: Page, name = 'Survival') {
   return new URL(p.url()).pathname
 }
 test.describe.configure({ mode: 'parallel' })
+// In halves: a tab that loads all pages in a row needs gigabytes of memory.
 for (const as of ['admin', 'user'] as const)
   for (const size of ['desktop', 'phone'] as const)
-    // In halves: a tab that loads all pages in a row needs gigabytes of memory.
     for (const part of ['pages 1', 'pages 2', 'server'] as const) {
       test(`${as} ${size} ${part}`, async ({ page: p }) => {
         await p.setViewportSize(size === 'phone' ? { width: 375, height: 750 } : { width: 1280, height: 800 })

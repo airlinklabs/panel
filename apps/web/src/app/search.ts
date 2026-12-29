@@ -117,6 +117,7 @@ export const places: Place[] = [
   p(`${S}/mail`, msg('Notifications'), 'discord telegram push webhook'),
   p(`${S}/servers`, 'Minecraft', 'tools players plugins worlds werkzeuge'),
   p(`${S}/servers`, msg('CurseForge API key'), 'mods modpacks key schluessel'),
+  p('/admin/security', msg('Rate limits'), 'requests per minute 429 too many api anfragen'),
   p('/admin/radar', msg('Scanner'), 'radar malware virus miner'),
   p('/admin/radar', msg('Scan every night'), 'radar malware virus automatic nachts'),
   p('/admin/radar', 'VirusTotal', 'virus api key malware'),

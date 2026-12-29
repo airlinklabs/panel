@@ -846,6 +846,7 @@ const settings: Result<'/admin/settings'> = {
       captcha: 'none',
       captchaSiteKey: '',
     },
+    limits: { signedIn: 600, guests: 120, mcp: 120, plugins: 300 },
     servers: {
       selfService: true,
       deleteGraceHours: 24,

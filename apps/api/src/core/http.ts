@@ -1,11 +1,11 @@
 import type { AdminPermission, ServerPermission } from '@airlink/schemas'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { config } from './config.ts'
 import { sha256 } from './crypto.ts'
 import { ApiError } from './errors.ts'
 import { idempotent } from './idempotency.ts'
 import { type Actor, canAdmin, requireServer, type ServerAccess } from './policy.ts'
+import { getSetting } from './settings.ts'
 
 /**
  * Who may call a route. There is no default: a route without a policy cannot be registered.
@@ -185,7 +185,7 @@ export function router(app: FastifyInstance, prefix: string, tag: string) {
         const { actor, access } = await authorize(req, policy)
         rateLimit(
           `${actor ? (actor.apiKeyId ?? actor.userId) : req.ip}:${def.rate ? url : '*'}`,
-          def.rate ?? (actor ? config.rateLimit : config.rateLimit / 5),
+          def.rate ?? (await getSetting('limits'))[actor ? 'signedIn' : 'guests'],
           reply,
         )
         const run = () =>

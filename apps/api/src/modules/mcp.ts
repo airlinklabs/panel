@@ -462,7 +462,7 @@ export default function mcp(app: FastifyInstance) {
     if (!a.mcp) throw new ApiError(403, 'mcp_not_enabled')
     // Browsers send this header. Only the panel itself may use the endpoint from a page.
     if (req.headers.origin && req.headers.origin !== config.url.origin) throw new ApiError(403, 'bad_origin')
-    rateLimit(`mcp:${a.apiKeyId}`, 120, reply)
+    rateLimit(`mcp:${a.apiKeyId}`, (await getSetting('limits')).mcp, reply)
     const v = req.headers['mcp-protocol-version']
     if (v && !versions.includes(String(v))) throw new ApiError(400, 'unsupported_protocol_version')
     if (Array.isArray(req.body)) {

@@ -844,8 +844,7 @@ export function Shell() {
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
         <NavList groups={nav.groups} path={nav.path} />
       </div>
-      {/* As high as the footer next to it, so both lines meet. */}
-      <div className="flex h-18 flex-none items-center border-t px-2">
+      <div className="border-t p-2">
         <AccountMenu />
       </div>
     </nav>
@@ -942,7 +941,7 @@ export function Shell() {
               )}
               {page}
             </main>
-            <AirlinkFooter className="px-8 py-4 max-md:px-4 max-md:pb-32 md:min-h-18" />
+            <AirlinkFooter className="px-8 py-4 max-md:px-4 max-md:pb-32" />
           </div>
         </div>
       )}

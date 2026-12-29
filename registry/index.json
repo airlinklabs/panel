@@ -26,6 +26,26 @@
    "versions": [
     {
      "changelog": "",
+     "version": "1.0.2",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.daybreak-1.0.2.tgz",
+     "sha256": "0b6a1e642acdc30f4662fcc822beb7293950c7be58df985481324bac18ace1d8",
+     "size": 2734,
+     "permissions": []
+    }
+   ],
+   "tags": [],
+   "screenshots": [],
+   "kind": "theme",
+   "id": "dev.airlink.daybreak",
+   "name": "Daybreak",
+   "description": "A white sheet on a warm sunrise gradient, a see-through sidebar and small server cards with large icons.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
      "version": "1.0.0",
      "airlink": ">=0.1.0",
      "url": "dev.airlink.notes-1.0.0.tgz",

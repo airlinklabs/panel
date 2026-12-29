@@ -107,3 +107,20 @@ test('settings change only in the sections that are open to AI clients', async (
   // Other tests share this database.
   await boss.call('PATCH', '/admin/settings/general', { name: 'Airlink' })
 })
+test('administrators change how many requests are allowed', async () => {
+  const boss = await user('owner')
+  const c = await connect(boss, ['server.files.read'])
+  const { mcp } = (await boss.call('GET', '/admin/settings')).body.groups.limits
+  const set = (body: object) => boss.call('PATCH', '/admin/settings/limits', body)
+  // Nobody can lock everyone out of the panel with a typing error.
+  expect((await set({ signedIn: 1 })).status).toBe(422)
+  try {
+    expect((await set({ mcp: 10 })).status).toBe(200)
+    for (let i = 0; i < 10; i++) expect((await c.rpc('ping')).status).toBe(200)
+    expect((await c.rpc('ping')).status).toBe(429)
+    await set({ mcp: 50 })
+    expect((await c.rpc('ping')).status).toBe(200)
+  } finally {
+    await set({ mcp })
+  }
+})

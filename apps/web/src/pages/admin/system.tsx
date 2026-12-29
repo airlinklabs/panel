@@ -88,7 +88,7 @@ export const SecurityPage = () => (
       title={t('Accounts and login')}
       description={t('Who can get an account, and how people sign in.')}
     />
-    <Parts names={['accounts', 'login']} />
+    <Parts names={['accounts', 'login', 'limits']} />
   </>
 )
 export const ScannerSettings = () => <Parts names={['scanner']} />
@@ -345,6 +345,49 @@ function Section({ name, s }: { name: string; s: Settings }) {
       )
     case 'address':
       return can ? <Address /> : null
+    case 'limits':
+      return (
+        <Group
+          s={s}
+          name="limits"
+          title={t('Rate limits')}
+          description={t(
+            'Requests per minute. Whoever sends more has to wait a moment. The login and some other actions have stricter limits that stay as they are.',
+          )}
+        >
+          {(g, set) => (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={t('Signed-in people and API keys')} hint={t('Each')} name="signedIn">
+                <NumberInput
+                  min={60}
+                  max={1_000_000}
+                  value={g.signedIn}
+                  onChange={(signedIn) => set({ signedIn })}
+                />
+              </Field>
+              <Field label={t('Visitors without login')} hint={t('Per IP address')} name="guests">
+                <NumberInput
+                  min={20}
+                  max={1_000_000}
+                  value={g.guests}
+                  onChange={(guests) => set({ guests })}
+                />
+              </Field>
+              <Field label={t('AI clients (MCP)')} hint={t('Per key')} name="mcp">
+                <NumberInput min={10} max={1_000_000} value={g.mcp} onChange={(mcp) => set({ mcp })} />
+              </Field>
+              <Field label={t('Pages of plugins')} hint={t('Per person')} name="plugins">
+                <NumberInput
+                  min={10}
+                  max={1_000_000}
+                  value={g.plugins}
+                  onChange={(plugins) => set({ plugins })}
+                />
+              </Field>
+            </div>
+          )}
+        </Group>
+      )
     case 'retention':
       return (
         <Group s={s} name="retention" title={t('Keep history')}>

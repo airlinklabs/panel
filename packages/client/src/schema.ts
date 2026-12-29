@@ -3402,6 +3402,26 @@ export interface paths {
         patch: operations["patchAdminSettingsSecurity"];
         trace?: never;
     };
+    "/api/v1/admin/settings/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change limits settings
+         * @description Requires `admin.settings.manage`.
+         */
+        patch: operations["patchAdminSettingsLimits"];
+        trace?: never;
+    };
     "/api/v1/admin/settings/servers": {
         parameters: {
             query?: never;
@@ -19345,6 +19365,49 @@ export interface operations {
         };
     };
     patchAdminSettingsSecurity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    patchAdminSettingsLimits: {
         parameters: {
             query?: never;
             header?: never;

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { db } from '../db/index.ts'
+import { config } from './config.ts'
 import { decrypt, encrypt } from './crypto.ts'
 
 /** Every panel setting with its default. `secret` groups are encrypted and never returned. */
@@ -36,6 +37,18 @@ export const settingGroups = {
     maxLoginFailures: z.number().int().min(3).max(100).default(8),
     captcha: z.enum(['none', 'turnstile', 'hcaptcha']).default('none'),
     captchaSiteKey: z.string().default(''),
+  }),
+  /** Requests per minute. Routes with a limit of their own, such as the login, keep it. */
+  limits: z.object({
+    signedIn: z.number().int().min(60).max(1_000_000).default(config.rateLimit),
+    guests: z
+      .number()
+      .int()
+      .min(20)
+      .max(1_000_000)
+      .default(Math.round(config.rateLimit / 5)),
+    mcp: z.number().int().min(10).max(1_000_000).default(120),
+    plugins: z.number().int().min(10).max(1_000_000).default(300),
   }),
   servers: z.object({
     selfService: z.boolean().default(false),
