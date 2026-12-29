@@ -1,0 +1,419 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist/index.css";
+@import "@fontsource-variable/geist-mono/index.css";
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+:root {
+  --bg: #141414;
+  --side: #141414;
+  --panel: #1a1a1a;
+  --raise: #242424;
+  --line: #282828;
+  --ctl: #6f6f6f;
+  --ink: #f3f3f2;
+  --dim: #a6a6a3;
+  --ok: #5fca85;
+  --warn: #e5ad4a;
+  --bad: #ff7f73;
+  --info: #7ab4ff;
+  --term: #0c0c0c;
+  --brand: var(--ink);
+  --brand-ink: var(--bg);
+  --shadow: 0 16px 48px #0009;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --sidebar: 236px;
+  --topbar: 60px;
+  --field: #1f1f1f;
+  --edge: #353535;
+  --control: 36px;
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  /* Monaco belongs to macOS and may not be shipped. Consolas is what Windows has in its place. */
+  --font-console: Monaco, Consolas, Menlo, "Geist Mono Variable", ui-monospace, monospace;
+  /* Brand color of the sign-in service */
+  --discord: #5865f2;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: #fafaf9;
+  --side: #fafaf9;
+  --field: #fff;
+  --edge: #cfcfcb;
+  --panel: #fff;
+  --raise: #eeeeec;
+  --line: #dededb;
+  --ctl: #858581;
+  --ink: #1a1a19;
+  --dim: #61615d;
+  --ok: #1b7a41;
+  --warn: #8d5b00;
+  --bad: #bb2b20;
+  --info: #1c62c0;
+  --term: #fff;
+  --shadow: 0 12px 40px #0002;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  color-scheme: light;
+}
+@media (pointer: coarse) {
+  :root {
+    --control: 44px;
+  }
+}
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--bg);
+  --color-side: var(--side);
+  --color-panel: var(--panel);
+  --color-raise: var(--raise);
+  --color-field: var(--field);
+  --color-edge: var(--edge);
+  --color-line: var(--line);
+  --color-ctl: var(--ctl);
+  --color-ink: var(--ink);
+  --color-dim: var(--dim);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-info: var(--info);
+  --color-term: var(--term);
+  --color-discord: var(--discord);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-console: var(--font-console);
+  --text-xs: 12px;
+  --text-xs--line-height: 1.4;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.5;
+  --text-base: 14px;
+  --text-base--line-height: 1.5;
+  --text-lg: 16px;
+  --text-lg--line-height: 1.35;
+  --text-xl: 20px;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 28px;
+  --text-2xl--line-height: 1.2;
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius-lg);
+  --shadow-float: var(--shadow);
+}
+@layer base {
+  html {
+    font-size: 16px;
+    background: var(--bg);
+  }
+  body {
+    @apply bg-bg text-ink font-sans text-base;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  * {
+    border-color: var(--line);
+  }
+  /* Thin scrollbars without arrows. Firefox knows only the standard properties. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--edge);
+    background-clip: content-box;
+    border: 3px solid transparent;
+    border-radius: 9px;
+    &:hover {
+      background-color: var(--ctl);
+    }
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--edge) transparent;
+    }
+  }
+  :focus-visible {
+    outline: 2px solid var(--info);
+    outline-offset: 2px;
+  }
+  h1 {
+    @apply text-xl font-semibold;
+  }
+  h2 {
+    @apply text-base font-semibold;
+  }
+  h3 {
+    @apply text-base font-medium;
+  }
+  button:not(:disabled),
+  [role="button"],
+  summary,
+  label:has(input) {
+    cursor: pointer;
+  }
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--info) 35%, transparent);
+  }
+  ::placeholder {
+    color: var(--dim);
+    opacity: 1;
+  }
+}
+@utility control {
+  min-height: var(--control);
+  border-radius: var(--radius);
+  border: 1px solid var(--edge);
+  background: var(--field);
+  padding-inline: 12px;
+  transition: border-color 120ms ease-out;
+  &:hover:not(:disabled) {
+    border-color: var(--ctl);
+  }
+  width: 100%;
+  min-width: 0;
+  &[aria-invalid="true"] {
+    border-color: var(--bad);
+  }
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+@utility panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+@utility prose {
+  & > * + * {
+    margin-top: 0.7em;
+  }
+  & :is(h1, h2, h3) {
+    margin-top: 1.2em;
+    font-weight: 600;
+  }
+  & :is(ul, ol) {
+    padding-inline-start: 1.4em;
+    list-style: disc;
+  }
+  & ol {
+    list-style: decimal;
+  }
+  & a {
+    color: var(--info);
+    text-decoration: underline;
+  }
+  & code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    background: var(--raise);
+    border-radius: 3px;
+    padding: 0 0.25em;
+  }
+  & pre {
+    background: var(--term);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    overflow-x: auto;
+  }
+  & pre code {
+    background: none;
+    padding: 0;
+  }
+  & blockquote {
+    border-inline-start: 3px solid var(--line);
+    padding-inline-start: 0.9em;
+    color: var(--dim);
+  }
+  & img {
+    max-width: 100%;
+  }
+  & :is(td, th) {
+    border: 1px solid var(--line);
+    padding: 3px 8px;
+  }
+}
+@utility rows {
+  & > * + * {
+    border-top: 1px solid var(--line);
+  }
+}
+@utility link {
+  color: var(--info);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+@utility table-list {
+  width: 100%;
+  border-collapse: collapse;
+  & th {
+    font-weight: 500;
+    color: var(--dim);
+    font-size: 13px;
+    text-align: start;
+    white-space: nowrap;
+  }
+  & th,
+  & td {
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+  }
+  & tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  & tbody tr:hover {
+    background: color-mix(in oklab, var(--raise) 60%, transparent);
+  }
+  /* Phones: every row becomes a small block. The first cell is its title. */
+  @media (width < 48rem) {
+    &,
+    & tbody,
+    & tr,
+    & td {
+      display: block;
+    }
+    & thead {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    & tr {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    & tr:last-child {
+      border-bottom: 0;
+    }
+    & td {
+      padding: 2px 0;
+      border: 0;
+    }
+    & td[data-label] {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    & td[data-label]::before {
+      content: attr(data-label);
+      color: var(--dim);
+    }
+    & td:empty {
+      display: none;
+    }
+  }
+}
+@layer components {
+  [data-density="compact"] {
+    --control: 30px;
+  }
+  [data-density="compact"] .table-list :is(th, td) {
+    padding-block: 4px;
+  }
+  .layer {
+    transition:
+      opacity 180ms ease-out,
+      transform 180ms ease-out;
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      transform: translateY(4px) scale(0.99);
+    }
+  }
+  .late {
+    animation: late 0s 200ms both;
+  }
+  @keyframes late {
+    from {
+      visibility: hidden;
+    }
+    to {
+      visibility: visible;
+    }
+  }
+  .xterm {
+    padding: 12px 14px;
+    height: 100%;
+  }
+  .xterm .xterm-viewport {
+    background: transparent !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-property: opacity !important;
+      animation-duration: 0s !important;
+      scroll-behavior: auto !important;
+    }
+  }
+  .uplot {
+    font-family: var(--font-sans);
+  }
+}
+
+/* Slots like in the game */
+:root {
+  --slot: #2c2c2c;
+  --slot-dark: #161616;
+  --slot-light: #484848;
+}
+[data-theme="light"] {
+  --slot: #a8a8a8;
+  --slot-dark: #4a4a4a;
+  --slot-light: #f4f4f4;
+}
+@layer components {
+  .mc-slot {
+    background: var(--slot);
+    box-shadow:
+      inset 2px 2px 0 var(--slot-dark),
+      inset -2px -2px 0 var(--slot-light);
+  }
+  .mc-slot[data-active] {
+    outline: 3px solid var(--ink);
+    outline-offset: -1px;
+    z-index: 1;
+  }
+  .mc-slot[data-over],
+  button.mc-slot:hover {
+    background: color-mix(in srgb, var(--slot) 75%, var(--ink));
+  }
+  .mc-magic {
+    filter: drop-shadow(0 0 3px #b56bff) saturate(1.2);
+  }
+  .mc-count {
+    font: 700 13px / 1 var(--font-mono);
+    color: #fff;
+    text-shadow: 1.5px 1.5px 0 #3f3f3f;
+  }
+}
+
+/* A setting that somebody just looked for. */
+[data-found] {
+  border-radius: var(--radius-md, 8px);
+  outline: 2px solid var(--info);
+  outline-offset: 6px;
+}

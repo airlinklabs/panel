@@ -1,0 +1,18 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "typeRoots": ["../packages/plugin-sdk/node_modules/@types"],
+    "types": [],
+    "paths": {
+      "@airlink/plugin-sdk": ["../packages/plugin-sdk/src/index.ts"],
+      "@airlink/plugin-sdk/ui": ["../packages/plugin-sdk/src/ui.d.ts"],
+      "@airlink/theme-sdk": ["../packages/theme-sdk/src/index.ts"],
+      "react": ["../packages/plugin-sdk/node_modules/@types/react"],
+      "react/jsx-runtime": ["../packages/plugin-sdk/node_modules/@types/react/jsx-runtime.d.ts"]
+    }
+  },
+  "include": ["*/*/src", "../packages/extension-cli/templates/*/src"]
+}

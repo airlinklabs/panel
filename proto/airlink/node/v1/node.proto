@@ -1,0 +1,306 @@
+syntax = "proto3";
+// Panel–daemon protocol. The daemon dials the panel, so either side may start an exchange.
+// Bulk data (console, files) never uses this socket: see OpenTunnel.
+package airlink.node.v1;
+
+message Envelope {
+  uint64 id = 1;
+  // Set on answers: the id of the message being answered.
+  uint64 reply_to = 2;
+  oneof body {
+    // Handshake
+    Challenge challenge = 10;
+    Hello hello = 11;
+    Welcome welcome = 12;
+    Reject reject = 13;
+    // Panel to node
+    SyncState sync_state = 20;
+    ApplyServer apply_server = 21;
+    RemoveServer remove_server = 22;
+    Power power = 23;
+    SendCommand send_command = 24;
+    StartJob start_job = 25;
+    CancelJob cancel_job = 26;
+    OpenTunnel open_tunnel = 27;
+    RevokeSessions revoke_sessions = 28;
+    Diagnose diagnose = 29;
+    CheckPaths check_paths = 30;
+    ReadConfig read_config = 31;
+    UpdateDaemon update_daemon = 32;
+    SyncVms sync_vms = 33;
+    VmPower vm_power = 34;
+    VmCheck vm_check = 35;
+    VmReach vm_reach = 36;
+    VmLog vm_log = 37;
+    // Node to panel
+    StateReport state_report = 40;
+    ServerEvent server_event = 41;
+    JobUpdate job_update = 42;
+    MetricsBatch metrics = 43;
+    SftpAuth sftp_auth = 44;
+    SftpAuthResult sftp_auth_result = 45;
+    AuditEvent audit_event = 46;
+    BlobRequest blob_request = 47;
+    BlobResult blob_result = 48;
+    NodeInfo node_info = 49;
+    ConsoleMatch console_match = 50;
+    VmReport vm_report = 51;
+    // Generic answer
+    Ack ack = 60;
+  }
+}
+
+message Protocol { uint32 major = 1; uint32 minor = 2; }
+
+message Challenge { bytes nonce = 1; string panel_id = 2; repeated uint32 supported_majors = 3; }
+message Hello {
+  string node_id = 1;
+  Protocol protocol = 2;
+  string daemon_version = 3;
+  repeated string capabilities = 4;
+  // Ed25519 over "airlink-node-auth" || nonce || panel_id || node_id
+  bytes signature = 5;
+  NodeInfo info = 6;
+}
+message Welcome { string token_public_key = 1; int64 server_time_ms = 2; NodeSettings settings = 3; }
+message Reject { string code = 1; string message = 2; }
+
+message NodeSettings {
+  uint32 max_sessions = 1;
+  uint32 trash_retention_hours = 2;
+  uint32 file_versions = 3;
+}
+
+message NodeInfo {
+  string os = 1; string kernel = 2; string arch = 3; uint32 cpu_threads = 4;
+  uint64 memory_total = 5; uint64 memory_used = 6; uint64 disk_total = 7; uint64 disk_used = 8;
+  double load1 = 9; string runtime = 10; string runtime_version = 11; string cgroup = 12;
+  string quota_mode = 13; uint32 direct_port = 14; uint32 sftp_port = 15; uint64 uptime_seconds = 16;
+  repeated string warnings = 17; double cpu_percent = 18;
+}
+
+message Limits {
+  uint64 memory_bytes = 1;     // 0 = unlimited
+  int64 swap_bytes = 2;        // -1 = unlimited
+  uint32 cpu_percent = 3;      // 100 = one core, 0 = unlimited
+  uint64 disk_bytes = 4;       // 0 = unlimited
+  uint32 io_weight = 5;        // 10..1000, 0 = default
+  uint32 pids = 6;
+  uint64 network_bps = 7;      // 0 = unlimited
+  string cpuset = 8;
+  bool oom_kill_disabled = 9;
+}
+message Port { string ip = 1; uint32 port = 2; string protocol = 3; bool primary = 4; }
+message Mount { string source = 1; string target = 2; bool read_only = 3; }
+message FirewallRule { string action = 1; string cidr = 2; uint32 port = 3; string protocol = 4; }
+message ConfigFile {
+  string path = 1;
+  string parser = 2;           // file, properties, json, ini, yaml, xml, toml
+  repeated ConfigEdit edits = 3;
+}
+message ConfigEdit { string match = 1; string value_json = 2; string only_if = 3; bool regex = 4; }
+message ServerSpec {
+  string id = 1;
+  uint64 generation = 2;
+  string image = 3;
+  string startup = 4;          // Raw command; the image substitutes {{VARIABLES}} from the environment
+  map<string, string> env = 5;
+  Limits limits = 6;
+  repeated Port ports = 7;
+  repeated Mount mounts = 8;
+  string stop_command = 9;     // Empty when stop_signal is used
+  string stop_signal = 10;
+  repeated string done_patterns = 11;   // Plain text, or "regex:..."
+  repeated ConfigFile config_files = 12;
+  repeated string file_denylist = 13;
+  bool suspended = 14;
+  repeated FirewallRule firewall = 15;
+  bool strip_ansi = 16;
+  CrashPolicy crash = 17;
+  repeated string console_patterns = 18; // Automation triggers
+  string player_query = 19;    // "minecraft", "source" or empty
+  bool sleep_when_empty = 20;
+  uint32 sleep_after_minutes = 21;
+  BackupHooks backup_hooks = 22;
+  string scan_policy = 23;
+  bool shell = 24;             // Run `startup` with sh, also when the image has an own entrypoint
+}
+message CrashPolicy { bool restart = 1; uint32 max_restarts = 2; uint32 window_seconds = 3; bool clean_exit_is_crash = 4; }
+message BackupHooks { repeated string before = 1; string wait_for = 2; repeated string after = 3; }
+
+// `removed` lists servers in the grace period: stopped, files kept.
+message SyncState { repeated ServerSpec servers = 1; repeated string removed = 2; }
+message ApplyServer { ServerSpec spec = 1; }
+message RemoveServer { string server_id = 1; bool delete_files = 2; }
+message Power { string server_id = 1; string action = 2; } // start, stop, restart, kill
+message SendCommand {
+  string server_id = 1;
+  string command = 2;
+  // Lines of the answer that match this pattern stay out of the console. For questions the panel asks on its own.
+  string hide = 3;
+}
+message CancelJob { string job_id = 1; }
+message RevokeSessions { string user_id = 1; string server_id = 2; }
+message Diagnose {}
+
+// The daemon dials /api/node/v1/tunnel with this id and serves its HTTP API over the socket.
+message OpenTunnel { string tunnel_id = 1; string secret = 2; }
+
+message StartJob {
+  string job_id = 1;
+  string server_id = 2;
+  uint32 attempt = 3;
+  oneof job {
+    InstallJob install = 10;
+    BackupJob backup = 11;
+    RestoreJob restore = 12;
+    TransferSendJob transfer_send = 13;
+    TransferReceiveJob transfer_receive = 14;
+    ArchiveJob archive = 15;
+    ExtractJob extract = 16;
+    FetchJob fetch = 17;
+    ScanJob scan = 18;
+    DeleteFilesJob delete_files = 19;
+    CopyJob copy = 20;
+    GitDeployJob git_deploy = 21;
+    ForgetBackupJob forget_backup = 22;
+    ScriptJob script = 23;
+    FetchManyJob fetch_many = 24;
+    ImportJob import = 25;
+    VmJob vm = 26;
+  }
+}
+message InstallJob {
+  string image = 1; string entrypoint = 2; string script = 3; map<string, string> env = 4;
+  bool wipe = 5; bool start_after = 6;
+}
+message BackupRepo {
+  string repo_id = 1; string kind = 2;  // local, panel (blobs moved through BlobRequest URLs)
+  string password = 3;
+}
+message BackupJob { string backup_id = 1; BackupRepo repo = 2; repeated string ignore = 3; bool consistent = 4; }
+message RestoreJob { string snapshot_id = 1; BackupRepo repo = 2; repeated string paths = 3; bool wipe = 4; }
+message ForgetBackupJob { string snapshot_id = 1; BackupRepo repo = 2; }
+// A helper script that works on the files of a running server, for example a database dump.
+message ScriptJob { string image = 1; string script = 2; map<string, string> env = 3; string output = 4; string shell = 5; }
+message TransferSendJob {}
+message TransferReceiveJob { string source_url = 1; string token = 2; bool clone = 3; }  // clone: the source may run and its backups stay behind
+message ArchiveJob { string root = 1; repeated string paths = 2; string target = 3; string format = 4; }
+message ExtractJob { string path = 1; string target = 2; }
+message FetchJob { string url = 1; string target = 2; string checksum = 3; bool extract = 4; uint64 max_bytes = 5; }
+message FetchManyJob { message Item { string url = 1; string target = 2; string checksum = 3; } repeated Item items = 1; repeated string remove = 2; }
+// Copies a folder or a backup archive of another panel. The path must lie below allowed_imports in daemon.toml. The source is never changed.
+message ImportJob { string path = 1; BackupJob backup = 2; }
+message ScanJob { bool deep = 1; repeated string ignore_hashes = 2; string rules = 3; }
+message DeleteFilesJob { string root = 1; repeated string paths = 2; bool permanent = 3; }
+message CopyJob { string root = 1; repeated string paths = 2; string target = 3; }
+message GitDeployJob {
+  string url = 1; string branch = 2; string subfolder = 3; string target = 4; string username = 5;
+  string secret = 6; string commit = 7; string conflict = 8; repeated string ignore = 9;
+}
+
+message JobUpdate {
+  string job_id = 1;
+  string status = 2;           // running, succeeded, failed, cancelled
+  string phase = 3;
+  uint64 done = 4; uint64 total = 5; string unit = 6;
+  repeated string log = 7;
+  string error_code = 8; string error_message = 9;
+  string result_json = 10;
+}
+message StateReport { repeated ServerState servers = 1; repeated string jobs = 2; }
+message ServerState { string server_id = 1; uint64 generation = 2; string state = 3; }
+message ServerEvent {
+  string server_id = 1; string kind = 2;  // state, crash, player_join, player_leave, disk_full
+  string state = 3; string detail_json = 4; int64 at_ms = 5;
+}
+message ConsoleMatch { string server_id = 1; string pattern = 2; string line = 3; }
+message MetricsBatch { repeated ServerMetrics servers = 1; NodeInfo node = 2; int64 at_ms = 3; }
+message ServerMetrics {
+  string server_id = 1; double cpu_percent = 2; uint64 memory = 3; uint64 disk = 4;
+  uint64 net_rx = 5; uint64 net_tx = 6; sint32 players = 7; uint64 uptime_seconds = 8;
+}
+message SftpAuth { string username = 1; string password = 2; string public_key = 3; string ip = 4; }
+message SftpAuthResult { bool ok = 1; string user_id = 2; string server_id = 3; repeated string permissions = 4; }
+message AuditEvent { string server_id = 1; string user_id = 2; string action = 3; string ip = 4; string detail_json = 5; }
+// Presigned access to backup storage. The node never holds storage credentials.
+message BlobRequest { string repo_id = 1; repeated BlobOp ops = 2; }
+message BlobOp { string method = 1; string key = 2; string prefix = 3; }
+message BlobResult { repeated string urls = 1; repeated BlobItem items = 2; string error = 3; }
+message BlobItem { string key = 1; uint64 size = 2; }
+// Answers with a JSON object: path to "dir", "file", "missing" or "not_allowed".
+message CheckPaths { repeated string paths = 1; }
+// Answers with daemon.toml, which holds no secrets.
+message ReadConfig {}
+// Asks the updater service on the node to install this version.
+message UpdateDaemon { string version = 1; }
+message Ack { bool ok = 1; string error_code = 2; string message = 3; string data_json = 4; }
+
+// Virtual machines (experimental). The panel always sends the whole wanted state of a node.
+message SyncVms { VmHost host = 1; repeated VmSpec vms = 2; }
+message VmHost {
+  bool enabled = 1;
+  bool allow_emulation = 2;     // Run without KVM. Slow, only for trying it out
+  string talk_ip = 3;           // Address for traffic between nodes, empty = off
+  uint32 talk_port = 4;
+  repeated VmPool pools = 5;
+  repeated VmNetwork networks = 6;
+  repeated VmTunnel tunnels = 7;
+  repeated string announce = 8; // Addresses this node answers for on its uplink
+}
+message VmPool { string id = 1; string mount = 2; }  // Empty mount: the data folder of the daemon
+message VmNetwork { uint32 number = 1; bool nat = 2; string cidr = 3; uint32 tunnel = 4; }
+message VmTunnel {
+  uint32 number = 1; string private_key = 2; uint32 listen_port = 3; repeated string addresses = 4; uint32 mtu = 5;
+  repeated VmTunnelPeer peers = 6;
+  repeated string routes = 7;   // Networks behind the tunnel
+}
+message VmTunnelPeer { string public_key = 1; string preshared_key = 2; string endpoint = 3; repeated string allowed_ips = 4; uint32 keepalive = 5; }
+message VmSpec {
+  string id = 1;
+  uint32 number = 2;            // Unique in the panel: names the network device and the user id
+  string name = 3;
+  uint32 vcpus = 4;
+  uint64 memory = 5;
+  uint32 cpu_percent = 6;       // 100 = one core, 0 = all of its cores
+  uint64 network_bps = 7;       // 0 = unlimited
+  string mac = 8;
+  repeated VmDisk disks = 9;
+  repeated VmAddress addresses = 10;
+  repeated VmForward forwards = 11;
+  VmFirewall firewall = 12;
+  bool uefi = 13;
+  VmDisk iso = 14;
+  bool boot_iso = 15;
+  string meta_data = 16; string user_data = 17; string network_config = 18;
+  bool suspended = 19;
+}
+message VmDisk { string id = 1; string pool_id = 2; uint64 size = 3; }
+message VmAddress { string ip = 1; string gateway = 2; }
+message VmForward { string protocol = 1; uint32 port = 2; uint32 target = 3; }
+message VmFirewall {
+  bool deny_in = 1; bool deny_out = 2;
+  repeated VmRule rules = 3;
+  bool only_open = 4;           // Nothing but `open` can be reached, whatever the rules say
+  repeated VmOpen open = 5;
+  bool block_mail = 6;
+}
+message VmRule { string direction = 1; string action = 2; string protocol = 3; string cidr = 4; uint32 from = 5; uint32 to = 6; }
+message VmOpen { string protocol = 1; uint32 port = 2; }
+message VmPower { string vm_id = 1; string action = 2; } // start, stop, restart, reset, kill
+// Answers with what this machine can do, its disks and its addresses.
+message VmCheck {}
+// Tests the way to another node over its talk address.
+message VmReach { VmPeer peer = 1; }
+message VmLog { string vm_id = 1; }
+message VmPeer { string url = 1; string fingerprint = 2; string token = 3; }
+message VmFile { string pool_id = 1; string kind = 2; string name = 3; VmPeer peer = 4; } // kind: images, disks, backups
+message VmCopy { VmFile from = 1; VmFile to = 2; uint64 size = 3; string url = 4; string checksum = 5; }
+// op: setup, prepare_disk, fetch, copy, grow, delete, backup
+message VmJob { string op = 1; string vm_id = 2; repeated VmCopy files = 3; string device = 4; }
+message VmReport { repeated VmStat vms = 1; repeated VmPoolStat pools = 2; repeated string problems = 3; }
+message VmStat {
+  string id = 1; string state = 2; double cpu_percent = 3; uint64 memory = 4; uint64 disk = 5;
+  uint64 net_rx = 6; uint64 net_tx = 7; uint64 uptime_seconds = 8; string error = 9; uint64 disk_read = 10; uint64 disk_write = 11;
+}
+message VmPoolStat { string id = 1; uint64 total = 2; uint64 used = 3; string error = 4; }

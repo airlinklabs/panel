@@ -1,0 +1,12 @@
+/* Same quiet look as the panel: neutral surfaces, no decoration. */
+:root {
+  --sl-color-accent-low: #26282c;
+  --sl-color-accent: #6c7a8f;
+  --sl-color-accent-high: #e7eaef;
+  --sl-font: system-ui, sans-serif;
+}
+:root[data-theme="light"] {
+  --sl-color-accent-low: #e8ebf0;
+  --sl-color-accent: #47566b;
+  --sl-color-accent-high: #1b2430;
+}

@@ -1,0 +1,31 @@
+[Unit]
+Description=Web server for Airlink (HTTPS)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=airlink-caddy
+Group=airlink-caddy
+Environment=XDG_DATA_HOME=/var/lib/airlink-caddy XDG_CONFIG_HOME=/var/lib/airlink-caddy
+ExecStart=/opt/airlink/caddy/current/caddy run --config /etc/airlink/Caddyfile --adapter caddyfile
+ExecReload=/opt/airlink/caddy/current/caddy reload --force --config /etc/airlink/Caddyfile --adapter caddyfile --address unix//run/airlink-caddy/admin.sock
+RuntimeDirectory=airlink-caddy
+StateDirectory=airlink-caddy
+Restart=always
+RestartSec=3
+TimeoutStopSec=5
+LimitNOFILE=1048576
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+
+[Install]
+WantedBy=multi-user.target

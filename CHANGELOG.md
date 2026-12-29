@@ -1,0 +1,91 @@
+# Changelog
+
+This project follows [semantic versioning](https://semver.org). The newest release is on top.
+
+## [Unreleased]
+
+## [3.0.0-beta.1]
+
+- **Airlink v3:** the panel and the daemon now have a repository of their own, [panel](https://github.com/airlinklabs/panel) and [daemon](https://github.com/airlinklabs/daemon). The installer and `airlink update` bring both together
+- **Free websites and virtual machines:** the plugin Free hosting 2.0 offers them next to free servers. You choose for each the number, size, nodes, allowed kinds or systems and features. Machines have a queue, and both stop if nobody renews them
+- **Limits for owners:** which kinds of websites they can publish, which systems they can install on a machine, and whether they may allow outgoing mail
+- **New for plugins:** a guard for starts of virtual machines, their events, and a place above every page of a machine
+- **HTTPS for websites:** works even if the panel itself has no domain
+- **Smaller releases:** the web server Caddy comes straight from its own project, checked against a fixed checksum
+- **Virtual machines in the administration:** the list works like the one of the servers, with all machines, a search for name, address or owner, and a menu to edit, move, suspend and delete them. Their settings no longer contain these actions
+
+## [1.0.0-beta.4]
+
+- **Websites:** static pages, React and similar, PHP, WordPress, Node.js and Python, recognized by their files. They come from an upload or from Git
+- **Domains for websites:** subdomains or own domains with HTTPS that renews by itself. Connected domains also work without Cloudflare, with one wildcard record
+- **Separate places:** servers, websites and virtual machines each have an own section on the dashboard and in the administration. Only administrators create them, and Radar scans websites too
+- **Search:** finds single settings, also by other words, with typing mistakes and in English or German, and points them out on the page. Inside a server, website or machine, its own pages come first
+- **Names:** "game servers" are now just "servers", because they run bots and other programs as well
+- **Virtual machines (experimental):** a node can run KVM machines next to servers. You turn it on for each node in the panel, and the daemon installs QEMU if the node fits
+- **Machines:** cloud-init, ISOs, a console and a screen in the browser, several disks, backups while they run, a firewall and limits for owners
+- **Dashboard:** machines appear next to the servers and look the same. Only administrators create them, under **Administration → Virtual machines**
+- **Deleted servers:** restore them from the bell instead of boxes on the dashboard
+- **Notifications:** the bell shows the newest ones, with buttons to load more, mark all as read and clear the list
+- **Addresses for machines:** IPv4 and IPv6, routed, in the network of the node, private with open ports, or through WireGuard from another server
+- **Names for machines:** every machine can get one, such as `ssh-01.node-01.example.com`, if you like only for SSH
+- **Clusters:** nodes exchange images, disks and backups over an own address, and machines move between them
+- **Overallocation:** how much more processor, memory and disk a node may give out
+- **Updates from source:** `airlink update --channel source` builds the newest code on your machine in seconds
+- **Free hosting:** a plugin in the store. Everyone gets free servers with a fixed size, with a start page, a queue, a countdown when nobody plays, own texts and pages, categories, names and pictures for eggs, and a search for miners and foreign programs
+- **Queue by resources:** you choose how much memory of each node free servers may use, the rest waits. Other servers can wait too, if you turn it on
+- **Overbooking:** memory and CPU of a node have no limit unless you set one
+- **Number of players:** right at once when someone joins or leaves
+- **New for plugins:** guards that refuse a start, a new server, a deletion or a new account, public pages and an own start page, the list of programs in a server, a place above every server page, more events, notifications for administrators
+- **Available features:** turn off files, databases, SFTP and more for a single server or a template
+- **Server pages as tabs:** the sidebar stays short
+- **Edit a server:** name, owner, egg, limits, start command and variables in one dialog
+- **Card backgrounds:** administrators set a picture for an egg or a single server. Own backgrounds of users are gone
+- **Tags:** add them one by one with Enter. Own icons of users are gone, cards show the icon of the server
+- **Folders:** drag servers into them
+- **Eggs in the store:** Paper, Purpur, Fabric, Vanilla, Velocity, Bedrock, Node.js and Python
+- **Programs on the PC:** on Windows, files open in your own editor and the console in a terminal window
+- **Editor:** every file has a window of its own, so several can be open at once
+- **Console:** pausing keeps the output, a wide search field with all its buttons, the filter as a menu, a clearer history
+- **Dialogs:** new tickets, invitations, repositories and all others are popups in the middle
+- **Look:** the admin section shows what is needed often and the rest with one click, Git is part of the settings, icons in every menu, a calendar for dates, no gaps between cards
+- **Colors in the editor:** config files show `&c`, `§c`, hex colors and MiniMessage as in the game, gradients included
+- **Plugins:** files added by hand show their logo, and the list opens faster
+- **Sidebar:** the server you opened last stays in the sidebar on every page
+- **Support:** people who answer tickets see all tickets there
+- **Overview for administrators:** links to the Discord server, the documentation, the source code and Ko-fi
+- **Files:** on Windows, the first file asks whether files should open in the editor of the PC
+- **Fixed:** changing a location through the API without a change failed
+- **Fixed:** changing one limit through the API reset the others that were not sent
+- **Fixed:** requests of plugins to the panel failed, a stop while a game was still starting was lost
+- **Fixed:** heads of Bedrock players, gaps in the game settings, names that broke in server cards
+- **Fixed:** showing tasks no longer moves the page, files need no empty space below a short list
+- **Built on your server:** a release only names the signed code, and your machine builds the panel and the daemon itself. That needs 6 GB of free disk space and about 2 GB of free memory. Docker Compose builds its images as well
+- **Preview of websites:** the overview shows how the page looks
+- **Automations fit the egg:** examples, triggers, conditions and actions about players only appear for Minecraft
+
+## [1.0.0-beta.3]
+
+- **New look:** cleaner sidebar, header, dialogs and sign-in page, profile pictures, pictures change with a click
+- **Tasks:** only in the task manager, and results appear without a reload
+- **Dashboard:** sorting by last viewed, servers of others for administrators and support
+- **Players:** cards with heads, items as in the game, live inventory that can be changed, all actions in one place
+- **Worlds:** cards with a picture, download, creation with a visual choice, world settings and a live map
+- **Setups:** complete servers with world, plugins, ranks and settings. Bedrock, voice chat, ranks and other versions with a form
+- **Plugins and mods:** logos, automatic updates, a store for resource packs
+- **Console and editor:** in windows of their own
+- **Support:** tickets list the rights that were given and open the server, and attached files are checked for malware
+- **Eggs:** exported in the Airlink format only
+- **Fixed:** check for updates, plugins that need a newer Java, Geyser with the new connection method of Bedrock
+
+## [1.0.0-beta.2]
+
+First version, written from scratch: a panel in TypeScript and a daemon in Rust.
+
+- **Servers:** eggs from Pterodactyl and Pelican, console, files, backups, databases, automations, subusers, moving between nodes
+- **Minecraft:** software, plugins, mods and modpacks, players, worlds, resource packs, performance, sleeping when empty
+- **Installer:** asks for what to install and for the domain, sets up HTTPS and creates the first administrator
+- **Administration:** roles, nodes behind NAT, tickets, alerts, analytics, status page, scanner, subdomains and web addresses
+- **Extending:** themes, plugins, a store, webhooks, a public API and an MCP server
+- **Moving:** from Pterodactyl, Pelican and Airlink V1. See the [guide](apps/docs/src/content/docs/migration.md).
+
+What is not finished is in the [roadmap](docs/ROADMAP.md#known-problems-and-next-steps).

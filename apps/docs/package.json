@@ -1,0 +1,15 @@
+{
+  "name": "@airlink/docs",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "node gen.ts && ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "build": "node gen.ts && ASTRO_TELEMETRY_DISABLED=1 astro build && node check.ts"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.3",
+    "sharp": "^0.35.6"
+  }
+}

@@ -1,0 +1,64 @@
+# Airlink with Docker Compose. Copy .env.example to .env, fill it in and run: docker compose up -d
+# The first start builds the images on this machine.
+# The guide is in the documentation under Installation, Docker Compose.
+name: airlink
+services:
+  panel:
+    image: airlink-panel:${AIRLINK_VERSION:?Set AIRLINK_VERSION in .env}
+    build:
+      context: https://github.com/airlinklabs/panel.git#v${AIRLINK_VERSION}
+      dockerfile: deploy/docker/panel.Dockerfile
+      args: { VERSION: "${AIRLINK_VERSION}" }
+    restart: unless-stopped
+    environment:
+      AIRLINK_URL: https://${AIRLINK_DOMAIN:?Set AIRLINK_DOMAIN in .env}
+      DATABASE_URL: postgres://airlink:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/airlink
+      AIRLINK_TRUST_PROXY: 172.31.254.0/24
+    volumes: ["panel:/data"]
+    depends_on: { postgres: { condition: service_healthy } }
+    # For a node on the same machine. Not reachable from outside.
+    ports: ["127.0.0.1:${AIRLINK_LOCAL_PORT:-8080}:8080"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [airlink]
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: airlink, POSTGRES_DB: airlink, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      { test: ["CMD-SHELL", "pg_isready -U airlink -h 127.0.0.1"], interval: 5s, timeout: 3s, retries: 20 }
+    networks: [airlink]
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    environment: { AIRLINK_DOMAIN: "${AIRLINK_DOMAIN}", AIRLINK_TLS: "${AIRLINK_TLS:-}" }
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: [panel]
+    networks: [airlink]
+  # Optional: runs servers on this machine. Start it with: docker compose --profile node up -d
+  # It controls Docker, so it has the rights of root on this machine, like the normal installation.
+  daemon:
+    image: airlink-daemon:${AIRLINK_VERSION:?Set AIRLINK_VERSION in .env}
+    build:
+      context: https://github.com/airlinklabs/daemon.git#v${AIRLINK_VERSION}
+      args: { VERSION: "${AIRLINK_VERSION}" }
+    profiles: [node]
+    restart: unless-stopped
+    privileged: true
+    network_mode: host
+    pid: host
+    environment:
+      AIRLINK_PANEL: ${AIRLINK_PANEL:-http://127.0.0.1:${AIRLINK_LOCAL_PORT:-8080}}
+      AIRLINK_TOKEN: ${AIRLINK_TOKEN:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - daemon:/etc/airlink
+      # Docker needs the same path inside and outside.
+      - /var/lib/airlink:/var/lib/airlink
+networks:
+  airlink: { ipam: { config: [{ subnet: 172.31.254.0/24 }] } }
+volumes: { panel: {}, postgres: {}, caddy: {}, daemon: {} }

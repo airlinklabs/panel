@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.base.json",
+  "include": ["e2e", "*.ts"],
+  "compilerOptions": { "types": ["node"], "lib": ["ESNext", "DOM", "DOM.Iterable"] }
+}

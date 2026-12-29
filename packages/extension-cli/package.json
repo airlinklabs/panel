@@ -1,0 +1,14 @@
+{
+  "name": "@airlink/extension-cli",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "airlink-ext": "./airlink-ext.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.0",
+    "tar-stream": "^3.2.0"
+  }
+}

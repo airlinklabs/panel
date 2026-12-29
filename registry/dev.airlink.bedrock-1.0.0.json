@@ -1,0 +1,103 @@
+{
+ "format": "airlink/image@1",
+ "updateUrl": null,
+ "spec": {
+  "name": "Minecraft Bedrock",
+  "author": "Airlink",
+  "description": "The official server for phones, consoles and Windows. Needs a computer with an x86 processor.",
+  "startup": "env LD_LIBRARY_PATH=. ./bedrock_server",
+  "images": [
+   {
+    "name": "Debian",
+    "ref": "ghcr.io/pelican-eggs/yolks:debian"
+   }
+  ],
+  "stop": {
+   "type": "command",
+   "value": "stop"
+  },
+  "done": [
+   "Server started."
+  ],
+  "stripAnsi": false,
+  "configs": [
+   {
+    "file": "server.properties",
+    "parser": "properties",
+    "edits": [
+     {
+      "match": "server-port",
+      "value": "{{server.build.default.port}}"
+     },
+     {
+      "match": "server-name",
+      "value": "{{SERVER_NAME}}"
+     }
+    ]
+   }
+  ],
+  "variables": [
+   {
+    "key": "SERVER_NAME",
+    "name": "Name in the server list",
+    "description": "",
+    "default": "Bedrock server",
+    "viewable": true,
+    "editable": true,
+    "rules": [
+     {
+      "name": "required",
+      "args": []
+     },
+     {
+      "name": "string",
+      "args": []
+     },
+     {
+      "name": "max",
+      "args": [
+       "60"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "BEDROCK_VERSION",
+    "name": "Version",
+    "description": "For example 1.26.71.1, or latest.",
+    "default": "latest",
+    "viewable": true,
+    "editable": true,
+    "rules": [
+     {
+      "name": "required",
+      "args": []
+     },
+     {
+      "name": "regex",
+      "args": [
+       "/^(latest"
+      ]
+     },
+     {
+      "name": "[\\d.]{3,20})$/",
+      "args": []
+     }
+    ]
+   }
+  ],
+  "install": {
+   "image": "ghcr.io/pelican-eggs/installers:debian",
+   "entrypoint": "bash",
+   "script": "#!/bin/bash\nset -euo pipefail\ncd /mnt/server\nget() { curl -fsSL --retry 3 -A airlink-installer \"$@\"; }\nif [ \"$BEDROCK_VERSION\" = latest ]; then\n  url=$(get https://net-secondary.web.minecraft-services.net/api/v1.0/download/links | jq -r '.result.links[] | select(.downloadType == \"serverBedrockLinux\").downloadUrl')\nelse\n  url=https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-$BEDROCK_VERSION.zip\nfi\necho \"Downloading ${url##*/}\"\ncurl -fsSL --retry 3 --http1.1 -A 'Mozilla/5.0 (X11; Linux x86_64)' \"$url\" -o /tmp/server.zip\n# Settings, players and worlds of an existing server stay.\nkeep=()\nfor f in server.properties allowlist.json permissions.json; do [ ! -f \"$f\" ] || keep+=(\"$f\"); done\nunzip -qo /tmp/server.zip ${keep[0]:+-x \"${keep[@]}\"}\nchmod +x bedrock_server\necho \"Installed.\"\n"
+  },
+  "fileDenylist": [],
+  "features": [],
+  "tags": [
+   "minecraft",
+   "bedrock"
+  ],
+  "ports": [],
+  "query": "none"
+ }
+}

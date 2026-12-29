@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "kind": "theme",
+  "id": "dev.airlink.harbor",
+  "name": "Harbor",
+  "version": "1.0.0",
+  "airlink": ">=0.1.0",
+  "description": "Deep blue surfaces, rounder corners, navigation on top and server cards in a grid. Shows all three levels of theming.",
+  "author": "Airlink",
+  "license": "MIT",
+  "theme": {
+    "dark": {
+      "bg": "#0f1720",
+      "side": "#0b121a",
+      "panel": "#16202b",
+      "raise": "#1e2a38",
+      "line": "#2a3848",
+      "ctl": "#6b8199",
+      "ink": "#eef4fa",
+      "dim": "#9fb2c6",
+      "brand": "#8fd0ff",
+      "brand-ink": "#08131d"
+    },
+    "light": {
+      "bg": "#f4f8fb",
+      "side": "#eaf1f7",
+      "panel": "#ffffff",
+      "raise": "#e6eef5",
+      "line": "#d3dfe9",
+      "ctl": "#6d8296",
+      "ink": "#12202e",
+      "dim": "#4d6377",
+      "brand": "#0d4f7c",
+      "brand-ink": "#ffffff"
+    },
+    "radius": 12,
+    "layout": {
+      "nav": "top",
+      "width": "centered",
+      "dashboard": "grid"
+    },
+    "components": "ui/theme.js",
+    "replaces": ["ServerCard"]
+  }
+}

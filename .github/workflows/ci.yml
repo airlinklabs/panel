@@ -1,0 +1,184 @@
+name: CI
+# All tests of the panel and of panel and daemon together. The daemon has its own in airlinklabs/daemon. They run only when someone starts them: Actions > CI > Run workflow. Releases do not wait for them.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  # The daemon has a repository of its own. Jobs that need it put it here.
+  AIRLINK_DAEMON: ${{ github.workspace }}/daemon
+
+jobs:
+  panel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: airlink, POSTGRES_PASSWORD: airlink, POSTGRES_DB: airlink }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U airlink" --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: airlinklabs/daemon, path: daemon, persist-credentials: false }
+      - uses: ./.github/actions/node
+      - run: pnpm check
+      - name: Texts and translations
+        run: pnpm --filter @airlink/web i18n --check
+      - name: Panel and daemon have the same messages
+        run: tests/proto.sh
+      - name: Real eggs
+        run: tests/eggs.sh
+      - name: Generated files are up to date
+        run: node apps/api/src/cli.ts migrate && pnpm gen && git diff --exit-code
+        env: { DATABASE_URL: "postgres://airlink:airlink@127.0.0.1:5432/airlink" }
+      - run: pnpm -r test
+      - run: pnpm build
+      - name: Documentation, with a check of all links
+        run: pnpm --filter @airlink/docs build
+      - name: Licences and size of the first page
+        run: node deploy/check.ts
+      - name: Known vulnerabilities
+        run: pnpm audit --prod
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: panel
+          path: |
+            apps/api/dist
+            apps/web/dist
+            apps/web/dist-packages.json
+          retention-days: 3
+
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: shellcheck -S warning deploy/install.sh deploy/airlink deploy/docker/*.sh tests/*.sh
+      - name: Questions of the installer
+        run: tests/questions.sh
+
+  binaries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: airlinklabs/daemon, path: daemon, persist-credentials: false }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: daemon }
+      - name: Static binaries of the daemon for both processors
+        working-directory: daemon
+        run: |
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+          pip install --quiet --break-system-packages ziglang==0.17.1 cargo-zigbuild==0.25.1
+          cargo zigbuild --release --locked -p airlinkd --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries
+          path: daemon/target/*-linux-musl/release/airlinkd
+          retention-days: 3
+
+  browser:
+    needs: [panel, binaries]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        # Not newer than pg_dump on the runner, which the backup of the panel uses.
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: airlink, POSTGRES_PASSWORD: airlink, POSTGRES_DB: airlink }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U airlink" --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/node
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: panel, path: apps }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: binaries, path: daemon/target }
+      - run: pnpm --filter @airlink/tests exec playwright install --with-deps chromium
+      - name: Example plugin
+        run: rustup target add wasm32-unknown-unknown && node packages/extension-cli/airlink-ext.mjs pack examples/plugins/notes --out /tmp/notes.tgz
+      - name: Real panel, two nodes, real containers
+        run: |
+          chmod +x daemon/target/x86_64-unknown-linux-musl/release/airlinkd
+          AIRLINKD=$PWD/daemon/target/x86_64-unknown-linux-musl/release/airlinkd WITH_SERVICES=1 tests/stack.sh --trace retain-on-failure
+      - name: Failing nodes and panels
+        run: AIRLINKD=$PWD/daemon/target/x86_64-unknown-linux-musl/release/airlinkd WITH_SERVICES=1 NODES=1 tests/stack.sh e2e/nodes.spec.ts --trace retain-on-failure
+      - name: Goals for speed
+        run: AIRLINKD=$PWD/daemon/target/x86_64-unknown-linux-musl/release/airlinkd LOAD=1 tests/stack.sh e2e/load.spec.ts --trace off
+      - name: Live demo
+        run: pnpm --filter @airlink/web build:demo && pnpm --filter @airlink/tests exec playwright test --config demo.config.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: browser-traces, path: .dev/stack, include-hidden-files: true, retention-days: 7 }
+
+  packages:
+    needs: [panel, binaries]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: airlinklabs/daemon, path: daemon, persist-credentials: false }
+      - uses: ./.github/actions/node
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: panel, path: apps }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: binaries, path: daemon/target }
+      - name: Two releases, signed with a key for tests
+        run: |
+          for v in 0.0.1 0.0.2; do node deploy/release.ts --out release --version $v --skip-build --releases http://127.0.0.1:39400; done
+          rm release/test-key.pem
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: test-releases, path: release, retention-days: 3 }
+
+  install:
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: test-releases, path: release }
+      - name: Install, update, remove
+        run: |
+          (cd release && python3 -m http.server 39400 --bind 127.0.0.1 >/dev/null 2>&1) &
+          sleep 1
+          sudo bash tests/install.sh http://127.0.0.1:39400 0.0.1 0.0.2
+
+  install-container:
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["debian:12", "debian:13", "ubuntu:26.04"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: test-releases, path: release }
+      - name: Install, update, remove
+        run: |
+          docker build -q -t machine --build-arg BASE=${{ matrix.base }} tests/machine
+          docker run -d --privileged --cgroupns=private --name machine -v "$PWD:/src:ro" machine
+          sleep 5
+          docker exec -d -w /src/release machine sh -c 'command -v python3 || (apt-get update -qq && apt-get install -y -qq python3-minimal); exec python3 -m http.server 39400 --bind 127.0.0.1'
+          docker exec machine sh -c 'for i in $(seq 60); do curl -fs http://127.0.0.1:39400/channels/stable.json >/dev/null && exit 0; sleep 1; done; exit 1'
+          docker exec -e INSTALL_ARGS=--skip-checks machine bash /src/tests/install.sh http://127.0.0.1:39400 0.0.1 0.0.2

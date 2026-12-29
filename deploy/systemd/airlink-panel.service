@@ -1,0 +1,38 @@
+[Unit]
+Description=Airlink panel
+After=network.target postgresql.service
+StartLimitIntervalSec=0
+
+[Service]
+User=airlink
+Group=airlink
+EnvironmentFile=/etc/airlink/panel.env
+ExecStart=/opt/airlink/panel/current/node --disable-warning=ExperimentalWarning /opt/airlink/panel/current/server/server.js
+WorkingDirectory=/var/lib/airlink-panel
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+LimitNOFILE=65536
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/airlink-panel /var/lib/airlink-update/panel
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,1237 @@
+import {
+  changeOf,
+  vmBackupPlan,
+  vmCloud,
+  vmDiskSize,
+  vmFirewall,
+  vmLimits,
+  vmNaming,
+  vmProtocol,
+  vmResources,
+  vmUse,
+} from '@airlink/schemas'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { sql } from 'kysely'
+import { WebSocket } from 'ws'
+import { z } from 'zod'
+import { audit } from '../../core/audit.ts'
+import { bus } from '../../core/bus.ts'
+import { encrypt, uuidv7 } from '../../core/crypto.ts'
+import { ApiError, conflict, invalid, notFound } from '../../core/errors.ts'
+import { agentFor, command, isOnline, nodeToken } from '../../core/gateway.ts'
+import { authorize, iso, like, router, routes } from '../../core/http.ts'
+import { enqueue } from '../../core/jobs.ts'
+import { type Actor, canAdmin, nodeScope } from '../../core/policy.ts'
+import { db } from '../../db/index.ts'
+import { history } from '../metrics.ts'
+import { addressing, type StoredCloud, sha512crypt } from './cloudinit.ts'
+import {
+  assertIdle,
+  checkRoom,
+  cloudOf,
+  connected,
+  hostRow,
+  limitsOf,
+  namingOf,
+  newMac,
+  plain,
+  portFree,
+  push,
+  requireHost,
+  requireVm,
+  takeAddress,
+  takePort,
+  usesOf,
+  VM_CONNECT,
+  type VmRow,
+  vmParts,
+} from './core.ts'
+import { backupPools, closeScreens, dropName, giveName, removeBackup, startBackup, syncName } from './jobs.ts'
+
+const job = z.object({ jobId: z.string() })
+const stat = z.object({
+  cpu: z.number(),
+  memory: z.number(),
+  disk: z.number(),
+  netRx: z.number(),
+  netTx: z.number(),
+  uptime: z.number(),
+  error: z.string(),
+})
+const summary = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.string(),
+  error: z.string().nullable(),
+  state: z.string(),
+  node: z.object({ id: z.string(), name: z.string(), online: z.boolean() }),
+  owner: z.object({ id: z.string(), username: z.string() }),
+  vcpus: z.number(),
+  memory: z.number(),
+  disk: z.number(),
+  addresses: z.array(z.string()),
+  host: z.string().nullable(),
+  image: z.string().nullable(),
+  os: z.string(),
+  suspended: z.boolean(),
+  stat: stat.partial(),
+})
+const detail = summary.extend({
+  number: z.number(),
+  admin: z.boolean(),
+  suspendReason: z.string().nullable(),
+  cpuPercent: z.number(),
+  network: z.number(),
+  uefi: z.boolean(),
+  mac: z.string(),
+  username: z.string().nullable(),
+  iso: z.object({ id: z.string(), name: z.string(), first: z.boolean() }).nullable(),
+  disks: z.array(z.object({ id: z.string(), size: z.number(), poolId: z.string(), pool: z.string() })),
+  networks: z.array(
+    z.object({
+      id: z.string(),
+      network: z.string(),
+      nat: z.boolean(),
+      ip: z.string(),
+      prefix: z.number(),
+      gateway: z.string(),
+      onLink: z.boolean(),
+    }),
+  ),
+  forwards: z.array(z.object({ id: z.string(), protocol: z.string(), port: z.number(), target: z.number() })),
+  nodeAddress: z.string().nullable(),
+  dns: z
+    .object({
+      host: z.string(),
+      domainId: z.string(),
+      uses: z.array(vmUse),
+      locked: z.boolean(),
+      error: z.string().nullable(),
+    })
+    .nullable(),
+  firewall: vmFirewall,
+  limits: vmLimits,
+  backup: vmBackupPlan,
+  createdAt: iso,
+})
+const base = () =>
+  db
+    .selectFrom('vms')
+    .innerJoin('nodes', 'nodes.id', 'vms.node_id')
+    .innerJoin('users', 'users.id', 'vms.owner_id')
+    .leftJoin('vm_images as i', 'i.id', 'vms.image_id')
+    .selectAll('vms')
+    .select([
+      'nodes.name as node_name',
+      'nodes.address as node_address',
+      'users.username',
+      'i.name as image',
+      'i.os',
+    ])
+type Row = Awaited<ReturnType<ReturnType<typeof base>['execute']>>[number]
+type Parts = Awaited<ReturnType<typeof vmParts>>
+function toSummary(v: Row, all: Parts): z.output<typeof summary> {
+  const name = all.names.find((n) => n.vm_id === v.id)
+  const online = isOnline(v.node_id)
+  return {
+    id: v.id,
+    name: v.name,
+    status: v.status,
+    error: v.error,
+    state: online ? v.state : 'unknown',
+    node: { id: v.node_id, name: v.node_name, online },
+    owner: { id: v.owner_id, username: v.username },
+    vcpus: v.vcpus,
+    memory: Number(v.memory),
+    disk: all.disks.filter((d) => d.vm_id === v.id).reduce((n, d) => n + Number(d.size), 0),
+    addresses: all.addresses.filter((a) => a.vm_id === v.id).map((a) => plain(a.ip)),
+    host: name ? `${name.name}.${name.domain}` : null,
+    image: v.image,
+    os: v.os ?? '',
+    suspended: !!v.suspended_at,
+    stat: v.stat as any,
+  }
+}
+export const createVm = z.object({
+  name: z.string().trim().min(1).max(60),
+  nodeId: z.uuid(),
+  ownerId: z.uuid(),
+  ...vmResources.shape,
+  /** The first disk holds the system. */
+  disks: z
+    .array(z.object({ poolId: z.uuid(), size: vmDiskSize }))
+    .min(1)
+    .max(16),
+  /** A cloud image is ready at once. An ISO starts its installer. */
+  imageId: z.uuid(),
+  networks: z.array(z.object({ id: z.uuid(), ip: z.string().max(60).optional() })).max(8),
+  cloud: vmCloud.prefault({}),
+  uefi: z.boolean().default(false),
+  firewall: vmFirewall.prefault({}),
+  limits: vmLimits.prefault({}),
+  /** Memory and CPU that others have booked do not matter, for machines that take turns. Storage does. */
+  shared: z.boolean().default(false),
+  /** Give the machine a name by the rule of its node. */
+  autoName: z.boolean().default(true),
+})
+const keep = async (c: z.output<typeof vmCloud>, old: StoredCloud | null = null): Promise<StoredCloud> => {
+  const { password, ...rest } = c
+  // Undefined keeps the password, an empty one removes it.
+  return {
+    ...rest,
+    hash: password === undefined ? (old?.hash ?? null) : password ? sha512crypt(password) : null,
+  }
+}
+const sealed = (id: string, c: StoredCloud) => encrypt(JSON.stringify(c), `vms:cloud:${id}`)
+
+async function create(actor: Actor, b: z.output<typeof createVm>) {
+  const node = await db
+    .selectFrom('nodes')
+    .select(['id', 'name', 'location_id', 'maintenance'])
+    .where('id', '=', b.nodeId)
+    .executeTakeFirst()
+  if (!node || !canAdmin(actor, 'admin.vms.manage', { nodeId: node.id, locationId: node.location_id }))
+    throw notFound('node')
+  const h = await requireHost(b.nodeId)
+  if (!h.roles.includes('compute')) throw conflict('vm_role_missing')
+  if (!isOnline(b.nodeId)) throw new ApiError(503, 'node_offline')
+  if (node.maintenance) throw conflict('node_maintenance')
+  if (!(await db.selectFrom('users').select('id').where('id', '=', b.ownerId).executeTakeFirst()))
+    throw notFound('user')
+  const image = await db.selectFrom('vm_images').selectAll().where('id', '=', b.imageId).executeTakeFirst()
+  if (!image?.enabled) throw notFound('image')
+  if (image.kind === 'cloud' && Number(image.min_disk) > b.disks[0]!.size)
+    throw invalid('disk_too_small', { min: Number(image.min_disk) })
+  if (image.kind === 'cloud' && !b.cloud.password && !b.cloud.sshKeys.length) throw invalid('vm_no_access')
+  await checkRoom(b.nodeId, b, undefined, b.shared)
+  const id = uuidv7()
+  const cloud = image.kind === 'cloud' ? sealed(id, await keep(b.cloud)) : null
+  const naming = b.autoName ? namingOf(h.naming) : null
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .insertInto('vms')
+      .values({
+        id,
+        name: b.name,
+        node_id: b.nodeId,
+        owner_id: b.ownerId,
+        vcpus: b.vcpus,
+        memory: b.memory,
+        cpu_percent: b.cpuPercent,
+        network_bps: b.network,
+        mac: newMac(),
+        uefi: b.uefi,
+        image_id: image.kind === 'cloud' ? image.id : null,
+        cloud_enc: cloud,
+        firewall: JSON.stringify(b.firewall),
+        limits: JSON.stringify(b.limits),
+      })
+      .execute()
+    await trx
+      .insertInto('vm_disks')
+      .values(
+        b.disks.map((d, position) => ({
+          id: uuidv7(),
+          vm_id: id,
+          pool_id: d.poolId,
+          size: d.size,
+          position,
+        })),
+      )
+      .execute()
+    let nat = false
+    const families = new Set<boolean>()
+    for (const n of b.networks) {
+      const a = await takeAddress(trx, b.nodeId, n.id, id, n.ip)
+      if (families.has(a.v6)) throw conflict('vm_one_address_per_family')
+      families.add(a.v6)
+      nat ||= a.nat
+    }
+    // Behind the address of the node, SSH and whatever the name is for need a port there.
+    if (nat)
+      for (const u of naming?.uses.length ? naming.uses : [{ protocol: 'tcp' as const, port: 22 }])
+        await trx
+          .insertInto('vm_forwards')
+          .values({
+            id: uuidv7(),
+            vm_id: id,
+            node_id: b.nodeId,
+            protocol: u.protocol,
+            target: u.port,
+            port: await takePort(trx, b.nodeId, u.protocol),
+          })
+          .execute()
+    if (naming) await giveName(trx, { id, name: b.name, node: node.name }, naming)
+  })
+  const cloudImage = image.kind === 'cloud'
+  const jobId = await enqueue({
+    type: cloudImage ? 'vm.create' : 'vm.iso',
+    actorId: actor.userId,
+    nodeId: b.nodeId,
+    concurrencyKey: `vm:${id}`,
+    input: { vmId: id, label: b.name, ...(cloudImage ? {} : { imageId: image.id }) },
+  })
+  await audit(actor, {
+    action: 'vm.create',
+    targetType: 'vm',
+    targetId: id,
+    changes: { name: b.name, node: node.name, image: image.name, vcpus: b.vcpus, memory: b.memory },
+  })
+  bus.emit('vm.created', { vmId: id })
+  return { id, jobId }
+}
+/** Sends the new state. An offline node gets it later, so that is no error. */
+const changed = async (actor: Actor, vm: VmRow, action: string, changes: Record<string, unknown> = {}) => {
+  await audit(actor, {
+    action: `vm.${action}`,
+    targetType: 'vm',
+    targetId: vm.id,
+    changes: { name: vm.name, ...changes },
+  })
+  await push(vm.node_id)
+}
+const work = (actor: Actor, vm: VmRow, type: string, input: object = {}) =>
+  enqueue({
+    type,
+    actorId: actor.userId,
+    nodeId: vm.node_id,
+    concurrencyKey: `vm:${vm.id}`,
+    input: { vmId: vm.id, label: vm.name, ...input },
+  })
+/** Two requests at the same time: only one of them may start. */
+async function claim(vm: VmRow, status = 'busy') {
+  const r = await db
+    .updateTable('vms')
+    .set({ status, error: null, updated_at: new Date() })
+    .where('id', '=', vm.id)
+    .where('status', 'in', ['ready', 'failed'])
+    .returning('id')
+    .executeTakeFirst()
+  if (!r) throw conflict('vm_busy')
+}
+const mayInstall = (vm: VmRow, admin: boolean, image: string) => {
+  const { images } = vmLimits.parse(vm.limits)
+  if (!admin && images && !images.includes(image)) throw notFound('image')
+}
+const needNode = (vm: VmRow) => {
+  if (!isOnline(vm.node_id)) throw new ApiError(503, 'node_offline')
+}
+
+export default function machines(app: FastifyInstance) {
+  const route = router(app, '/vms', 'Virtual machines')
+  const user = { user: true } as const
+  route('GET /', {
+    summary: 'Virtual machines. Your own, or all you may see.',
+    policy: user,
+    query: z.object({
+      all: z.stringbool().default(false),
+      search: z.string().max(100).optional(),
+      nodeId: z.uuid().optional(),
+    }),
+    response: z.array(summary),
+    handler: async ({ actor, query: q }) => {
+      const rows = await base()
+        .where((e) =>
+          q.all
+            ? e.or([
+                e.exists(
+                  e
+                    .selectFrom('nodes as n2')
+                    .select('n2.id')
+                    .whereRef('n2.id', '=', 'vms.node_id')
+                    .where(
+                      'n2.id',
+                      'in',
+                      db
+                        .selectFrom('nodes')
+                        .select('nodes.id')
+                        .where(nodeScope(actor, 'admin.vms.read') as any),
+                    ),
+                ),
+              ])
+            : actor.scopes === null || actor.scopes.has(VM_CONNECT)
+              ? e('vms.owner_id', '=', actor.userId)
+              : e.val(false),
+        )
+        .$if(!!q.nodeId, (x) => x.where('vms.node_id', '=', q.nodeId!))
+        .$if(!!q.search, (x) =>
+          x.where((e) =>
+            e.or([
+              e('vms.name', 'ilike', like(q.search!)),
+              e('users.username', 'ilike', like(q.search!)),
+              e.exists(
+                e
+                  .selectFrom('vm_addresses as a')
+                  .select('a.ip')
+                  .whereRef('a.vm_id', '=', 'vms.id')
+                  .where(sql<string>`host(a.ip)`, 'ilike', like(q.search!)),
+              ),
+              e.exists(
+                e
+                  .selectFrom('vm_names as x')
+                  .innerJoin('dns_domains as d', 'd.id', 'x.domain_id')
+                  .select('x.name')
+                  .whereRef('x.vm_id', '=', 'vms.id')
+                  .where(sql<string>`x.name || '.' || d.name`, 'ilike', like(q.search!)),
+              ),
+            ]),
+          ),
+        )
+        .orderBy('vms.name')
+        .limit(1000)
+        .execute()
+      const parts = await vmParts(rows.map((r) => r.id))
+      return rows.map((r) => toSummary(r, parts))
+    },
+  })
+  route('POST /', {
+    summary: 'Create a virtual machine',
+    policy: { admin: 'admin.vms.manage' },
+    status: 201,
+    body: createVm,
+    response: z.object({ id: z.string(), jobId: z.string() }),
+    handler: ({ actor, body }) => create(actor, body),
+  })
+  route('GET /images', {
+    summary: 'Systems that can be installed',
+    policy: user,
+    response: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        kind: z.string(),
+        os: z.string(),
+        username: z.string(),
+        minDisk: z.number(),
+      }),
+    ),
+    handler: async ({ actor }) => {
+      const some = await db
+        .selectFrom('vms')
+        .select('id')
+        .where('owner_id', '=', actor.userId)
+        .limit(1)
+        .executeTakeFirst()
+      if (!some && !canAdmin(actor, 'admin.vms.read')) return []
+      return (
+        await db.selectFrom('vm_images').selectAll().where('enabled', '=', true).orderBy('name').execute()
+      ).map((i) => ({
+        id: i.id,
+        name: i.name,
+        kind: i.kind,
+        os: i.os,
+        username: i.username,
+        minDisk: Number(i.min_disk),
+      }))
+    },
+  })
+  const one = async (actor: Actor, params: unknown, need?: 'read' | 'connect' | 'use' | 'admin') =>
+    requireVm(actor, (params as { vmId: string }).vmId, need)
+
+  route('GET /:vmId', {
+    summary: 'One virtual machine',
+    policy: user,
+    response: detail,
+    handler: async ({ actor, params }) => {
+      const { vm, admin } = await one(actor, params, 'read')
+      const v = (await base().where('vms.id', '=', vm.id).executeTakeFirst())!
+      const p = await vmParts([v.id])
+      const pools = await db.selectFrom('vm_pools').select(['id', 'name']).execute()
+      const isoImage = v.iso_image_id
+        ? await db
+            .selectFrom('vm_images')
+            .select(['id', 'name'])
+            .where('id', '=', v.iso_image_id)
+            .executeTakeFirst()
+        : null
+      const n = p.names[0]
+      return {
+        ...toSummary(v, p),
+        number: v.number,
+        admin,
+        suspendReason: v.suspend_reason,
+        cpuPercent: v.cpu_percent,
+        network: Number(v.network_bps),
+        uefi: v.uefi,
+        mac: v.mac,
+        username: cloudOf(v)?.username ?? null,
+        iso: isoImage ? { ...isoImage, first: v.boot_iso } : null,
+        disks: p.disks.map((d) => ({
+          id: d.id,
+          size: Number(d.size),
+          poolId: d.pool_id,
+          pool: pools.find((x) => x.id === d.pool_id)?.name ?? '',
+        })),
+        networks: p.addresses.map((a) => ({
+          id: a.network_id,
+          network: a.network,
+          nat: a.nat,
+          ...addressing(plain(a.ip), a.cidr, a.gateway ? plain(a.gateway) : null),
+        })),
+        forwards: p.forwards.map(({ id, protocol, port, target }) => ({ id, protocol, port, target })),
+        nodeAddress: v.node_address,
+        dns: n
+          ? {
+              host: `${n.name}.${n.domain}`,
+              domainId: n.domain_id,
+              uses: usesOf(n.uses),
+              locked: n.locked,
+              error: n.error,
+            }
+          : null,
+        firewall: vmFirewall.parse(v.firewall),
+        limits: limitsOf(v.limits),
+        backup: vmBackupPlan.parse(v.backup),
+        createdAt: v.created_at,
+      }
+    },
+  })
+  route('PATCH /:vmId', {
+    summary: 'Change a virtual machine. Owners may change its name, administrators also its size.',
+    policy: user,
+    body: z.object({
+      name: z.string().trim().min(1).max(60).optional(),
+      ownerId: z.uuid().optional(),
+      vcpus: vmResources.shape.vcpus.optional(),
+      memory: vmResources.shape.memory.optional(),
+      cpuPercent: z.number().int().min(0).max(25_600).optional(),
+      network: z
+        .number()
+        .int()
+        .min(0)
+        .max(10 ** 12)
+        .optional(),
+      uefi: z.boolean().optional(),
+      limits: changeOf(vmLimits).optional(),
+    }),
+    handler: async ({ actor, params, body: b }) => {
+      const { name, ...rest } = b
+      const more = Object.values(rest).some((v) => v !== undefined)
+      const { vm } = await one(actor, params, more ? 'admin' : 'use')
+      if (
+        b.ownerId &&
+        !(await db.selectFrom('users').select('id').where('id', '=', b.ownerId).executeTakeFirst())
+      )
+        throw notFound('user')
+      if (b.vcpus || b.memory)
+        await checkRoom(
+          vm.node_id,
+          { vcpus: b.vcpus ?? vm.vcpus, memory: b.memory ?? Number(vm.memory), disks: [] },
+          vm.id,
+        )
+      await db
+        .updateTable('vms')
+        .set({
+          updated_at: new Date(),
+          ...(name ? { name } : {}),
+          ...(b.ownerId ? { owner_id: b.ownerId } : {}),
+          ...(b.vcpus ? { vcpus: b.vcpus } : {}),
+          ...(b.memory ? { memory: b.memory } : {}),
+          ...(b.cpuPercent !== undefined ? { cpu_percent: b.cpuPercent } : {}),
+          ...(b.network !== undefined ? { network_bps: b.network } : {}),
+          ...(b.uefi !== undefined ? { uefi: b.uefi } : {}),
+          ...(b.limits ? { limits: JSON.stringify({ ...vmLimits.parse(vm.limits), ...b.limits }) } : {}),
+        })
+        .where('id', '=', vm.id)
+        .execute()
+      if (b.ownerId && b.ownerId !== vm.owner_id) closeScreens(vm.node_id, vm.id, vm.owner_id)
+      await changed(actor, vm, 'update', b)
+    },
+  })
+  route('DELETE /:vmId', {
+    summary: 'Delete a virtual machine with its disks and backups',
+    policy: { admin: 'admin.vms.manage', elevated: true },
+    query: z.object({ force: z.stringbool().default(false) }),
+    response: job,
+    handler: async ({ actor, params, query }) => {
+      const { vm } = await one(actor, params, 'admin')
+      if (!query.force) needNode(vm)
+      await claim(vm, 'deleting')
+      closeScreens(vm.node_id, vm.id)
+      const jobId = await work(actor, vm, 'vm.delete', { force: query.force })
+      await audit(actor, {
+        action: 'vm.delete',
+        targetType: 'vm',
+        targetId: vm.id,
+        changes: { name: vm.name },
+      })
+      return { jobId }
+    },
+  })
+  route('POST /:vmId/power', {
+    summary: 'Start, stop or restart',
+    policy: user,
+    body: z.object({ action: z.enum(['start', 'stop', 'restart', 'reset', 'kill']) }),
+    handler: async ({ actor, params, body }) => {
+      const { vm } = await one(actor, params, 'connect')
+      if (body.action === 'start') {
+        if (vm.suspended_at) throw new ApiError(403, 'vm_suspended', { reason: vm.suspend_reason })
+        if (vm.status !== 'ready') throw conflict(vm.status === 'failed' ? 'vm_not_installed' : 'vm_busy')
+        // Settings may have changed while the node was away.
+        await push(vm.node_id)
+      }
+      await command(
+        vm.node_id,
+        { case: 'vmPower', value: { vmId: vm.id, action: body.action } },
+        40_000,
+        actor,
+      )
+      await audit(actor, {
+        action: `vm.power.${body.action}`,
+        targetType: 'vm',
+        targetId: vm.id,
+        changes: { name: vm.name },
+      })
+    },
+  })
+  route('POST /:vmId/suspend', {
+    summary: 'Suspend or release a virtual machine',
+    policy: { admin: 'admin.vms.manage' },
+    body: z.object({ suspended: z.boolean(), reason: z.string().max(500).default('') }),
+    handler: async ({ actor, params, body }) => {
+      const { vm } = await one(actor, params, 'admin')
+      await db
+        .updateTable('vms')
+        .set({ suspended_at: body.suspended ? new Date() : null, suspend_reason: body.reason || null })
+        .where('id', '=', vm.id)
+        .execute()
+      await changed(actor, vm, body.suspended ? 'suspend' : 'release', { reason: body.reason })
+    },
+  })
+  route('GET /:vmId/log', {
+    summary: 'What the machine wrote to its serial port since it was started',
+    policy: user,
+    response: z.object({ log: z.string() }),
+    handler: async ({ actor, params }) => {
+      const { vm } = await one(actor, params)
+      const r = await command(vm.node_id, { case: 'vmLog', value: { vmId: vm.id } })
+      return { log: String(r?.log ?? '').slice(-65_536) }
+    },
+  })
+  route('GET /:vmId/metrics', {
+    summary: 'Usage over time',
+    policy: user,
+    query: z.object({ range: z.enum(['1h', '24h', '7d', '30d', '1y']).default('1h') }),
+    response: z.array(
+      z.object({
+        at: iso,
+        cpu: z.number(),
+        mem: z.number(),
+        disk: z.number(),
+        netRx: z.number(),
+        netTx: z.number(),
+      }),
+    ),
+    handler: async ({ actor, params, query }) => {
+      const { vm } = await one(actor, params, 'read')
+      return (await history(vm.id, query.range)).map(({ players: _, ...r }: any) => r)
+    },
+  })
+
+  // ── Network ─────────────────────────────────────────────────────────────────
+  route('PUT /:vmId/firewall', {
+    summary: 'Set the firewall. It works on the node, so nothing inside the machine can switch it off.',
+    policy: user,
+    body: vmFirewall,
+    handler: async ({ actor, params, body }) => {
+      const { vm, admin } = await one(actor, params)
+      if (!body.blockMail && !admin && !vmLimits.parse(vm.limits).mail)
+        throw new ApiError(403, 'vm_mail_blocked')
+      await db
+        .updateTable('vms')
+        .set({ firewall: JSON.stringify(body) })
+        .where('id', '=', vm.id)
+        .execute()
+      await changed(actor, vm, 'firewall', {
+        rules: body.rules.length,
+        denyIn: body.denyIn,
+        denyOut: body.denyOut,
+      })
+    },
+  })
+  route('POST /:vmId/forwards', {
+    summary: 'Open a port of the node for a machine behind its address',
+    policy: user,
+    status: 201,
+    body: z.object({
+      protocol: vmProtocol,
+      target: z.number().int().min(1).max(65535),
+      /** Only administrators choose the port on the node. */
+      port: z.number().int().min(1).max(65535).optional(),
+    }),
+    response: z.object({ id: z.string(), port: z.number() }),
+    handler: async ({ actor, params, body: b }) => {
+      const { vm, admin } = await one(actor, params, 'connect')
+      if (b.port && !admin) throw new ApiError(403, 'forbidden', { permission: 'admin.vms.manage' })
+      const p = await vmParts([vm.id])
+      if (!p.addresses.some((a) => a.nat)) throw conflict('vm_no_nat')
+      if (!admin && p.forwards.length >= limitsOf(vm.limits).forwards) throw conflict('vm_forward_limit')
+      const id = uuidv7()
+      const port = await db.transaction().execute(async (trx) => {
+        await trx
+          .selectFrom('vm_hosts')
+          .select('node_id')
+          .where('node_id', '=', vm.node_id)
+          .forUpdate()
+          .execute()
+        if (b.port && !(await portFree(trx, vm.node_id, b.protocol, b.port))) throw conflict('port_taken')
+        const port = b.port ?? (await takePort(trx, vm.node_id, b.protocol))
+        await trx
+          .insertInto('vm_forwards')
+          .values({ id, vm_id: vm.id, node_id: vm.node_id, protocol: b.protocol, port, target: b.target })
+          .execute()
+        return port
+      })
+      await changed(actor, vm, 'forward.create', { port, target: b.target })
+      return { id, port }
+    },
+  })
+  route('DELETE /:vmId/forwards/:forwardId', {
+    summary: 'Close a port again',
+    policy: user,
+    handler: async ({ actor, params }) => {
+      const { vm } = await one(actor, params, 'connect')
+      const r = await db
+        .deleteFrom('vm_forwards')
+        .where('id', '=', (params as any).forwardId)
+        .where('vm_id', '=', vm.id)
+        .returning('port')
+        .executeTakeFirst()
+      if (!r) throw notFound('forward')
+      await changed(actor, vm, 'forward.delete', { port: r.port })
+    },
+  })
+  route('PUT /:vmId/networks', {
+    summary: 'Change the addresses of a machine. They are active after the next start.',
+    policy: { admin: 'admin.vms.manage' },
+    body: z.object({ networks: createVm.shape.networks }),
+    handler: async ({ actor, params, body }) => {
+      const { vm } = await one(actor, params, 'admin')
+      assertIdle(vm)
+      if (vm.state !== 'offline') throw conflict('vm_running')
+      await db.transaction().execute(async (trx) => {
+        const old = await trx.selectFrom('vm_addresses').selectAll().where('vm_id', '=', vm.id).execute()
+        const families = new Set<boolean>()
+        await trx.deleteFrom('vm_addresses').where('vm_id', '=', vm.id).execute()
+        let nat = false
+        for (const n of body.networks) {
+          const same = old.find((o) => o.network_id === n.id)
+          const a = await takeAddress(
+            trx,
+            vm.node_id,
+            n.id,
+            vm.id,
+            n.ip ?? (same ? plain(same.ip) : undefined),
+          )
+          if (families.has(a.v6)) throw conflict('vm_one_address_per_family')
+          families.add(a.v6)
+          nat ||= a.nat
+        }
+        if (!nat) await trx.deleteFrom('vm_forwards').where('vm_id', '=', vm.id).execute()
+        await trx
+          .updateTable('vms')
+          .set({ cloud_revision: vm.cloud_revision + 1 })
+          .where('id', '=', vm.id)
+          .execute()
+      })
+      await syncName(vm.id)
+      await changed(actor, vm, 'network')
+    },
+  })
+  route('PUT /:vmId/name', {
+    summary: 'Give the machine a domain name, or remove it',
+    policy: { admin: 'admin.vms.manage' },
+    body: z.object({ name: vmNaming.nullable() }),
+    handler: async ({ actor, params, body }) => {
+      const { vm } = await one(actor, params, 'admin')
+      const old = (await vmParts([vm.id])).names[0]
+      const n = body.name
+      if (
+        n &&
+        !(await db.selectFrom('dns_domains').select('id').where('id', '=', n.domainId).executeTakeFirst())
+      )
+        throw notFound('domain')
+      // The same name with other uses keeps its records.
+      if (n && old && old.domain_id === n.domainId && old.name === n.pattern)
+        await db
+          .updateTable('vm_names')
+          .set({ uses: JSON.stringify(n.uses), locked: n.locked })
+          .where('vm_id', '=', vm.id)
+          .execute()
+      else {
+        await dropName(vm.id)
+        if (n) await giveName(db, { id: vm.id, name: vm.name, node: vm.node_name }, n)
+      }
+      await syncName(vm.id)
+      await changed(actor, vm, 'name', { name: n?.pattern ?? null, locked: n?.locked })
+    },
+  })
+
+  // ── System and disks ────────────────────────────────────────────────────────
+  route('GET /:vmId/cloud', {
+    summary: 'First-start settings. The password is never shown.',
+    policy: user,
+    response: vmCloud.omit({ password: true }).extend({ password: z.boolean() }).nullable(),
+    handler: async ({ actor, params }) => {
+      const { vm } = await one(actor, params)
+      const c = cloudOf(vm)
+      if (!c) return null
+      const { hash, ...rest } = c
+      return { ...rest, password: !!hash }
+    },
+  })
+  route('PUT /:vmId/cloud', {
+    summary: 'Change the first-start settings. cloud-init applies them at the next start.',
+    policy: user,
+    body: vmCloud,
+    handler: async ({ actor, params, body }) => {
+      const { vm } = await one(actor, params)
+      const old = cloudOf(vm)
+      if (!old) throw conflict('vm_no_cloud')
+      await db
+        .updateTable('vms')
+        .set({ cloud_enc: sealed(vm.id, await keep(body, old)), cloud_revision: vm.cloud_revision + 1 })
+        .where('id', '=', vm.id)
+        .execute()
+      await changed(actor, vm, 'cloud')
+    },
+  })
+  route('POST /:vmId/reinstall', {
+    summary: 'Install a system from scratch. The first disk is erased, further disks and backups stay.',
+    policy: user,
+    body: z.object({ imageId: z.uuid(), cloud: vmCloud }),
+    response: job,
+    handler: async ({ actor, params, body: b }) => {
+      const { vm, admin } = await one(actor, params)
+      mayInstall(vm, admin, b.imageId)
+      needNode(vm)
+      if (vm.suspended_at) throw new ApiError(403, 'vm_suspended', { reason: vm.suspend_reason })
+      const i = await db.selectFrom('vm_images').selectAll().where('id', '=', b.imageId).executeTakeFirst()
+      if (!i?.enabled || i.kind !== 'cloud') throw notFound('image')
+      const first = (await vmParts([vm.id])).disks[0]
+      if (Number(i.min_disk) > Number(first?.size ?? 0))
+        throw invalid('disk_too_small', { min: Number(i.min_disk) })
+      const cloud = await keep(b.cloud, cloudOf(vm))
+      if (!cloud.hash && !cloud.sshKeys.length) throw invalid('vm_no_access')
+      await claim(vm)
+      await db
+        .updateTable('vms')
+        .set({
+          image_id: i.id,
+          cloud_enc: sealed(vm.id, cloud),
+          // A new system is a new machine for cloud-init and gets new host keys.
+          cloud_revision: 1,
+          iso_image_id: null,
+          iso_pool_id: null,
+          boot_iso: false,
+        })
+        .where('id', '=', vm.id)
+        .execute()
+      await audit(actor, {
+        action: 'vm.reinstall',
+        targetType: 'vm',
+        targetId: vm.id,
+        changes: { name: vm.name, image: i.name },
+      })
+      return { jobId: await work(actor, vm, 'vm.create', { again: true }) }
+    },
+  })
+  route('PUT /:vmId/iso', {
+    summary: 'Insert an installation disk, or remove it. Active after the next start.',
+    policy: user,
+    body: z.object({ imageId: z.uuid().nullable(), first: z.boolean().default(true) }),
+    response: z.object({ jobId: z.string().nullable() }),
+    handler: async ({ actor, params, body: b }) => {
+      const { vm, admin } = await one(actor, params)
+      if (!b.imageId || b.imageId === vm.iso_image_id) {
+        await db
+          .updateTable('vms')
+          .set({
+            boot_iso: !!b.imageId && b.first,
+            ...(b.imageId ? {} : { iso_image_id: null, iso_pool_id: null }),
+          })
+          .where('id', '=', vm.id)
+          .execute()
+        await changed(actor, vm, 'iso')
+        return { jobId: null }
+      }
+      mayInstall(vm, admin, b.imageId)
+      needNode(vm)
+      const i = await db.selectFrom('vm_images').selectAll().where('id', '=', b.imageId).executeTakeFirst()
+      if (!i?.enabled || i.kind !== 'iso') throw notFound('image')
+      await db.updateTable('vms').set({ boot_iso: b.first }).where('id', '=', vm.id).execute()
+      await audit(actor, {
+        action: 'vm.iso',
+        targetType: 'vm',
+        targetId: vm.id,
+        changes: { name: vm.name, image: i.name },
+      })
+      return { jobId: await work(actor, vm, 'vm.image', { imageId: i.id }) }
+    },
+  })
+  route('POST /:vmId/disks', {
+    summary: 'Add an empty disk to a machine that is off',
+    policy: { admin: 'admin.vms.manage' },
+    status: 201,
+    body: z.object({ poolId: z.uuid(), size: vmDiskSize }),
+    response: z.object({ id: z.string(), jobId: z.string() }),
+    handler: async ({ actor, params, body: b }) => {
+      const { vm } = await one(actor, params, 'admin')
+      assertIdle(vm)
+      needNode(vm)
+      if (vm.state !== 'offline') throw conflict('vm_running')
+      await checkRoom(vm.node_id, { vcpus: 0, memory: 0, disks: [b] }, vm.id)
+      const { disks } = await vmParts([vm.id])
+      if (disks.length >= 16) throw conflict('vm_disk_limit')
+      const id = uuidv7()
+      await db
+        .insertInto('vm_disks')
+        .values({
+          id,
+          vm_id: vm.id,
+          pool_id: b.poolId,
+          size: b.size,
+          position: (disks.at(-1)?.position ?? -1) + 1,
+        })
+        .execute()
+      const jobId = await work(actor, vm, 'vm.task', {
+        op: 'copy',
+        files: [{ to: { poolId: b.poolId, kind: 'disks', name: id }, size: b.size }],
+      })
+      await changed(actor, vm, 'disk.create', { size: b.size })
+      return { id, jobId }
+    },
+  })
+  const disk = async (vm: VmRow, params: unknown) => {
+    const { disks } = await vmParts([vm.id])
+    const i = disks.findIndex((d) => d.id === (params as any).diskId)
+    if (i < 0) throw notFound('disk')
+    return { d: disks[i]!, first: i === 0 }
+  }
+  route('PATCH /:vmId/disks/:diskId', {
+    summary: 'Make a disk larger, also while the machine runs',
+    policy: { admin: 'admin.vms.manage' },
+    body: z.object({ size: vmDiskSize }),
+    response: job,
+    handler: async ({ actor, params, body: b }) => {
+      const { vm } = await one(actor, params, 'admin')
+      assertIdle(vm)
+      needNode(vm)
+      const { d } = await disk(vm, params)
+      if (b.size <= Number(d.size)) throw invalid('disk_only_grows')
+      await checkRoom(
+        vm.node_id,
+        { vcpus: 0, memory: 0, disks: [{ poolId: d.pool_id, size: b.size - Number(d.size) }] },
+        vm.id,
+      )
+      await db.updateTable('vm_disks').set({ size: b.size }).where('id', '=', d.id).execute()
+      const jobId = await work(actor, vm, 'vm.task', {
+        op: 'grow',
+        files: [{ to: { poolId: d.pool_id, kind: 'disks', name: d.id }, size: b.size }],
+      })
+      await changed(actor, vm, 'disk.grow', { size: b.size })
+      return { jobId }
+    },
+  })
+  route('DELETE /:vmId/disks/:diskId', {
+    summary: 'Delete a further disk of a machine that is off',
+    policy: { admin: 'admin.vms.manage', elevated: true },
+    response: job,
+    handler: async ({ actor, params }) => {
+      const { vm } = await one(actor, params, 'admin')
+      assertIdle(vm)
+      needNode(vm)
+      if (vm.state !== 'offline') throw conflict('vm_running')
+      const { d, first } = await disk(vm, params)
+      if (first) throw conflict('vm_first_disk')
+      await db.deleteFrom('vm_disks').where('id', '=', d.id).execute()
+      const jobId = await work(actor, vm, 'vm.task', {
+        op: 'delete',
+        files: [{ to: { poolId: d.pool_id, kind: 'disks', name: d.id } }],
+      })
+      await changed(actor, vm, 'disk.delete', { size: Number(d.size) })
+      return { jobId }
+    },
+  })
+  route('GET /:vmId/targets', {
+    summary: 'Nodes of the cluster this machine can move to',
+    policy: { admin: 'admin.vms.manage' },
+    response: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        ok: z.boolean(),
+        pools: z.array(z.object({ id: z.string(), name: z.string(), free: z.number() })),
+        networks: z.array(z.object({ id: z.string(), name: z.string(), v6: z.boolean() })),
+      }),
+    ),
+    handler: async ({ actor, params }) => {
+      const { vm } = await one(actor, params, 'admin')
+      const h = await hostRow(vm.node_id)
+      if (!h?.cluster_id) return []
+      const all = await db
+        .selectFrom('vm_hosts as h')
+        .innerJoin('nodes as n', 'n.id', 'h.node_id')
+        .select(['n.id', 'n.name', 'h.roles'])
+        .where('h.cluster_id', '=', h.cluster_id)
+        .where('h.enabled', '=', true)
+        .where('n.id', '!=', vm.node_id)
+        .orderBy('n.name')
+        .execute()
+      const out = []
+      for (const n of all.filter((x) => x.roles.includes('compute')))
+        out.push({
+          id: n.id,
+          name: n.name,
+          ok: isOnline(n.id) && (await connected(n.id, vm.node_id)),
+          pools: (await db.selectFrom('vm_pools').selectAll().where('node_id', '=', n.id).execute())
+            .filter((p) => p.kinds.includes('disks'))
+            .map((p) => ({ id: p.id, name: p.name, free: Number(p.total) - Number(p.used) })),
+          networks: (
+            await db
+              .selectFrom('vm_networks')
+              .select(['id', 'name', 'cidr'])
+              .where('node_id', '=', n.id)
+              .execute()
+          ).map((x) => ({ id: x.id, name: x.name, v6: x.cidr.includes(':') })),
+        })
+      return out
+    },
+  })
+  route('POST /:vmId/move', {
+    summary: 'Move a machine to another node of the cluster. It is off while its disks are copied.',
+    policy: { admin: 'admin.vms.manage' },
+    body: z.object({ nodeId: z.uuid(), poolId: z.uuid(), networkIds: z.array(z.uuid()).max(8) }),
+    response: job,
+    handler: async ({ actor, params, body: b }) => {
+      const { vm } = await one(actor, params, 'admin')
+      const n = await db
+        .selectFrom('nodes')
+        .select(['id', 'name', 'location_id'])
+        .where('id', '=', b.nodeId)
+        .executeTakeFirst()
+      if (!n || !canAdmin(actor, 'admin.vms.manage', { nodeId: n.id, locationId: n.location_id }))
+        throw notFound('node')
+      needNode(vm)
+      if (n.id === vm.node_id) throw conflict('same_node')
+      const h = await requireHost(n.id)
+      if (!h.roles.includes('compute')) throw conflict('vm_role_missing')
+      if (!isOnline(n.id)) throw new ApiError(503, 'node_offline')
+      if (!(await connected(n.id, vm.node_id))) throw conflict('not_connected')
+      const { disks } = await vmParts([vm.id])
+      await checkRoom(n.id, {
+        vcpus: vm.vcpus,
+        memory: Number(vm.memory),
+        disks: disks.map((d) => ({ poolId: b.poolId, size: Number(d.size) })),
+      })
+      await claim(vm)
+      await audit(actor, {
+        action: 'vm.move',
+        targetType: 'vm',
+        targetId: vm.id,
+        changes: { name: vm.name, node: n.name },
+      })
+      return { jobId: await work(actor, vm, 'vm.move', b) }
+    },
+  })
+
+  // ── Backups ─────────────────────────────────────────────────────────────────
+  route('GET /:vmId/backups', {
+    summary: 'Backups of a machine',
+    policy: user,
+    response: z.object({
+      items: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          status: z.string(),
+          automatic: z.boolean(),
+          size: z.number(),
+          error: z.string().nullable(),
+          place: z.string(),
+          elsewhere: z.boolean(),
+          createdAt: iso,
+        }),
+      ),
+      pools: z.array(z.object({ id: z.string(), name: z.string(), elsewhere: z.boolean() })),
+      limit: z.number(),
+    }),
+    handler: async ({ actor, params }) => {
+      const { vm } = await one(actor, params, 'read')
+      const rows = await db
+        .selectFrom('vm_backups as b')
+        .innerJoin('vm_pools as p', 'p.id', 'b.pool_id')
+        .innerJoin('nodes as n', 'n.id', 'p.node_id')
+        .selectAll('b')
+        .select(['p.name as pool', 'n.name as node', 'p.node_id'])
+        .where('vm_id', '=', vm.id)
+        .orderBy('b.id', 'desc')
+        .execute()
+      return {
+        items: rows.map((b) => ({
+          id: b.id,
+          name: b.name,
+          status: b.status,
+          automatic: b.automatic,
+          size: Number(b.size),
+          error: b.error,
+          place: `${b.node} · ${b.pool}`,
+          elsewhere: b.node_id !== vm.node_id,
+          createdAt: b.created_at,
+        })),
+        pools: (await backupPools(vm.node_id)).map((p) => ({
+          id: p.id,
+          name: `${p.node_name} · ${p.name}`,
+          elsewhere: p.node_id !== vm.node_id,
+        })),
+        limit: limitsOf(vm.limits).backups,
+      }
+    },
+  })
+  route('POST /:vmId/backups', {
+    summary: 'Back up all disks. The machine keeps running.',
+    policy: user,
+    status: 201,
+    body: z.object({ name: z.string().trim().max(100).default(''), poolId: z.uuid().optional() }),
+    response: z.object({ id: z.string(), jobId: z.string() }),
+    handler: async ({ actor, params, body }) => {
+      const { vm, admin } = await one(actor, params)
+      const n = await db
+        .selectFrom('vm_backups')
+        .select((e) => e.fn.countAll<number>().as('n'))
+        .where('vm_id', '=', vm.id)
+        .where('automatic', '=', false)
+        .where('status', '!=', 'failed')
+        .executeTakeFirstOrThrow()
+      if (!admin && Number(n.n) >= limitsOf(vm.limits).backups) throw conflict('backup_limit')
+      const r = await startBackup(vm, { actorId: actor.userId, name: body.name, poolId: body.poolId })
+      await audit(actor, {
+        action: 'vm.backup.create',
+        targetType: 'vm',
+        targetId: vm.id,
+        changes: { name: vm.name },
+      })
+      return r
+    },
+  })
+  const backupOf = async (vm: VmRow, params: unknown) => {
+    const b = await db
+      .selectFrom('vm_backups')
+      .selectAll()
+      .where('id', '=', (params as any).backupId)
+      .where('vm_id', '=', vm.id)
+      .executeTakeFirst()
+    if (!b) throw notFound('backup')
+    return b
+  }
+  route('DELETE /:vmId/backups/:backupId', {
+    summary: 'Delete a backup',
+    policy: user,
+    response: job,
+    handler: async ({ actor, params }) => {
+      const { vm } = await one(actor, params)
+      const b = await backupOf(vm, params)
+      const r = await removeBackup(b.id, actor.userId)
+      await audit(actor, {
+        action: 'vm.backup.delete',
+        targetType: 'vm',
+        targetId: vm.id,
+        changes: { name: vm.name },
+      })
+      return r
+    },
+  })
+  route('POST /:vmId/backups/:backupId/restore', {
+    summary: 'Bring all disks back to a backup. What was written since then is lost.',
+    policy: user,
+    response: job,
+    handler: async ({ actor, params }) => {
+      const { vm } = await one(actor, params)
+      needNode(vm)
+      const b = await backupOf(vm, params)
+      if (b.status !== 'ready') throw conflict('backup_not_ready')
+      await claim(vm)
+      await audit(actor, {
+        action: 'vm.backup.restore',
+        targetType: 'vm',
+        targetId: vm.id,
+        changes: { name: vm.name },
+      })
+      return { jobId: await work(actor, vm, 'vm.restore', { backupId: b.id }) }
+    },
+  })
+  route('PUT /:vmId/backup-plan', {
+    summary: 'Back up on a schedule',
+    policy: user,
+    body: vmBackupPlan,
+    handler: async ({ actor, params, body }) => {
+      const { vm, admin } = await one(actor, params)
+      if (!admin && body.every !== 'never' && body.keep > limitsOf(vm.limits).backups)
+        throw conflict('backup_limit')
+      if (body.poolId && !(await backupPools(vm.node_id)).some((p) => p.id === body.poolId))
+        throw notFound('pool')
+      await db
+        .updateTable('vms')
+        .set({ backup: JSON.stringify(body) })
+        .where('id', '=', vm.id)
+        .execute()
+      await audit(actor, {
+        action: 'vm.backup.plan',
+        targetType: 'vm',
+        targetId: vm.id,
+        changes: { name: vm.name, ...body },
+      })
+    },
+  })
+
+  // ── Screen ──────────────────────────────────────────────────────────────────
+  // `console` is the serial line as a terminal, `screen` the picture of the graphics card.
+  for (const kind of ['console', 'screen']) {
+    routes.push({ method: 'GET', url: `/api/v1/vms/:vmId/${kind}`, policy: { user: true } })
+    app.get(
+      `/api/v1/vms/:vmId/${kind}`,
+      {
+        websocket: true,
+        schema: { hide: true } as any,
+        preValidation: async (req: FastifyRequest) => {
+          const { actor } = await authorize(req, { user: true })
+          const id = (req.params as { vmId: string }).vmId
+          if (!/^[0-9a-f-]{36}$/.test(id)) throw notFound('vm')
+          ;(req as any).vm = (await requireVm(actor!, id, 'connect')).vm
+        },
+      },
+      (ws, req) => {
+        const vm = (req as any).vm as VmRow
+        if (!isOnline(vm.node_id)) return ws.close(4503, 'node_offline')
+        const up = new WebSocket(`ws://node/v1/vms/${vm.id}/${kind}`, {
+          agent: agentFor(vm.node_id),
+          headers: {
+            authorization: `Bearer ${nodeToken(vm.node_id, { userId: req.actor!.userId, serverId: vm.id, permissions: ['vm.screen'] })}`,
+          },
+        })
+        const early: Buffer[] = []
+        ws.on('message', (m: Buffer) => {
+          if (up.readyState === WebSocket.OPEN) up.send(m)
+          else if (early.length < 50) early.push(m)
+        })
+        up.on('open', () => early.forEach((m) => up.send(m)))
+        up.on('message', (m: Buffer, binary: boolean) => {
+          ws.send(m, { binary })
+          // Slow lines get fewer pictures instead of an ever-growing queue: the machine waits until this is through.
+          if (ws.bufferedAmount > 2_000_000) {
+            up.pause()
+            const t = setInterval(() => {
+              if (ws.bufferedAmount < 500_000 || ws.readyState !== WebSocket.OPEN) {
+                clearInterval(t)
+                up.resume()
+              }
+            }, 50)
+          }
+        })
+        up.on('close', () => ws.close(4409, 'vm_off'))
+        up.on('error', () => ws.close(4409, 'vm_off'))
+        ws.on('close', () => up.terminate())
+      },
+    )
+  }
+}

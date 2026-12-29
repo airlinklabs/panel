@@ -1,0 +1,129 @@
+{
+ "format": "airlink/image@1",
+ "updateUrl": null,
+ "spec": {
+  "name": "Paper",
+  "author": "Airlink",
+  "description": "Minecraft: Java Edition with plugins. The usual choice for most servers.",
+  "startup": "java -Xms128M -XX:MaxRAMPercentage=85.0 -Dterminal.jline=false -Dterminal.ansi=true -jar {{SERVER_JARFILE}}",
+  "images": [
+   {
+    "name": "Java 25",
+    "ref": "ghcr.io/pelican-eggs/yolks:java_25"
+   },
+   {
+    "name": "Java 21",
+    "ref": "ghcr.io/pelican-eggs/yolks:java_21"
+   },
+   {
+    "name": "Java 17",
+    "ref": "ghcr.io/pelican-eggs/yolks:java_17"
+   },
+   {
+    "name": "Java 8",
+    "ref": "ghcr.io/pelican-eggs/yolks:java_8"
+   }
+  ],
+  "stop": {
+   "type": "command",
+   "value": "stop"
+  },
+  "done": [
+   ")! For help, type "
+  ],
+  "stripAnsi": false,
+  "configs": [
+   {
+    "file": "server.properties",
+    "parser": "properties",
+    "edits": [
+     {
+      "match": "server-ip",
+      "value": "0.0.0.0"
+     },
+     {
+      "match": "server-port",
+      "value": "{{server.build.default.port}}"
+     },
+     {
+      "match": "query.port",
+      "value": "{{server.build.default.port}}"
+     }
+    ]
+   }
+  ],
+  "variables": [
+   {
+    "key": "MINECRAFT_VERSION",
+    "name": "Minecraft version",
+    "description": "For example 1.21.11, or latest.",
+    "default": "latest",
+    "viewable": true,
+    "editable": true,
+    "rules": [
+     {
+      "name": "required",
+      "args": []
+     },
+     {
+      "name": "regex",
+      "args": [
+       "/^(latest"
+      ]
+     },
+     {
+      "name": "[\\w.-]{1,20})$/",
+      "args": []
+     }
+    ]
+   },
+   {
+    "key": "SERVER_JARFILE",
+    "name": "Server file",
+    "description": "The file that is started.",
+    "default": "server.jar",
+    "viewable": true,
+    "editable": true,
+    "rules": [
+     {
+      "name": "required",
+      "args": []
+     },
+     {
+      "name": "regex",
+      "args": [
+       "/^[\\w.-]+\\.jar$/"
+      ]
+     }
+    ]
+   }
+  ],
+  "install": {
+   "image": "ghcr.io/pelican-eggs/installers:debian",
+   "entrypoint": "bash",
+   "script": "#!/bin/bash\nset -euo pipefail\ncd /mnt/server\nget() { curl -fsSL --retry 3 -A airlink-installer \"$@\"; }\napi=https://fill.papermc.io/v3/projects/paper\nwanted=$MINECRAFT_VERSION\nbuild=\nif [ \"$wanted\" = latest ]; then\n  for x in $(get \"$api\" | jq -r '[.versions[][]][]' | head -n 15); do\n    build=$(get \"$api/versions/$x/builds\" | jq -c '[.[] | select(.channel == \"STABLE\" or .channel == \"RECOMMENDED\")][0] // empty')\n    [ -z \"$build\" ] || { wanted=$x; break; }\n  done\nfi\n[ -n \"$build\" ] || build=$(get \"$api/versions/$wanted/builds/latest\")\necho \"Downloading paper $wanted, build $(jq -r .id <<<\"$build\")\"\nget \"$(jq -r '.downloads[\"server:default\"].url' <<<\"$build\")\" -o \"$SERVER_JARFILE.new\"\necho \"$(jq -r '.downloads[\"server:default\"].checksums.sha256' <<<\"$build\")  $SERVER_JARFILE.new\" | sha256sum -c -\nmv \"$SERVER_JARFILE.new\" \"$SERVER_JARFILE\"\necho \"Installed.\"\n"
+  },
+  "fileDenylist": [],
+  "features": [
+   "eula",
+   "java_version",
+   "pid_limit"
+  ],
+  "tags": [
+   "minecraft",
+   "plugins"
+  ],
+  "ports": [],
+  "backupHooks": {
+   "before": [
+    "save-off",
+    "save-all flush"
+   ],
+   "waitFor": "Saved the game",
+   "after": [
+    "save-on"
+   ]
+  },
+  "query": "minecraft"
+ }
+}

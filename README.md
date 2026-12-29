@@ -1,65 +1,34 @@
-# Airlink Panel
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="apps/docs/src/assets/logo-dark.svg">
+  <img src="apps/docs/src/assets/logo-light.svg" alt="" width="120">
+</picture>
 
-Open-source game server management panel. Deploy, monitor, and manage game servers from your browser.
+# Airlink v3
 
-## Install in one command
+Host servers, virtual machines and websites yourself: a panel for the browser and a small [daemon in Rust](https://github.com/airlinklabs/daemon). Free software under the MIT licence.
 
-**Linux / macOS:**
+- **Installed with one command**, with HTTPS, automatic updates and rollback
+- **Reads eggs** of Pterodactyl and Pelican, and moves whole panels over
+- **Files, SFTP, backups, databases, automations, Git** and access for others with exact rights
+- **Websites:** static pages, React, PHP, WordPress, Node.js and Python under own domains with HTTPS
+- **Virtual machines (experimental):** KVM machines next to servers, with cloud-init, own addresses, WireGuard and clusters
+- **Minecraft tools:** players, plugins and mods, worlds, resource packs, versions, performance
+- **Free hosting** as a plugin: free servers, websites and virtual machines for every account
+- **Plugins, themes, a REST API, webhooks and MCP** for everything else
+- English and German, light and dark, on phones too
+
+## Install
+
+On Ubuntu 24.04 or 26.04, or Debian 12 or 13:
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/airlinklabs/panel/main/scripts/install-panel.sh | bash
+curl -fsSL https://raw.githubusercontent.com/airlinklabs/panel/main/deploy/install.sh | sudo bash
 ```
 
-**Windows (PowerShell):**
-```powershell
-iwr -useb https://raw.githubusercontent.com/airlinklabs/panel/main/scripts/install-panel.ps1 | iex
-```
+It asks what to install (panel, daemon or both) and for your domain. At the end it shows the username and password for the first sign-in.
 
-The installer sets up Bun, clones the repo, installs dependencies, creates the database, and starts the panel. After it finishes, open `http://localhost:3000` and create your admin account.
+[Documentation](https://airlinklabs.github.io/panel/) · [Move from another panel](https://airlinklabs.github.io/panel/migration/) · [What is finished](docs/ROADMAP.md) · [Changes](CHANGELOG.md)
 
-## Manual install
+## Work on it
 
-```bash
-git clone https://github.com/airlinklabs/panel.git
-cd panel
-bash scripts/install-panel.sh --no-start   # Linux
-# or
-powershell -ExecutionPolicy Bypass -File scripts/install-panel.ps1 -NoStart  # Windows
-```
-
-## Requirements
-
-- [Bun](https://bun.sh) (installed automatically by the installer)
-- Git (for cloning)
-- Node.js is not required
-
-## Configuration
-
-Copy `api/.env.example` to `api/.env` and adjust settings. Key options:
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `DEV_MODE` | `true` | Use SQLite for dev, Postgres/MariaDB for production |
-| `PORT` | `3001` | API port |
-| `SESSION_SECRET` | `change_me` | Must be changed in production |
-
-## Features
-
-- Full web UI for admins and users
-- Container-based server isolation (Docker)
-- Real-time CPU, RAM, disk, and player monitoring
-- Multi-user with role-based access control
-- Node system for distributing servers across machines
-- File manager with upload, edit, and delete
-- Backups and restore
-- Auto-updates with database migrations
-
-## Documentation
-
-- [Architecture](docs/architecture.md)
-- [Route parity](docs/route-parity.md)
-- [Theming](docs/theming.md)
-- [Migration log](MIGRATION.md)
-
-## License
-
-MIT
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to run it from source. The daemon has [a repository of its own](https://github.com/airlinklabs/daemon). Report security problems [privately](SECURITY.md).

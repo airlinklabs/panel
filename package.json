@@ -1,11 +1,29 @@
 {
-  "name": "airlink-panel-v2",
+  "name": "airlink",
   "private": true,
-  "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
-  "description": "Airlink Panel v2 (codename NEOCHRON). Run `bun dev` to install and start everything.",
+  "engines": {
+    "node": ">=26"
+  },
+  "packageManager": "pnpm@10.34.10",
   "scripts": {
-    "dev": "bun scripts/dev.ts",
-    "check": "bun scripts/check.ts"
+    "dev": "pnpm --parallel --filter @airlink/api --filter @airlink/web dev",
+    "check": "biome check . && pnpm -r typecheck && tsc -p examples",
+    "format": "biome check --write .",
+    "test": "pnpm -r test",
+    "gen": "pnpm gen:proto && pnpm gen:db && pnpm gen:api",
+    "gen:proto": "cd proto && buf generate",
+    "gen:db": "pnpm --filter @airlink/api gen:db",
+    "gen:api": "pnpm --filter @airlink/api openapi && pnpm --filter @airlink/codegen gen",
+    "build": "pnpm --filter @airlink/web build && pnpm --filter @airlink/api build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@bufbuild/buf": "^1.76.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "tar-stream": "^3.3.0",
+    "typescript": "^7.1.2"
   }
 }

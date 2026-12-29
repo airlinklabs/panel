@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "kind": "plugin",
+  "id": "com.example.template",
+  "name": "My plugin",
+  "version": "0.1.0",
+  "airlink": ">=0.1.0",
+  "description": "What it does, in one sentence.",
+  "author": "",
+  "permissions": [],
+  "server": "dist/server.js",
+  "ui": "ui/ui.js",
+  "slots": ["server.overview"],
+  "settings": [{ "key": "greeting", "type": "text", "label": "Greeting", "default": "Hello" }]
+}

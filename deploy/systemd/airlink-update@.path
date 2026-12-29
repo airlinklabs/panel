@@ -1,0 +1,8 @@
+[Unit]
+Description=Waits for update requests of the Airlink %i
+
+[Path]
+PathExists=/var/lib/airlink-update/%i/request.json
+
+[Install]
+WantedBy=multi-user.target

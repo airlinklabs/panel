@@ -1,0 +1,128 @@
+{
+ "format": "airlink/image@1",
+ "updateUrl": null,
+ "spec": {
+  "name": "Vanilla Minecraft",
+  "author": "Airlink",
+  "description": "Minecraft: Java Edition as Mojang publishes it, without plugins or mods.",
+  "startup": "java -Xms128M -XX:MaxRAMPercentage=85.0 -Dterminal.jline=false -Dterminal.ansi=true -jar {{SERVER_JARFILE}}",
+  "images": [
+   {
+    "name": "Java 25",
+    "ref": "ghcr.io/pelican-eggs/yolks:java_25"
+   },
+   {
+    "name": "Java 21",
+    "ref": "ghcr.io/pelican-eggs/yolks:java_21"
+   },
+   {
+    "name": "Java 17",
+    "ref": "ghcr.io/pelican-eggs/yolks:java_17"
+   },
+   {
+    "name": "Java 8",
+    "ref": "ghcr.io/pelican-eggs/yolks:java_8"
+   }
+  ],
+  "stop": {
+   "type": "command",
+   "value": "stop"
+  },
+  "done": [
+   ")! For help, type "
+  ],
+  "stripAnsi": false,
+  "configs": [
+   {
+    "file": "server.properties",
+    "parser": "properties",
+    "edits": [
+     {
+      "match": "server-ip",
+      "value": "0.0.0.0"
+     },
+     {
+      "match": "server-port",
+      "value": "{{server.build.default.port}}"
+     },
+     {
+      "match": "query.port",
+      "value": "{{server.build.default.port}}"
+     }
+    ]
+   }
+  ],
+  "variables": [
+   {
+    "key": "MINECRAFT_VERSION",
+    "name": "Minecraft version",
+    "description": "For example 1.21.11, or latest.",
+    "default": "latest",
+    "viewable": true,
+    "editable": true,
+    "rules": [
+     {
+      "name": "required",
+      "args": []
+     },
+     {
+      "name": "regex",
+      "args": [
+       "/^(latest"
+      ]
+     },
+     {
+      "name": "[\\w.-]{1,20})$/",
+      "args": []
+     }
+    ]
+   },
+   {
+    "key": "SERVER_JARFILE",
+    "name": "Server file",
+    "description": "The file that is started.",
+    "default": "server.jar",
+    "viewable": true,
+    "editable": true,
+    "rules": [
+     {
+      "name": "required",
+      "args": []
+     },
+     {
+      "name": "regex",
+      "args": [
+       "/^[\\w.-]+\\.jar$/"
+      ]
+     }
+    ]
+   }
+  ],
+  "install": {
+   "image": "ghcr.io/pelican-eggs/installers:debian",
+   "entrypoint": "bash",
+   "script": "#!/bin/bash\nset -euo pipefail\ncd /mnt/server\nget() { curl -fsSL --retry 3 -A airlink-installer \"$@\"; }\nlist=$(get https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)\nwanted=$MINECRAFT_VERSION\n[ \"$wanted\" != latest ] || wanted=$(jq -r .latest.release <<<\"$list\")\nabout=$(jq -r --arg v \"$wanted\" '.versions[] | select(.id == $v).url' <<<\"$list\")\n[ -n \"$about\" ] || { echo \"There is no Minecraft $wanted.\" >&2; exit 1; }\nfile=$(get \"$about\" | jq -c .downloads.server)\necho \"Downloading Minecraft $wanted\"\nget \"$(jq -r .url <<<\"$file\")\" -o \"$SERVER_JARFILE.new\"\necho \"$(jq -r .sha1 <<<\"$file\")  $SERVER_JARFILE.new\" | sha1sum -c -\nmv \"$SERVER_JARFILE.new\" \"$SERVER_JARFILE\"\necho \"Installed.\"\n"
+  },
+  "fileDenylist": [],
+  "features": [
+   "eula",
+   "java_version",
+   "pid_limit"
+  ],
+  "tags": [
+   "minecraft"
+  ],
+  "ports": [],
+  "backupHooks": {
+   "before": [
+    "save-off",
+    "save-all flush"
+   ],
+   "waitFor": "Saved the game",
+   "after": [
+    "save-on"
+   ]
+  },
+  "query": "minecraft"
+ }
+}

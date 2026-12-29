@@ -1,0 +1,269 @@
+{
+ "schema": 1,
+ "name": "Airlink",
+ "packages": [
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "1.0.0",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.harbor-1.0.0.tgz",
+     "sha256": "6c5ffc743ba03d4a94b550a11c4be752fc6a408b6bdea96a760b6e8cb1e8bed8",
+     "size": 1045,
+     "permissions": []
+    }
+   ],
+   "tags": [],
+   "screenshots": [],
+   "kind": "theme",
+   "id": "dev.airlink.harbor",
+   "name": "Harbor",
+   "description": "Deep blue surfaces, rounder corners, navigation on top and server cards in a grid. Shows all three levels of theming.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "1.0.0",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.notes-1.0.0.tgz",
+     "sha256": "021477cb59239c37d6b493a918dbf209bcb2f159039347204898c5d425254103",
+     "size": 32669,
+     "permissions": [
+      "database",
+      "admin.servers.read",
+      "daemon:files:read",
+      "daemon:stats:read"
+     ]
+    }
+   ],
+   "tags": [],
+   "screenshots": [],
+   "kind": "plugin",
+   "id": "dev.airlink.notes",
+   "name": "Notes",
+   "description": "Shared notes for each server, an automation action that writes a note, and a check for worlds that grow too large.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "1.0.0",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.paper-1.0.0.json",
+     "sha256": "789559bf4df90f847fb3e0d3c7541d3fcfd99e1a486e417b06e8b85b3f76194c",
+     "size": 3317,
+     "permissions": []
+    }
+   ],
+   "tags": [
+    "minecraft",
+    "plugins"
+   ],
+   "screenshots": [],
+   "kind": "image",
+   "id": "dev.airlink.paper",
+   "name": "Paper",
+   "description": "Minecraft: Java Edition with plugins. The usual choice for most servers.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "1.0.0",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.purpur-1.0.0.json",
+     "sha256": "99430f58cb6479f6fe6e8508fd0bcb063725359b8a5f2f74ebc3ea01ac72e00e",
+     "size": 2933,
+     "permissions": []
+    }
+   ],
+   "tags": [
+    "minecraft",
+    "plugins"
+   ],
+   "screenshots": [],
+   "kind": "image",
+   "id": "dev.airlink.purpur",
+   "name": "Purpur",
+   "description": "Like Paper, with many more settings for how the game behaves. Runs Paper plugins.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "1.0.0",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.fabric-1.0.0.json",
+     "sha256": "657f5f12fa3803151ca618cf40435c80501c99ada73128cedb2843c12ab66f0a",
+     "size": 3025,
+     "permissions": []
+    }
+   ],
+   "tags": [
+    "minecraft",
+    "mods"
+   ],
+   "screenshots": [],
+   "kind": "image",
+   "id": "dev.airlink.fabric",
+   "name": "Fabric",
+   "description": "Minecraft: Java Edition with Fabric mods.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "1.0.0",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.vanilla-1.0.0.json",
+     "sha256": "32daf1bce0d5e7a3a98651df3313d14efc5cf0f52a608a1d7e9b5b66c80b9b03",
+     "size": 3137,
+     "permissions": []
+    }
+   ],
+   "tags": [
+    "minecraft"
+   ],
+   "screenshots": [],
+   "kind": "image",
+   "id": "dev.airlink.vanilla",
+   "name": "Vanilla Minecraft",
+   "description": "Minecraft: Java Edition as Mojang publishes it, without plugins or mods.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "1.0.0",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.velocity-1.0.0.json",
+     "sha256": "56c0ae9346ca7d48cae7c3a7991abe458f002304fc60d95dba8a28db8ee061fe",
+     "size": 2717,
+     "permissions": []
+    }
+   ],
+   "tags": [
+    "minecraft",
+    "proxy"
+   ],
+   "screenshots": [],
+   "kind": "image",
+   "id": "dev.airlink.velocity",
+   "name": "Velocity",
+   "description": "A proxy that joins several Minecraft servers into one network.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "1.0.0",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.bedrock-1.0.0.json",
+     "sha256": "79d51f2021abfdb61ae34d9460ad6427891a746dde9d1f41172566bfe49c005f",
+     "size": 2684,
+     "permissions": []
+    }
+   ],
+   "tags": [
+    "minecraft",
+    "bedrock"
+   ],
+   "screenshots": [],
+   "kind": "image",
+   "id": "dev.airlink.bedrock",
+   "name": "Minecraft Bedrock",
+   "description": "The official server for phones, consoles and Windows. Needs a computer with an x86 processor.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "1.0.0",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.nodejs-1.0.0.json",
+     "sha256": "a9de992d02e9c23d933f8f35f8b4b05c88211c0a99816d233d0b1b2957e2149f",
+     "size": 2618,
+     "permissions": []
+    }
+   ],
+   "tags": [
+    "bot",
+    "javascript"
+   ],
+   "screenshots": [],
+   "kind": "image",
+   "id": "dev.airlink.nodejs",
+   "name": "Node.js",
+   "description": "Runs a program or bot written in JavaScript or TypeScript. Packages are installed on every start.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "1.0.0",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.python-1.0.0.json",
+     "sha256": "f16e5470c54db727cf93c4d1ec3488c4b6a609134a6d3a4bb4d3b4cab0b41d07",
+     "size": 2748,
+     "permissions": []
+    }
+   ],
+   "tags": [
+    "bot",
+    "python"
+   ],
+   "screenshots": [],
+   "kind": "image",
+   "id": "dev.airlink.python",
+   "name": "Python",
+   "description": "Runs a program or bot written in Python. Packages from requirements.txt are installed on every start.",
+   "author": "Airlink"
+  },
+  {
+   "versions": [
+    {
+     "changelog": "",
+     "version": "2.0.0",
+     "airlink": ">=0.1.0",
+     "url": "dev.airlink.free-hosting-2.0.0.tgz",
+     "sha256": "da33cb11ff6fb7d23a3ca3ebcd70e2d9205304344ee2553fa718357c4d89383a",
+     "size": 49688,
+     "permissions": [
+      "database",
+      "guard:server.start",
+      "guard:vm.start",
+      "admin.servers.create",
+      "admin.servers.manage",
+      "admin.servers.delete",
+      "admin.images.read",
+      "admin.nodes.read",
+      "admin.scanner.manage",
+      "admin.vms.manage",
+      "server.console.read",
+      "server.power.start",
+      "server.power.stop",
+      "server.power.kill"
+     ]
+    }
+   ],
+   "tags": [],
+   "screenshots": [],
+   "kind": "plugin",
+   "id": "dev.airlink.free-hosting",
+   "name": "Free hosting",
+   "description": "Free servers, websites and virtual machines with fixed resources for every account. With a start page, a queue, servers that stop when nobody plays, and a search for miners and foreign programs.",
+   "author": "Airlink"
+  }
+ ]
+}

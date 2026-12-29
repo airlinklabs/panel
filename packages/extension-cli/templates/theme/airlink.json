@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kind": "theme",
+  "id": "com.example.template",
+  "name": "My theme",
+  "version": "0.1.0",
+  "airlink": ">=0.1.0",
+  "theme": {
+    "dark": { "brand": "#ffd27a", "brand-ink": "#1b1200" },
+    "light": { "brand": "#7a4b00", "brand-ink": "#ffffff" },
+    "radius": 8,
+    "layout": { "density": "compact" },
+    "components": "ui/theme.js",
+    "replaces": ["EmptyState"]
+  }
+}

@@ -1,0 +1,95 @@
+{
+ "format": "airlink/image@1",
+ "updateUrl": null,
+ "spec": {
+  "name": "Velocity",
+  "author": "Airlink",
+  "description": "A proxy that joins several Minecraft servers into one network.",
+  "startup": "java -Xms128M -XX:MaxRAMPercentage=85.0 -Dterminal.jline=false -Dterminal.ansi=true -jar {{SERVER_JARFILE}}",
+  "images": [
+   {
+    "name": "Java 25",
+    "ref": "ghcr.io/pelican-eggs/yolks:java_25"
+   },
+   {
+    "name": "Java 21",
+    "ref": "ghcr.io/pelican-eggs/yolks:java_21"
+   }
+  ],
+  "stop": {
+   "type": "command",
+   "value": "end"
+  },
+  "done": [
+   "Done ("
+  ],
+  "stripAnsi": false,
+  "configs": [
+   {
+    "file": "velocity.toml",
+    "parser": "toml",
+    "edits": [
+     {
+      "match": "bind",
+      "value": "0.0.0.0:{{server.build.default.port}}"
+     }
+    ]
+   }
+  ],
+  "variables": [
+   {
+    "key": "VELOCITY_VERSION",
+    "name": "Velocity version",
+    "description": "For example 3.4.0-SNAPSHOT, or latest.",
+    "default": "latest",
+    "viewable": true,
+    "editable": true,
+    "rules": [
+     {
+      "name": "required",
+      "args": []
+     },
+     {
+      "name": "regex",
+      "args": [
+       "/^[\\w.-]{1,40}$/"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "SERVER_JARFILE",
+    "name": "Server file",
+    "description": "The file that is started.",
+    "default": "server.jar",
+    "viewable": true,
+    "editable": true,
+    "rules": [
+     {
+      "name": "required",
+      "args": []
+     },
+     {
+      "name": "regex",
+      "args": [
+       "/^[\\w.-]+\\.jar$/"
+      ]
+     }
+    ]
+   }
+  ],
+  "install": {
+   "image": "ghcr.io/pelican-eggs/installers:debian",
+   "entrypoint": "bash",
+   "script": "#!/bin/bash\nset -euo pipefail\ncd /mnt/server\nget() { curl -fsSL --retry 3 -A airlink-installer \"$@\"; }\napi=https://fill.papermc.io/v3/projects/velocity\nwanted=$VELOCITY_VERSION\nbuild=\nif [ \"$wanted\" = latest ]; then\n  for x in $(get \"$api\" | jq -r '[.versions[][]][]' | head -n 15); do\n    build=$(get \"$api/versions/$x/builds\" | jq -c '[.[] | select(.channel == \"STABLE\" or .channel == \"RECOMMENDED\")][0] // empty')\n    [ -z \"$build\" ] || { wanted=$x; break; }\n  done\nfi\n[ -n \"$build\" ] || build=$(get \"$api/versions/$wanted/builds/latest\")\necho \"Downloading velocity $wanted, build $(jq -r .id <<<\"$build\")\"\nget \"$(jq -r '.downloads[\"server:default\"].url' <<<\"$build\")\" -o \"$SERVER_JARFILE.new\"\necho \"$(jq -r '.downloads[\"server:default\"].checksums.sha256' <<<\"$build\")  $SERVER_JARFILE.new\" | sha256sum -c -\nmv \"$SERVER_JARFILE.new\" \"$SERVER_JARFILE\"\necho \"Installed.\"\n"
+  },
+  "fileDenylist": [],
+  "features": [],
+  "tags": [
+   "minecraft",
+   "proxy"
+  ],
+  "ports": [],
+  "query": "none"
+ }
+}

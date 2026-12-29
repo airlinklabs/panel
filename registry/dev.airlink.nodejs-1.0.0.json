@@ -1,0 +1,106 @@
+{
+ "format": "airlink/image@1",
+ "updateUrl": null,
+ "spec": {
+  "name": "Node.js",
+  "author": "Airlink",
+  "description": "Runs a program or bot written in JavaScript or TypeScript. Packages are installed on every start.",
+  "startup": "bash start.sh",
+  "images": [
+   {
+    "name": "Node.js 24",
+    "ref": "ghcr.io/pelican-eggs/yolks:nodejs_24"
+   },
+   {
+    "name": "Node.js 22",
+    "ref": "ghcr.io/pelican-eggs/yolks:nodejs_22"
+   }
+  ],
+  "stop": {
+   "type": "signal",
+   "value": "SIGINT"
+  },
+  "done": [],
+  "stripAnsi": false,
+  "configs": [],
+  "variables": [
+   {
+    "key": "MAIN_FILE",
+    "name": "Start file",
+    "description": "",
+    "default": "index.js",
+    "viewable": true,
+    "editable": true,
+    "rules": [
+     {
+      "name": "required",
+      "args": []
+     },
+     {
+      "name": "regex",
+      "args": [
+       "/^[\\w.\\/-]{1,120}$/"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "GIT_ADDRESS",
+    "name": "Git repository",
+    "description": "A public repository that is copied when the server is installed. Leave it empty to upload your own files.",
+    "default": "",
+    "viewable": true,
+    "editable": true,
+    "rules": [
+     {
+      "name": "nullable",
+      "args": []
+     },
+     {
+      "name": "url",
+      "args": []
+     },
+     {
+      "name": "max",
+      "args": [
+       "300"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "GIT_BRANCH",
+    "name": "Branch",
+    "description": "Empty means the main branch.",
+    "default": "",
+    "viewable": true,
+    "editable": true,
+    "rules": [
+     {
+      "name": "nullable",
+      "args": []
+     },
+     {
+      "name": "regex",
+      "args": [
+       "/^[\\w.\\/-]{1,100}$/"
+      ]
+     }
+    ]
+   }
+  ],
+  "install": {
+   "image": "ghcr.io/pelican-eggs/installers:debian",
+   "entrypoint": "bash",
+   "script": "#!/bin/bash\nset -euo pipefail\ncd /mnt/server\nget() { curl -fsSL --retry 3 -A airlink-installer \"$@\"; }\nif [ -n \"${GIT_ADDRESS:-}\" ] && [ -z \"$(ls -A)\" ]; then\n  git clone --depth 1 ${GIT_BRANCH:+--branch \"$GIT_BRANCH\"} -- \"$GIT_ADDRESS\" .\nfi\n[ -n \"$(ls -A)\" ] || cat >index.js <<'END'\nconst http = require('node:http')\nhttp.createServer((req, res) => res.end('It works.')).listen(process.env.SERVER_PORT, () => console.log('Listening on port', process.env.SERVER_PORT))\nEND\ncat >start.sh <<'END'\n#!/bin/bash\nset -e\nif [ -f package.json ]; then npm install --omit=dev --no-audit --no-fund; fi\nexec node \"$MAIN_FILE\"\nEND\necho \"Installed.\"\n"
+  },
+  "fileDenylist": [],
+  "features": [],
+  "tags": [
+   "bot",
+   "javascript"
+  ],
+  "ports": [],
+  "query": "none"
+ }
+}

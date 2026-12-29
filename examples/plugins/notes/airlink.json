@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "plugin",
+  "id": "dev.airlink.notes",
+  "name": "Notes",
+  "version": "1.0.0",
+  "airlink": ">=0.1.0",
+  "description": "Shared notes for each server, an automation action that writes a note, and a check for worlds that grow too large.",
+  "author": "Airlink",
+  "license": "MIT",
+  "permissions": ["database", "admin.servers.read", "daemon:files:read", "daemon:stats:read"],
+  "server": "dist/server.js",
+  "ui": "ui/ui.js",
+  "daemon": "dist/ext.wasm",
+  "migrations": "migrations",
+  "slots": ["server.tab", "server.overview"],
+  "settings": [
+    {
+      "key": "limit",
+      "type": "number",
+      "label": { "en": "Notes per server", "de": "Notizen pro Server" },
+      "default": 100
+    },
+    {
+      "key": "crashNote",
+      "type": "boolean",
+      "label": { "en": "Write a note when a server crashes", "de": "Bei einem Absturz eine Notiz anlegen" },
+      "default": true
+    }
+  ],
+  "actions": [
+    {
+      "name": "write",
+      "label": { "en": "Write a note", "de": "Notiz schreiben" },
+      "fields": [
+        { "key": "text", "type": "textarea", "label": { "en": "Text", "de": "Text" }, "required": true }
+      ]
+    }
+  ]
+}

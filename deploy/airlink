@@ -1,0 +1,676 @@
+#!/usr/bin/env bash
+# The `airlink` command: looks after an installation made by install.sh.
+set -Eeuo pipefail
+SELF=$(readlink -f "${BASH_SOURCE[0]}")
+HERE=$(dirname "$SELF")
+ETC=/etc/airlink
+PANEL_DATA=/var/lib/airlink-panel
+UPDATES=/var/lib/airlink-update
+UNITS=/etc/systemd/system
+umask 022
+
+# Settings of this installation: release source, channel and how it was set up.
+# shellcheck disable=SC1091
+[[ -r $ETC/install.env ]] && . "$ETC/install.env"
+export AIRLINK_RELEASE_KEY=${AIRLINK_RELEASE_KEY:-${RELEASE_KEY:-}} AIRLINK_RELEASES=${AIRLINK_RELEASES:-${RELEASES:-}}
+# shellcheck source=install.sh disable=SC1091
+AIRLINK_LIBRARY=1 . "$HERE/install.sh"
+
+has_panel() { [[ -L $ROOT/panel/current && -f $ETC/panel.env ]]; }
+has_daemon() { [[ -L $ROOT/daemon/current && -f $ETC/daemon.toml ]]; }
+current() { basename "$(readlink "$ROOT/$1/current" 2>/dev/null || echo -)"; }
+root() { [[ $EUID == 0 ]] || die "Run this as root: sudo airlink ${COMMAND:-}"; }
+link() { ln -sfn "$2" "$ROOT/$1/.current"; mv -T "$ROOT/$1/.current" "$ROOT/$1/current"; }
+# env_get KEY / env_set KEY VALUE work on panel.env. Values never contain newlines.
+env_get() { sed -n "s/^$1=//p" "$ETC/panel.env" 2>/dev/null | tail -1 || true; }
+env_set() {
+  local t; t=$(mktemp "$ETC/.panel.env-XXXXXX")
+  { grep -v "^$1=" "$ETC/panel.env" 2>/dev/null || true; [[ -z $2 ]] || printf '%s=%s\n' "$1" "$2"; } >"$t"
+  chown root:airlink "$t"; chmod 640 "$t"; mv "$t" "$ETC/panel.env"
+}
+keep() { # keep KEY VALUE: remembers a setting in install.env
+  local t; touch "$ETC/install.env"; t=$(mktemp "$ETC/.install.env-XXXXXX")
+  { grep -v "^$1=" "$ETC/install.env" || true; printf '%s=%q\n' "$1" "$2"; } >"$t"; chmod 600 "$t"; mv "$t" "$ETC/install.env"
+}
+# panel_cli ARGS: runs the administration tool with the rights and settings of the panel.
+panel_cli() {
+  has_panel || die "The panel is not installed on this machine."
+  local dir; dir="$ROOT/panel/${PANEL_VERSION:-current}"
+  # Read like systemd does, not as shell code: passwords may contain any character.
+  (cd "$PANEL_DATA" && while IFS= read -r line; do [[ $line == [A-Z]*=* ]] && export "${line?}"; done <"$ETC/panel.env"; exec runuser -u airlink -- "$dir/node" --disable-warning=ExperimentalWarning "$dir/server/cli.js" "$@") || { SAID=1; return 1; }
+}
+port_owner() { ss -Hltnp "sport = :$1" 2>/dev/null | grep -o '"[^"]*"' | head -1 | tr -d '"'; }
+port_free() { local o; [[ -z $(ss -Hltn "sport = :$1" 2>/dev/null) ]] && return 0; o=$(port_owner "$1"); [[ $o == caddy ]] && systemctl is-active -q airlink-caddy; }
+wait_panel() { # wait_panel VERSION SECONDS
+  local i port; port=$(env_get AIRLINK_PORT)
+  for ((i = 0; i < $2; i++)); do
+    [[ $(curl -fsS --noproxy '*' -m 3 "http://127.0.0.1:$port/health/ready" 2>/dev/null | jq -r .version 2>/dev/null) == "$1" ]] && return 0
+    # A crash loop does not get better by waiting.
+    (($(systemctl show -p NRestarts --value airlink-panel) > 4)) && return 1
+    sleep 1
+  done
+  return 1
+}
+why() { journalctl -u "$1" -n 200 --no-pager -o cat 2>/dev/null | grep -v '\.service: ' | grep -iE '(error|fail|denied|refused|cannot).*[a-z]{3}' | tail -"${2:-3}" | cut -c1-300; }
+
+# ── Web server ──────────────────────────────────────────────────────────────
+is_ip() { [[ $1 =~ ^[0-9.]+$ || $1 == *:* ]]; }
+host_of() { if [[ $1 == *:* ]]; then echo "[$1]"; else echo "$1"; fi; }
+main_ip() { ip -j route get 1.1.1.1 2>/dev/null | jq -r '.[0].prefsrc // empty' 2>/dev/null || true; }
+# write_caddy uses DOMAIN ADDRESS TLS(auto|own|internal|ip) HTTPS_PORT HTTP_PORT PANEL_PORT EMAIL
+write_caddy() {
+  local p='' h; [[ $HTTPS_PORT == 443 ]] || p=":$HTTPS_PORT"
+  {
+    echo '# Written by the airlink command. Change it with: airlink address'
+    echo '{'
+    printf '\tadmin unix//run/airlink-caddy/admin.sock\n\tskip_install_trust\n\thttps_port %s\n\thttp_port %s\n' "$HTTPS_PORT" "$HTTP_PORT"
+    [[ -z ${EMAIL:-} ]] || printf '\temail %s\n' "$EMAIL"
+    [[ -z ${ACME_CA:-} ]] || printf '\tacme_ca %s\n' "$ACME_CA"
+    # Browsers do not send a name when they open an IP address.
+    printf '\tdefault_sni %s\n' "${ADDRESS:-$DOMAIN}"
+    printf '\ton_demand_tls {\n\t\task http://127.0.0.1:%s/api/tls-allowed\n\t}\n}\n' "$PANEL_PORT"
+    printf '(panel) {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:%s\n}\n' "$PANEL_PORT"
+    if [[ -n $DOMAIN ]]; then
+      printf 'https://%s%s {\n' "$DOMAIN" "$p"
+      case $TLS in own) printf '\ttls %s/tls/cert.pem %s/tls/key.pem\n' "$ETC" "$ETC" ;; internal) printf '\ttls internal\n' ;; esac
+      printf '\timport panel\n}\n'
+    fi
+    if [[ -n $ADDRESS ]]; then
+      h=$(host_of "$ADDRESS")
+      printf 'https://%s%s {\n' "$h" "$p"
+      if [[ -z $DOMAIN && $TLS == ip ]]; then printf '\ttls {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t}\n\t}\n'; else printf '\ttls internal\n'; fi
+      printf '\timport panel\n}\n'
+    fi
+    # Websites under their own names get a trusted certificate, even if the panel has none. The panel decides which names.
+    [[ -n ${SELF_SIGNED:-} ]] || printf 'https://%s {\n\ttls {\n\t\ton_demand\n\t}\n\timport panel\n}\n' "$p"
+  } >"$ETC/.Caddyfile.new"
+  chmod 644 "$ETC/.Caddyfile.new"
+  XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp "$ROOT/caddy/current/caddy" validate --config "$ETC/.Caddyfile.new" --adapter caddyfile >/tmp/airlink-caddy.log 2>&1 || { tail -3 /tmp/airlink-caddy.log >&2; die "The web server configuration is not valid."; }
+  [[ -f $ETC/Caddyfile ]] && cp "$ETC/Caddyfile" "$ETC/Caddyfile.old"
+  mv "$ETC/.Caddyfile.new" "$ETC/Caddyfile"
+}
+# trusted HOST SECONDS: does a normal client accept the certificate?
+trusted() { local i h; h=$(host_of "$1"); for ((i = 0; i < $2; i += 3)); do curl -fsS --noproxy '*' -m 5 --connect-to "::127.0.0.1:$HTTPS_PORT" "https://$h:$HTTPS_PORT/health/live" >/dev/null 2>&1 && return 0; sleep 3; done; return 1; }
+load_address() {
+  DOMAIN=${DOMAIN:-} ADDRESS=${ADDRESS:-} TLS=${TLS:-auto} HTTPS_PORT=${HTTPS_PORT:-443} HTTP_PORT=${HTTP_PORT:-80} EMAIL=${EMAIL:-}
+  PANEL_PORT=$(env_get AIRLINK_PORT); PANEL_PORT=${PANEL_PORT:-8080}
+}
+panel_url() { local p=''; [[ $HTTPS_PORT == 443 ]] || p=":$HTTPS_PORT"; echo "https://$(host_of "${DOMAIN:-$ADDRESS}")$p"; }
+# Puts the address into the settings of the panel, together with the certificate that nodes have to trust.
+save_address() {
+  keep DOMAIN "$DOMAIN"; keep ADDRESS "$ADDRESS"; keep TLS "$TLS"; keep HTTPS_PORT "$HTTPS_PORT"; keep HTTP_PORT "$HTTP_PORT"; keep EMAIL "$EMAIL"; keep URL_SAVED 1
+  if [[ $TLS == proxy ]]; then env_set AIRLINK_URL "https://$DOMAIN"; else env_set AIRLINK_URL "$(panel_url)"; fi
+  local ca=/var/lib/airlink-caddy/caddy/pki/authorities/local/root.crt
+  if [[ $TLS == internal ]]; then
+    for _ in $(seq 20); do [[ -s $ca ]] && break; sleep 1; done
+    install -m 644 "$ca" "$ETC/panel-ca.crt"; env_set AIRLINK_CA_FILE "$ETC/panel-ca.crt"
+  elif [[ $TLS == own ]] && ! trusted "$DOMAIN" 3; then
+    # A certificate of an own authority: nodes trust the last certificate of the chain.
+    install -m 644 "$ETC/tls/cert.pem" "$ETC/panel-ca.crt"; env_set AIRLINK_CA_FILE "$ETC/panel-ca.crt"
+  else env_set AIRLINK_CA_FILE ''; fi
+}
+own_certificate() { # own_certificate CERT KEY
+  [[ -r $1 && -r $2 ]] || die "The certificate or its key cannot be read."
+  [[ $(openssl x509 -in "$1" -noout -pubkey 2>/dev/null) == "$(openssl pkey -in "$2" -pubout 2>/dev/null)" ]] || die "The key does not belong to the certificate."
+  install -d -m 750 -o root -g airlink-caddy "$ETC/tls"
+  install -m 644 "$1" "$ETC/tls/cert.pem"; install -m 640 -g airlink-caddy "$2" "$ETC/tls/key.pem"
+}
+# change_domain NAME: used by `airlink address` and by the panel. Goes back if the new address does not work.
+change_domain() {
+  load_address
+  [[ $TLS != proxy ]] || die "This panel runs behind your own proxy. Change AIRLINK_URL in $ETC/panel.env instead."
+  valid_name "$1" || die "$1 is not a domain name."
+  local old_domain=$DOMAIN old_tls=$TLS
+  DOMAIN=$1; [[ ${2:-} == own ]] && TLS=own || TLS=auto
+  write_caddy
+  systemctl reload-or-restart airlink-caddy
+  step "Waiting for a certificate for $DOMAIN"
+  if [[ $TLS == auto ]] && ! trusted "$DOMAIN" 90; then
+    local reason; reason=$(journalctl -u airlink-caddy --since -2min -o cat --no-pager 2>/dev/null | jq -Rr 'fromjson? | select(.level=="error") | .error // empty' 2>/dev/null | tail -1 | cut -c1-300)
+    DOMAIN=$old_domain TLS=$old_tls
+    write_caddy; systemctl reload-or-restart airlink-caddy
+    die "No certificate for $1. The domain has to point to this machine, and ports 80 and 443 have to be reachable from the internet. ${reason}"
+  fi
+  save_address
+  systemctl restart airlink-panel
+  wait_panel "$(current panel)" 60 || die "The panel did not start again. See: airlink logs panel"
+  ok "The panel is now at $(panel_url)"
+}
+
+# ── Setup ───────────────────────────────────────────────────────────────────
+users() {
+  getent group airlink >/dev/null || groupadd --system airlink
+  id airlink >/dev/null 2>&1 || useradd --system --gid airlink --home-dir "$PANEL_DATA" --no-create-home --shell /usr/sbin/nologin airlink
+}
+setup_database() {
+  [[ -z $(env_get DATABASE_URL) || -n $1 ]] || return 0
+  if [[ -n $1 ]]; then
+    [[ $1 =~ ^postgres(ql)?://[^[:space:]]+$ ]] || die "--database-url looks like postgres://user:password@host:5432/name"
+    need_packages postgresql-client; env_set DATABASE_URL "$1"; return
+  fi
+  need_packages postgresql postgresql-client
+  local port v name=airlink password n=1
+  read -r v _ port _ < <(pg_lsclusters -h 2>/dev/null | awk '$4 ~ /online/ && $1 >= 15' | sort -rn | head -1) || true
+  if [[ -z ${port:-} ]]; then systemctl start postgresql; sleep 3; read -r v _ port _ < <(pg_lsclusters -h | awk '$4 ~ /online/ && $1 >= 15' | sort -rn | head -1) || die "PostgreSQL 15 or newer does not run on this machine. Start it, or use --database-url."; fi
+  sql() { (cd / && runuser -u postgres -- psql -p "$port" -v ON_ERROR_STOP=1 -qAtX "$@"); }
+  # Somebody else may use the name already. Their database stays untouched.
+  while [[ -n $(sql -c "select 1 from pg_roles where rolname = '$name' union select 1 from pg_database where datname = '$name'") ]]; do n=$((n + 1)); name="airlink_$n"; done
+  password=$(openssl rand -hex 24)
+  sql <<<"create role $name login createrole password '$password'; create database $name owner $name encoding 'UTF8' template template0;"
+  sql -d "$name" -c "revoke all on schema public from public; grant all on schema public to $name; grant create on database $name to $name;" >/dev/null
+  env_set DATABASE_URL "postgres://$name:$password@127.0.0.1:$port/$name"
+  ok "Database $name in PostgreSQL $v"
+}
+units() { local u; for u in "$@"; do install -m 644 "$HERE/systemd/$u" "$UNITS/$u"; done; systemctl daemon-reload; }
+firewall() { # firewall PORT/PROTO…
+  have ufw && ufw status 2>/dev/null | grep -q '^Status: active' || return 0
+  local p; for p in "$@"; do ufw allow "$p" comment Airlink >/dev/null; done
+  ok "Opened $* in ufw"
+}
+commands() { ln -sfn "$ROOT/$1/current/airlink" /usr/local/bin/airlink; }
+setup_panel() {
+  need_packages iproute2 libatomic1 libstdc++6
+  users
+  install -d -m 755 "$ETC"
+  install -d -m 700 -o airlink -g airlink "$PANEL_DATA"
+  install -d -m 755 "$UPDATES"; install -d -m 750 -o airlink -g airlink "$UPDATES/panel"
+  touch "$ETC/panel.env"; chown root:airlink "$ETC/panel.env"; chmod 640 "$ETC/panel.env"
+  load_address
+  [[ -z ${O[internal-port]:-} ]] || PANEL_PORT=${O[internal-port]}
+  if ! has_panel; then
+    local n=$PANEL_PORT; while [[ -n $(ss -Hltn "sport = :$n") ]]; do n=$((n + 1)); done
+    [[ $n == "$PANEL_PORT" ]] || warn "Port $PANEL_PORT is used by $(port_owner "$PANEL_PORT"). The panel uses $n inside this machine."
+    PANEL_PORT=$n
+  fi
+  setup_database "${O[database-url]:-}"
+  if [[ ! -s $ETC/master.key ]]; then
+    [[ ! -e $PANEL_DATA/panel-backups ]] || warn "A new master key was made. Older panel backups need their old key."
+    printf 'k1:%s\n' "$(openssl rand -base64 32)" >"$ETC/.master.key"; chown root:airlink "$ETC/.master.key"; chmod 640 "$ETC/.master.key"; mv "$ETC/.master.key" "$ETC/master.key"
+  fi
+  env_set AIRLINK_HOST 127.0.0.1; env_set AIRLINK_PORT "$PANEL_PORT"; env_set AIRLINK_DATA "$PANEL_DATA"; env_set AIRLINK_MASTER_KEY_FILE "$ETC/master.key"
+  env_set AIRLINK_WEB "$ROOT/panel/current/web"; env_set AIRLINK_UPDATE_DIR "$UPDATES/panel"; env_set AIRLINK_RELEASES "$RELEASES"; env_set AIRLINK_RELEASE_KEY "$RELEASE_KEY"; env_set NODE_ENV production
+
+  # Which address?
+  [[ -z ${O[domain]:-} ]] || { DOMAIN=${O[domain],,}; valid_name "$DOMAIN" || die "${O[domain]} is not a domain name."; SELF_SIGNED=''; keep SELF_SIGNED ''; }
+  EMAIL=${O[email]:-$EMAIL}; HTTPS_PORT=${O[port]:-$HTTPS_PORT}; HTTP_PORT=${O[http-port]:-$HTTP_PORT}
+  [[ -z ${O[behind-proxy]:-} ]] || { TLS=proxy; [[ -n $DOMAIN ]] || die "--behind-proxy needs --domain, so that links and logins work."; }
+  # A certificate that was not possible before may be possible now.
+  [[ $TLS != internal || -n ${SELF_SIGNED:-} ]] || TLS=auto
+  [[ -z ${O[self-signed]:-} ]] || { TLS=internal; keep SELF_SIGNED 1; }
+  local fresh=1; [[ -f $ETC/Caddyfile || $TLS == proxy ]] && fresh=''
+  if [[ $TLS != proxy ]]; then
+    ADDRESS=${O[address]:-${ADDRESS:-$(main_ip)}}
+    [[ -n $ADDRESS$DOMAIN ]] || die "This machine has no network address. Use --address or --domain."
+    local p
+    if [[ -n $fresh ]]; then
+      for p in HTTPS_PORT:4443 HTTP_PORT:8880; do
+        local k=${p%:*} alt=${p#*:}
+        port_free "${!k}" && continue
+        while ! port_free "$alt"; do alt=$((alt + 1)); done
+        warn "Port ${!k} is used by $(port_owner "${!k}"), which is left alone. Airlink uses port $alt."
+        printf -v "$k" '%s' "$alt"
+      done
+    fi
+    id airlink-caddy >/dev/null 2>&1 || useradd --system --user-group --home-dir /var/lib/airlink-caddy --no-create-home --shell /usr/sbin/nologin airlink-caddy
+    local cv; cv=$(cat "$HERE/caddy.version")
+    fetch_caddy "$cv"
+    [[ -z ${O[tls-cert]:-} ]] || { own_certificate "${O[tls-cert]}" "${O[tls-key]:-}"; TLS=own; [[ -n $DOMAIN ]] || die "--tls-cert needs --domain."; }
+    if [[ -z $DOMAIN && $TLS == auto ]]; then
+      if is_ip "$ADDRESS" && ! is_private "$ADDRESS" && [[ $HTTPS_PORT == 443 && $HTTP_PORT == 80 ]]; then TLS=ip; else TLS=internal; fi
+    fi
+    write_caddy
+  fi
+  link panel "$AIRLINK_VERSION"
+  commands panel
+  units airlink-panel.service airlink-update@.path airlink-update@.service
+  # Something has to answer before a certificate authority can check the address.
+  if [[ $TLS == proxy ]]; then env_set AIRLINK_URL "https://$DOMAIN"; else env_set AIRLINK_URL "$(panel_url)"; fi
+  step "Preparing the database"
+  panel_cli migrate >/tmp/airlink-migrate.log 2>&1 || { tail -5 /tmp/airlink-migrate.log >&2; die "The database cannot be used. Check DATABASE_URL in $ETC/panel.env."; }
+  systemctl reset-failed airlink-panel 2>/dev/null || true
+  systemctl enable -q airlink-panel airlink-update@panel.path; systemctl restart airlink-panel; systemctl start airlink-update@panel.path
+  wait_panel "$AIRLINK_VERSION" 60 || { why airlink-panel 5 >&2; die "The panel does not start. See: airlink logs panel"; }
+  if [[ $TLS != proxy ]]; then
+    units airlink-caddy.service
+    systemctl enable -q airlink-caddy; systemctl restart airlink-caddy
+    if [[ $TLS == ip ]]; then
+      step "Asking Let's Encrypt for a certificate for $ADDRESS"
+      trusted "$ADDRESS" 45 || { warn "Port 80 or 443 of $ADDRESS cannot be reached from the internet. Using a self-signed certificate."; TLS=internal; write_caddy; systemctl restart airlink-caddy; }
+    elif [[ $TLS == auto ]]; then
+      step "Asking Let's Encrypt for a certificate for $DOMAIN"
+      trusted "$DOMAIN" 60 || warn "There is no certificate for $DOMAIN yet. The domain has to point to this machine, and ports 80 and 443 have to be reachable. Caddy keeps trying. Until then use https://$(host_of "$ADDRESS")"
+    fi
+    firewall "$HTTP_PORT/tcp" "$HTTPS_PORT/tcp"
+  fi
+  save_address
+  systemctl restart airlink-panel
+  wait_panel "$AIRLINK_VERSION" 60 || { why airlink-panel 5 >&2; die "The panel does not start. See: airlink logs panel"; }
+  keep RELEASES "$RELEASES"; keep RELEASE_KEY "$RELEASE_KEY"; keep CHANNEL "${O[channel]:-${CHANNEL:-stable}}"
+  ok "Panel $AIRLINK_VERSION"
+}
+# Caddy has its own version, so panel updates do not replace it without need. It comes from its own project, checked against caddy.sums.
+fetch_caddy() {
+  [[ -x $ROOT/caddy/$1/caddy ]] || {
+    local t file; file="caddy_$1_linux_$(arch).tar.gz"
+    step "Downloading the web server Caddy $1"
+    mkdir -p "$ROOT/caddy"; t=$(mktemp -d "$ROOT/caddy/.new-XXXXXX")
+    get "https://github.com/caddyserver/caddy/releases/download/v$1/$file" "$t/$file"
+    (cd "$t" && grep "  $file\$" "$HERE/caddy.sums" | sha512sum -c --quiet -) || { rm -rf "$t"; die "$file is damaged. Try again."; }
+    mkdir "$t/x"; tar -xzf "$t/$file" -C "$t/x" --no-same-owner caddy LICENSE
+    chmod 755 "$t/x" "$t/x/caddy"
+    rm -rf "${ROOT:?}/caddy/$1"; mv "$t/x" "$ROOT/caddy/$1"; rm -rf "$t"
+  }
+  link caddy "$1"
+}
+setup_docker() {
+  local api=''
+  have docker && { systemctl start docker 2>/dev/null || true; api=$(docker version -f '{{.Server.APIVersion}}' 2>/dev/null || true); }
+  if [[ -n $api ]]; then
+    [[ $(printf '%s\n1.44\n' "$api" | sort -V | head -1) == 1.44 ]] || die "Docker is too old (API $api, needed 1.44). Update Docker to version 25 or newer and run this again."
+    ok "Docker $(docker version -f '{{.Server.Version}}')"; return 0
+  fi
+  have docker && die "Docker is installed but does not run. Check: systemctl status docker"
+  step "Installing Docker"
+  # shellcheck disable=SC1091
+  local id code; id=$(. /etc/os-release && echo "$ID"); code=$(. /etc/os-release && echo "$VERSION_CODENAME")
+  install -d -m 755 /etc/apt/keyrings
+  get "https://download.docker.com/linux/$id/gpg" /etc/apt/keyrings/docker.asc
+  need_packages gnupg
+  gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc 2>/dev/null | grep -q '^fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:' || die "The key of the Docker packages is not the expected one."
+  printf 'Types: deb\nURIs: https://download.docker.com/linux/%s\nSuites: %s\nComponents: stable\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/docker.asc\n' "$id" "$code" "$(dpkg --print-architecture)" >/etc/apt/sources.list.d/docker.sources
+  # Servers survive updates of Docker itself.
+  [[ -e /etc/docker/daemon.json ]] || { install -d /etc/docker; printf '{\n  "live-restore": true,\n  "log-driver": "local"\n}\n' >/etc/docker/daemon.json; }
+  need_packages docker-ce docker-ce-cli containerd.io
+  systemctl enable -q --now docker
+  docker version >/dev/null 2>&1 || { why docker 3 >&2; die "Docker does not start on this machine."; }
+  ok "Docker $(docker version -f '{{.Server.Version}}')"
+}
+setup_daemon() { # setup_daemon PANEL_URL TOKEN
+  need_packages iproute2 nftables git
+  setup_docker
+  local data=${O[data]:-/var/lib/airlink}
+  [[ $data == /* && $data != / ]] || die "--data has to be a full path."
+  install -d -m 755 "$ETC" "$UPDATES" "$UPDATES/daemon"
+  link daemon "$AIRLINK_VERSION"
+  [[ -L $ROOT/panel/current ]] || commands daemon
+  units airlinkd.service airlink-update@.path airlink-update@.service
+  if [[ -f $ETC/daemon.toml ]]; then
+    [[ -z ${2:-} ]] || warn "This machine already belongs to a panel, so the token was not used. To connect it to another one, remove $ETC/daemon.toml first."
+  else
+    [[ -n ${1:-} && -n ${2:-} ]] || die "To connect a node, open the panel, choose Nodes, then Connect a node, and run the command shown there."
+    local extra=()
+    if [[ -n ${AIRLINK_PANEL_CA:-} ]]; then printf '%s\n' "$AIRLINK_PANEL_CA" >"$ETC/panel-ca-node.crt"; extra+=(--ca "$ETC/panel-ca-node.crt"); fi
+    [[ -z ${O[direct]:-} ]] || valid_name "${O[direct],,}" || die "${O[direct]} is not a domain name."
+    step "Connecting to $1"
+    "$ROOT/daemon/current/airlinkd" enroll --panel "$1" --token "$2" --data "$data" --update-dir "$UPDATES/daemon" --sftp "0.0.0.0:${O[sftp-port]:-2022}" "${extra[@]}" || die "The node was not connected."
+    chmod 600 "$ETC/daemon.toml"
+  fi
+  "$ROOT/daemon/current/airlinkd" check || die "The daemon cannot work on this machine."
+  systemctl enable -q airlinkd airlink-update@daemon.path; systemctl restart airlinkd; systemctl start airlink-update@daemon.path
+  daemon_ready 30 || { why airlinkd 5 >&2; die "The daemon does not start. See: airlink logs daemon"; }
+  firewall "${O[sftp-port]:-2022}/tcp"
+  if [[ -n ${O[direct]:-} ]]; then setup_direct "${O[direct],,}"; fi
+  keep RELEASES "$RELEASES"; keep RELEASE_KEY "$RELEASE_KEY"; keep CHANNEL "${O[channel]:-${CHANNEL:-stable}}"
+  ok "Daemon $AIRLINK_VERSION"
+}
+# Browsers may talk to the node directly. That needs a domain with a certificate in front of the daemon.
+setup_direct() {
+  has_panel && die "--direct is for machines that only run the daemon."
+  id airlink-caddy >/dev/null 2>&1 || useradd --system --user-group --home-dir /var/lib/airlink-caddy --no-create-home --shell /usr/sbin/nologin airlink-caddy
+  port_free 443 && port_free 80 || die "--direct needs ports 80 and 443, and $(port_owner 443)$(port_owner 80) uses them. Let that program forward https://$1 to http://127.0.0.1:8443 instead."
+  fetch_caddy "$(cat "$HERE/caddy.version")"
+  printf '# Written by the airlink command.\n{\n\tadmin unix//run/airlink-caddy/admin.sock\n%s%s}\n%s {\n\treverse_proxy 127.0.0.1:8443\n}\n' "${O[email]:+$'\t'email ${O[email]}$'\n'}" "${ACME_CA:+$'\t'acme_ca $ACME_CA$'\n'}" "$1" >"$ETC/Caddyfile"
+  units airlink-caddy.service
+  systemctl enable -q airlink-caddy; systemctl restart airlink-caddy
+  firewall 80/tcp 443/tcp
+  local HTTPS_PORT=443
+  local i; for ((i = 0; i < 60; i += 3)); do curl -fsS --noproxy '*' -m 5 --connect-to "::127.0.0.1:443" "https://$1/v1/ping" >/dev/null 2>&1 && { ok "Browsers can reach this node at https://$1. Enter this address in the settings of the node."; return; }; sleep 3; done
+  warn "There is no certificate for $1 yet. The domain has to point to this machine. Caddy keeps trying."
+}
+daemon_ready() { local i; for ((i = 0; i < $1; i++)); do curl -fsS --noproxy '*' -m 2 "$(daemon_ping)" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
+daemon_ping() { local l; l=$(awk '/^\[/{s=$0} s=="[direct]" && /^listen/{gsub(/[" ]/,""); sub(/listen=/,""); print; exit}' "$ETC/daemon.toml"); echo "http://${l:-127.0.0.1:8443}/v1/ping"; }
+
+cmd_setup() {
+  root
+  declare -gA O=()
+  local a panel=1 daemon=1 parts
+  while (($#)); do
+    a=$1; shift
+    case $a in
+      --parts=panel) daemon='' ;; --parts=daemon) panel='' ;; --parts=*) ;;
+      --self-signed | --behind-proxy | --skip-checks) O[${a#--}]=1 ;;
+      --*) O[${a#--}]=${1:-}; shift ;;
+    esac
+  done
+  AIRLINK_VERSION=${AIRLINK_VERSION:?Run install.sh instead.}
+  for a in port http-port internal-port sftp-port; do [[ -z ${O[$a]:-} || ${O[$a]} =~ ^[0-9]{1,5}$ && ${O[$a]} -lt 65536 ]] || die "--$a needs a port number."; done
+  exec 9>/run/airlink-setup.lock; flock -n 9 || die "Another installation or update is running."
+  install -d -m 755 "$ETC"
+  # Remembered, so running the installer again without an answer repairs what is there and adds nothing.
+  parts=both; [[ -n $panel ]] || has_panel || parts=daemon; [[ -n $daemon ]] || has_daemon || parts=panel
+  keep PARTS "$parts"
+  [[ -z ${O[acme-ca]:-} ]] || { [[ ${O[acme-ca]} == https://* ]] || die "--acme-ca needs an https address."; ACME_CA=${O[acme-ca]}; keep ACME_CA "$ACME_CA"; }
+  local mem; mem=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo); ((mem > 900)) || warn "This machine has only $mem MB of memory. Airlink itself needs about 512 MB."
+  if [[ -n $panel ]]; then setup_panel; fi
+  if [[ -n $daemon ]]; then
+    if from_source "$AIRLINK_VERSION"; then [[ -n ${SOURCE_DAEMON:-} ]] || get_code; AIRLINK_VERSION=$SOURCE_DAEMON; fi
+    fetch daemon "$AIRLINK_VERSION"
+    local url=${O[panel]:-} token=${O[token]:-}
+    if [[ -n $panel && ! -f $ETC/daemon.toml ]]; then
+      url="http://127.0.0.1:$(env_get AIRLINK_PORT)"
+      token=$(panel_cli node add "$(hostname -s | tr -cd 'A-Za-z0-9-' | cut -c1-40)" --address "${ADDRESS:-$DOMAIN}" --json | jq -r .token)
+      [[ -n $token && $token != null ]] || die "The panel did not create a node."
+    fi
+    setup_daemon "$url" "$token"
+  fi
+  echo
+  if [[ -n $panel ]]; then
+    # Fails on a panel that has accounts already. Then there is nothing to show.
+    local first; first=$(panel_cli first-admin --email "$EMAIL" --json 2>/dev/null || true)
+    ok "${B}Airlink is ready.${N}"
+    echo
+    echo "  Panel     ${B}$(env_get AIRLINK_URL)${N}"
+    if [[ -n $first ]]; then
+      echo "  Username  ${B}$(jq -r .username <<<"$first")${N}"
+      echo "  Password  ${B}$(jq -r .password <<<"$first")${N}"
+      echo
+      echo "  This password is for the first sign-in, where you choose your own. It is shown only now."
+      echo "  If you lose it: sudo airlink admin reset admin"
+    elif first=$(panel_cli setup-link 2>/dev/null); then echo "  Create your account (this link works once, for 24 hours):"; echo "  ${B}$first${N}"; fi
+    [[ $TLS != internal ]] || { echo; echo "  Your browser will warn about the certificate, because it is self-signed. Its fingerprint (SHA-256):"; echo "  $(echo | openssl s_client -connect "127.0.0.1:$HTTPS_PORT" -servername "$ADDRESS" 2>/dev/null | openssl x509 -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2)"; echo "  With a domain you get a trusted one: sudo airlink address panel.example.com"; }
+    if [[ $TLS == proxy ]]; then echo; echo "  Forward https://$DOMAIN to http://127.0.0.1:$PANEL_PORT, including WebSockets. Examples: https://airlinklabs.github.io/panel/install/#your-own-reverse-proxy"
+    elif [[ $HTTPS_PORT != 443 ]]; then echo; echo "  To use port 443 later, forward it from the program that uses it now to https://127.0.0.1:$HTTPS_PORT."; fi
+    echo; echo "  Keep a copy of $ETC/master.key in a safe place. Backups of the panel cannot be read without it."
+  else ok "${B}This node is connected.${N} You can close this window and go on in the panel."; fi
+  echo "  Help: airlink help"
+}
+
+# ── Updates ─────────────────────────────────────────────────────────────────
+status_file() { local t; t=$(mktemp "$UPDATES/$1/.status-XXXXXX"); jq -n --arg to "$2" --arg state "$3" --arg message "${4:-}" --arg at "$(date -u +%FT%TZ)" '{to:$to,state:$state,message:$message,at:$at}' >"$t"; chmod 644 "$t"; mv "$t" "$UPDATES/$1/status.json"; }
+newer() { # newer A B: is A a later version than B? Prereleases come before their release.
+  [[ $1 != "$2" && $(printf '%s\n%s\n' "${1/-/~}" "${2/-/~}" | sort -V | tail -1) == "${1/-/~}" ]]
+}
+prune() { # keeps the running and the previous release
+  local c=$1 v; for v in "$ROOT/$c"/*/; do v=$(basename "$v"); [[ $v == current || $v == "$2" || $v == "$3" ]] || rm -rf "${ROOT:?}/$c/$v"; done
+}
+# Each plugin gets a database login of its own, so the panel needs the right to create them.
+allow_plugin_roles() {
+  local url name port
+  url=$(sed -n 's/^DATABASE_URL=//p' "$ETC/panel.env" 2>/dev/null | tr -d "\"'"); [[ $url == *@127.0.0.1:* || $url == *@localhost:* ]] || return 0
+  name=${url#*://}; name=${name%%:*}; port=${url##*@}; port=${port#*:}; port=${port%%/*}
+  [[ $name =~ ^[a-z_][a-z0-9_]*$ && $port =~ ^[0-9]+$ ]] || return 0
+  (cd / && runuser -u postgres -- psql -p "$port" -qX -c "alter role \"$name\" createrole") >/dev/null 2>&1 || warn "Plugins with a database need this command as the database administrator: alter role $name createrole;"
+}
+update_panel() {
+  local to=$1 from backup; from=$(current panel)
+  allow_plugin_roles
+  from_source "$to" || step "Getting panel $to"
+  fetch panel "$to"
+  step "Saving a backup"
+  install -d -m 700 -o airlink -g airlink "$PANEL_DATA/updates"
+  backup="$PANEL_DATA/updates/before-$to.albk"
+  panel_cli backup --out "$backup" --json >/dev/null || die "The backup failed, so nothing was changed."
+  step "Starting panel $to"
+  systemctl stop airlink-panel
+  link panel "$to"
+  systemctl reset-failed airlink-panel 2>/dev/null || true
+  systemctl start airlink-panel || true
+  if wait_panel "$to" 120; then
+    # New releases may bring new units and another version of the web server.
+    local new="$ROOT/panel/$to"
+    if [[ -f $ETC/Caddyfile && ! -x $ROOT/caddy/$(cat "$new/caddy.version")/caddy ]]; then (HERE=$new AIRLINK_VERSION=$to; fetch_caddy "$(cat "$new/caddy.version")") && systemctl restart airlink-caddy || warn "The web server was not updated."; fi
+    HERE=$new units airlink-panel.service airlink-update@.path airlink-update@.service
+    find "$PANEL_DATA/updates" -name '*.albk' ! -name "before-$to.albk" -delete
+    prune panel "$to" "$from"
+    ok "The panel runs version $to."; return 0
+  fi
+  RESULT=$(why airlink-panel 1)
+  warn "Panel $to did not start: ${RESULT:-no answer after two minutes}. Version $from is back."
+  systemctl stop airlink-panel || true
+  link panel "$from"
+  panel_cli restore "$backup" --yes >/tmp/airlink-restore.log 2>&1 || { tail -3 /tmp/airlink-restore.log >&2; warn "The database was not restored. The backup is $backup."; }
+  systemctl reset-failed airlink-panel 2>/dev/null || true
+  systemctl start airlink-panel
+  wait_panel "$from" 60 || warn "Version $from does not answer either. See: airlink logs panel"
+  exit 3
+}
+update_daemon() {
+  local to=$1 from; from=$(current daemon)
+  from_source "$to" || step "Getting daemon $to"
+  fetch daemon "$to"
+  "$ROOT/daemon/$to/airlinkd" check || die "Daemon $to does not accept this machine or its configuration, so nothing was changed."
+  step "Starting daemon $to"
+  link daemon "$to"
+  systemctl reset-failed airlinkd 2>/dev/null || true
+  systemctl restart airlinkd || true
+  # It has to answer and then stay up for a while.
+  if daemon_ready 45 && sleep 5 && daemon_ready 5 && (($(systemctl show -p NRestarts --value airlinkd) == 0)); then
+    HERE="$ROOT/daemon/$to" units airlinkd.service airlink-update@.path airlink-update@.service
+    prune daemon "$to" "$from"
+    ok "The daemon runs version $to. Servers kept running."; return 0
+  fi
+  RESULT=$(why airlinkd 1)
+  warn "Daemon $to did not start: ${RESULT:-no answer}. Version $from is back."
+  link daemon "$from"; systemctl reset-failed airlinkd 2>/dev/null || true; systemctl restart airlinkd
+  daemon_ready 30 || warn "Version $from does not answer either. See: airlink logs daemon"
+  exit 3
+}
+# update_one COMPONENT VERSION: runs the update, writes down how it went and sets CODE.
+# Never call it in a condition: `set -e` is off there, so a failed step would go unnoticed.
+update_one() {
+  local c=$1 v=$2 code=0
+  install -d "$UPDATES/$c"
+  status_file "$c" "$v" running
+  RESULT=''
+  set +e; (set -e; "update_$c" "$v") 2>"$UPDATES/.log-$c"; code=$?; set -e
+  cat "$UPDATES/.log-$c" >&2
+  RESULT=$(sed 's/\x1b\[[0-9;]*m//g' "$UPDATES/.log-$c" | grep -E '^[!✗]' | tail -1 | cut -c1-500 | sed 's/^[!✗] //' || true); rm -f "$UPDATES/.log-$c"
+  case $code in 0) status_file "$c" "$v" succeeded ;; 3) status_file "$c" "$v" rolled_back "$RESULT" ;; *) status_file "$c" "$v" failed "$RESULT" ;; esac
+  CODE=$code
+}
+# The daemon may be the program of an older release. The scripts next to it still have to know how to follow the code.
+own_scripts() { ! has_daemon || install -m 755 "$ROOT/source/code/deploy/airlink" "$ROOT/source/code/deploy/install.sh" "$ROOT/source/code/deploy/caddy.sums" "$ROOT/daemon/$(current daemon)/"; }
+cmd_update() {
+  root
+  local to='' check='' c
+  while (($#)); do case $1 in --check) check=1 ;; --channel) CHANNEL=${2:-}; [[ $CHANNEL == stable || $CHANNEL == beta || $CHANNEL == source ]] || die "The channel is stable, beta or source."; keep CHANNEL "$CHANNEL"; shift ;; --version) to=${2:-}; shift ;; *) die "Unknown option $1." ;; esac; shift; done
+  exec 9>/run/airlink-setup.lock; flock -n 9 || die "Another installation or update is running."
+  local any='' CODE=0 daemon_to
+  if [[ -n $to ]]; then daemon_to=$to; elif [[ ${CHANNEL:-} == source ]]; then get_code; to=$SOURCE_VERSION daemon_to=$SOURCE_DAEMON; own_scripts; else to=$(latest "${CHANNEL:-stable}") daemon_to=$to; fi
+  valid_version "$to" && valid_version "$daemon_to" || die "$to is not a version."
+  for c in panel daemon; do
+    "has_$c" || continue
+    [[ $c == panel ]] || to=$daemon_to
+    if ! newer "$to" "$(current "$c")"; then ok "The $c is up to date ($(current "$c"))."; continue; fi
+    any=1
+    if [[ -n $check ]]; then echo "The $c can be updated from $(current "$c") to $to."; continue; fi
+    update_one "$c" "$to"
+    ((CODE == 0)) || break
+    [[ ${CHANNEL:-} != source ]] || own_scripts
+  done
+  [[ -n $any && -z $check ]] || return 0
+  exit "$CODE"
+}
+# Requests come from programs with fewer rights than this one, so nothing in them is trusted.
+cmd__request() {
+  root
+  local c=${1:-} f body kind v
+  [[ $c == panel || $c == daemon ]] || die "Unknown component."
+  f=$UPDATES/$c/request.json
+  [[ -f $f && ! -L $f ]] || { rm -f "$f"; return 0; }
+  body=$(head -c 2000 "$f"); rm -f "$f"
+  exec 9>/run/airlink-setup.lock; flock -w 600 9 || die "Another installation or update is running."
+  kind=$(jq -r '.component // empty' <<<"$body" 2>/dev/null || true)
+  if [[ $kind == address && $c == panel ]]; then
+    v=$(jq -r '.domain // empty' <<<"$body" 2>/dev/null || true)
+    status_address running "$v"
+    local out code
+    set +e; out=$( (set -e; change_domain "$v") 2>&1 ); code=$?; set -e
+    echo "$out"
+    if ((code)); then status_address failed "$v" "$(sed 's/\x1b\[[0-9;]*m//g' <<<"$out" | grep '^✗' | tail -1 | cut -c1-500 | sed 's/^✗ //')"; else status_address succeeded "$v"; fi
+    return 0
+  fi
+  v=$(jq -r '.version // empty' <<<"$body" 2>/dev/null || true)
+  # A panel that follows the code cannot know the next version. Which code that is, is decided here and not by the panel.
+  if [[ $kind == "$c" && $v == source && ${CHANNEL:-} == source ]]; then get_code; v=$SOURCE_VERSION; [[ $c == panel ]] || v=$SOURCE_DAEMON; fi
+  if [[ $kind != "$c" ]] || ! valid_version "$v"; then warn "Ignored a request that makes no sense."; return 0; fi
+  # A taken over panel must not be able to bring back an old version with known problems.
+  if ! newer "$v" "$(current "$c")"; then status_file "$c" "$v" succeeded; return 0; fi
+  update_one "$c" "$v"
+}
+status_address() { local t; t=$(mktemp "$UPDATES/panel/.address-XXXXXX"); jq -n --arg state "$1" --arg domain "$2" --arg message "${3:-}" --arg at "$(date -u +%FT%TZ)" '{domain:$domain,state:$state,message:$message,at:$at}' >"$t"; chmod 644 "$t"; mv "$t" "$UPDATES/panel/address.json"; }
+
+# ── Everyday commands ───────────────────────────────────────────────────────
+services() { has_panel && { echo airlink-panel; [[ ! -f $ETC/Caddyfile ]] || echo airlink-caddy; }; has_daemon && echo airlinkd; return 0; }
+cmd_status() {
+  has_panel || has_daemon || die "Airlink is not installed on this machine."
+  local s state since
+  for s in $(services); do
+    state=$(systemctl is-active "$s" || true); since=$(systemctl show -p ActiveEnterTimestamp --value "$s")
+    if [[ $state == active ]]; then printf '%s %-14s running since %s\n' "${G}●${N}" "$s" "$since"; else printf '%s %-14s %s\n' "${R}●${N}" "$s" "$state"; fi
+  done
+  echo
+  has_panel && { printf '%-10s %s\n' Panel "$(current panel)" Address "$(env_get AIRLINK_URL)"; [[ $EUID != 0 ]] || panel_cli check 2>/dev/null | jq -r '"Nodes      \(.online) of \(.nodes) online\nServers    \(.servers)"' || warn "The database does not answer."; }
+  has_daemon && { printf '%-10s %s\n' Daemon "$(current daemon)"; have docker && printf '%-10s %s\n' Running "Servers: $(docker ps -q --filter label=airlink.server 2>/dev/null | wc -l)"; }
+  [[ -z $(for s in $(services); do systemctl is-active -q "$s" || echo x; done) ]]
+}
+cmd_logs() {
+  local unit=() follow='' n=200
+  while (($#)); do case $1 in panel) unit+=(-u airlink-panel) ;; daemon) unit+=(-u airlinkd) ;; web | caddy) unit+=(-u airlink-caddy) ;; update) unit+=(-u 'airlink-update@*') ;; -f | --follow) follow=-f ;; -n) n=${2:-200}; shift ;; *) die "Use: airlink logs [panel|daemon|web|update] [-f] [-n LINES]" ;; esac; shift; done
+  ((${#unit[@]})) || unit=(-u airlink-panel -u airlinkd -u airlink-caddy)
+  # The panel writes JSON. This turns it into readable lines.
+  journalctl "${unit[@]}" -n "$n" $follow --no-pager -o short-iso | sed -uE 's/^([^ ]+) [^ ]+ ([^:[]+)(\[[0-9]+\])?: /\1 \2 /' | jq -Rr --unbuffered '. as $l | (capture("^(?<h>[^{]*)(?<j>\\{.*\\})$")? // null) as $m | if $m then (($m.j|fromjson?) as $j | if $j then $m.h + ({"10":"TRACE","20":"DEBUG","30":"INFO","40":"WARN","50":"ERROR","60":"FATAL"}[($j.level|tostring)] // ($j.level|tostring|ascii_upcase)) + " " + ($j.msg // "") + (($j|del(.level,.time,.pid,.hostname,.msg,.ts,.logger)) | if length>0 then " " + tojson else "" end) else $l end) else $l end'
+}
+cmd_diagnostics() {
+  root
+  local out=${1:-/root/airlink-diagnostics-$(date +%Y%m%d-%H%M%S).txt} s
+  section() { printf '\n══ %s ══\n' "$1"; shift; "$@" 2>&1 | tail -n 200 || true; }
+  {
+    echo "Airlink diagnostics, $(date -u +%FT%TZ). Passwords, tokens, mail and IP addresses are removed."
+    section Versions echo "panel $(current panel), daemon $(current daemon), caddy $(current caddy)"
+    # shellcheck disable=SC1091
+    section System bash -c '. /etc/os-release; echo "$PRETTY_NAME"; uname -srm; systemd-detect-virt; uptime; free -m; df -h -x tmpfs -x overlay; stat -fc "cgroup %T" /sys/fs/cgroup'
+    section Services bash -c "systemctl --no-pager status $(services | xargs) --lines=0"
+    has_panel && section "Panel check" panel_cli check
+    has_panel && section "Panel settings" grep -vE '^(DATABASE_URL|AIRLINK_METRICS_TOKEN)=' "$ETC/panel.env"
+    has_daemon && section "Daemon check" "$ROOT/daemon/current/airlinkd" check
+    has_daemon && section Docker docker info
+    has_daemon && section Containers docker ps -a --filter label=airlink.server --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'
+    section Ports ss -ltnp
+    for s in $(services) 'airlink-update@*'; do section "Log of $s" journalctl -u "$s" -n 200 --no-pager -o short-iso; done
+  } | sed -E 's#(://[^:/@ ]+:)[^@ ]+@#\1***@#g; s/([Tt]oken|[Pp]assword|[Ss]ecret|[Kk]ey)("?[=: ]+"?)[A-Za-z0-9_+\/.-]{8,}/\1\2***/g; s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/<mail>/g; s/\b([0-9]{1,3}\.){3}[0-9]{1,3}\b/<ip>/g; s/\b([0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b/<ip>/g' >"$out"
+  chmod 600 "$out"
+  ok "Saved $out. Read it before you share it."
+}
+cmd_backup() {
+  root
+  local out=${1:-$PWD/airlink-panel-$(date +%Y%m%d-%H%M%S).albk} t
+  t=$(mktemp -u "$PANEL_DATA/.backup-XXXXXX")
+  panel_cli backup --out "$t" --json >/dev/null || die "The backup failed."
+  install -m 600 "$t" "$out"; rm -f "$t"
+  ok "Saved $out"
+  echo "  It is encrypted. Keep $ETC/master.key too, but in another place. Files of servers are not in it; they have their own backups."
+}
+cmd_restore() {
+  root
+  local f=${1:-} key='' yes=''
+  shift || true
+  while (($#)); do case $1 in --yes) yes=1 ;; --key) key=${2:-}; shift ;; *) die "Unknown option $1." ;; esac; shift; done
+  [[ -f $f ]] || die "Use: airlink restore FILE [--key OLD-MASTER.KEY] [--yes]"
+  has_panel || die "Install the panel first, then restore the backup into it."
+  if [[ -z $yes ]]; then [[ -t 0 ]] || die "This replaces the database of the panel. Add --yes."; read -rp "This replaces everything in the panel with the backup. Continue? [y/N] " a; [[ $a == [yY]* ]] || exit 1; fi
+  if [[ -n $key ]]; then [[ -s $key ]] || die "The key file cannot be read."; cp "$ETC/master.key" "$ETC/master.key.before-restore"; install -m 640 -g airlink "$key" "$ETC/master.key"; fi
+  local t; t=$(mktemp -u "$PANEL_DATA/.restore-XXXXXX"); install -m 600 -o airlink "$f" "$t"
+  systemctl stop airlink-panel
+  local code=0; panel_cli restore "$t" --yes || code=$?
+  rm -f "$t"
+  if ((code)) && [[ -n $key ]]; then mv "$ETC/master.key.before-restore" "$ETC/master.key"; chown root:airlink "$ETC/master.key"; fi
+  systemctl start airlink-panel
+  ((code == 0)) || die "The backup was not restored."
+  wait_panel "$(current panel)" 60 || die "The panel does not start. See: airlink logs panel"
+  ok "The panel runs with the restored data."
+}
+cmd_address() {
+  root
+  has_panel || die "The panel is not installed on this machine."
+  if (($# == 0)); then env_get AIRLINK_URL; return; fi
+  local name=${1,,} cert='' key=''; shift
+  while (($#)); do case $1 in --email) EMAIL=${2:-}; shift ;; --tls-cert) cert=${2:-}; shift ;; --tls-key) key=${2:-}; shift ;; *) die "Use: airlink address NAME [--email ADDRESS] [--tls-cert FILE --tls-key FILE]" ;; esac; shift; done
+  exec 9>/run/airlink-setup.lock; flock -n 9 || die "Another installation or update is running."
+  if [[ -n $cert ]]; then own_certificate "$cert" "$key"; change_domain "$name" own; else change_domain "$name"; fi
+}
+cmd_restart() { root; services | xargs systemctl restart; ok "Restarted. Servers kept running."; }
+cmd_admin() { root; panel_cli admin "$@"; }
+cmd_setup_link() { root; panel_cli setup-link; }
+cmd_safe_mode() { root; case ${1:-} in on | off) panel_cli safe-mode "$1" >/dev/null; systemctl restart airlink-panel; ok "Safe mode is $1." ;; '') panel_cli safe-mode ;; *) die "Use: airlink safe-mode on|off" ;; esac; }
+cmd_uninstall() {
+  root
+  local purge='' yes='' a
+  while (($#)); do case $1 in --purge) purge=1 ;; --yes) yes=1 ;; *) die "Use: airlink uninstall [--purge] [--yes]" ;; esac; shift; done
+  has_panel || has_daemon || [[ -d $ETC ]] || die "Airlink is not installed on this machine."
+  local data=/var/lib/airlink; [[ ! -f $ETC/daemon.toml ]] || data=$(sed -n 's/^data_dir *= *"\(.*\)"/\1/p' "$ETC/daemon.toml"); data=${data:-/var/lib/airlink}
+  if [[ -z $yes ]]; then
+    [[ -t 0 ]] || die "Add --yes to confirm."
+    if [[ -n $purge ]]; then echo "${R}This deletes all servers, their files and local backups in $data, and the database of the panel.${N}"; read -rp "Type DELETE to continue: " a; [[ $a == DELETE ]] || exit 1
+    else read -rp "This stops all servers and removes the programs. Files, settings and the database stay. Continue? [y/N] " a; [[ $a == [yY]* ]] || exit 1; fi
+  fi
+  local db; db=$(env_get DATABASE_URL)
+  systemctl disable -q --now airlink-update@panel.path airlink-update@daemon.path airlink-panel airlinkd airlink-caddy 2>/dev/null || true
+  if have docker; then
+    # Containers hold no data. Their files are in the data folder.
+    local ids; ids=$(docker ps -aq --filter label=airlink.server 2>/dev/null || true)
+    if [[ -n $ids ]]; then step "Stopping servers"; xargs -r docker stop -t 60 >/dev/null <<<"$ids" || true; xargs -r docker rm -f >/dev/null <<<"$ids" || true; fi
+    docker network ls -q --filter label=airlink.server 2>/dev/null | xargs -r docker network rm >/dev/null 2>&1 || true
+  fi
+  have nft && nft delete table inet airlink 2>/dev/null || true
+  rm -f "$UNITS"/airlink-panel.service "$UNITS"/airlinkd.service "$UNITS"/airlink-caddy.service "$UNITS"/airlink-update@.path "$UNITS"/airlink-update@.service /usr/local/bin/airlink; systemctl reset-failed "airlink*" 2>/dev/null || true
+  systemctl daemon-reload
+  if [[ -n $purge ]]; then
+    if [[ $db =~ ^postgres://(airlink(_[0-9]+)?):[^@]*@127\.0\.0\.1:([0-9]+)/(airlink(_[0-9]+)?)$ ]] && id postgres >/dev/null 2>&1; then
+      local name=${BASH_REMATCH[4]} port=${BASH_REMATCH[3]} r
+      # Plugins have roles and schemas of their own inside this database.
+      r=$(cd / && runuser -u postgres -- psql -p "$port" -qAtX -d "$name" -c "select distinct r.rolname from pg_namespace n join pg_roles r on r.oid = n.nspowner where r.rolname like 'plugin\_%'" 2>/dev/null || true)
+      (cd / && runuser -u postgres -- psql -p "$port" -qX -c "drop database if exists $name with (force)" && for a in $r $name; do runuser -u postgres -- psql -p "$port" -qX -c "drop role if exists \"$a\""; done) || warn "The database $name was not removed."
+    elif [[ -n $db ]]; then warn "The external database was not touched."; fi
+    rm -rf "$ETC" "$PANEL_DATA" "$UPDATES" /var/lib/airlink-caddy
+    [[ $data == /var/lib/airlink || -f $data/node.key ]] && rm -rf "${data:?}"
+    for a in airlink airlink-caddy; do id "$a" >/dev/null 2>&1 && userdel "$a" 2>/dev/null || true; done
+  fi
+  rm -rf "$ROOT"
+  if [[ -n $purge ]]; then ok "Airlink and its data are gone. PostgreSQL and Docker stay installed."
+  elif [[ -n $db ]]; then ok "Airlink is removed. Your data stays in $ETC, $PANEL_DATA, $data and the database. Installing again picks it up."
+  else ok "Airlink is removed. Your data stays in $ETC and $data. Installing again picks it up."; fi
+}
+cmd_version() { has_panel && echo "panel $(current panel)"; has_daemon && echo "daemon $(current daemon)"; return 0; }
+cmd_help() {
+  cat <<'H'
+airlink COMMAND
+
+  status                           what runs, and since when
+  logs [panel|daemon|web|update]   show logs; -f follows, -n 500 shows more
+  restart                          restart Airlink; servers keep running
+  address [NAME]                   show or change the address, with automatic HTTPS
+  update [--check]                 install the newest version, with backup and rollback
+  update --channel beta            switch to another channel
+
+  setup-link                       link to create the first account
+  admin create --email E --username N
+  admin reset|grant|disable-2fa USER
+  safe-mode on|off                 start the panel without plugins and themes
+
+  backup [FILE]                    save the panel, encrypted
+  restore FILE [--key FILE]        replace the panel with a backup
+  diagnostics [FILE]               collect facts for a support request
+  uninstall [--purge]              remove Airlink; data stays unless --purge is given
+H
+}
+COMMAND=${1:-help}; shift || true
+# A step that fails without a message of its own would otherwise end the command in silence.
+trap '[[ $- != *e* || -n ${SAID:-} ]] || warn "airlink $COMMAND stopped: \"${BASH_COMMAND%%$'"'\\n'"'*}\" failed in line $LINENO."' ERR
+case $COMMAND in
+  setup | status | logs | diagnostics | backup | restore | address | restart | admin | update | uninstall | version | help | _request) "cmd_$COMMAND" "$@" ;;
+  setup-link) cmd_setup_link ;; safe-mode) cmd_safe_mode "$@" ;;
+  -h | --help) cmd_help ;; -v | --version) cmd_version ;;
+  *) die "Unknown command $COMMAND. See: airlink help" ;;
+esac
+exit

@@ -1,0 +1,76 @@
+import { msg } from './i18n.ts'
+
+/** Plain words for the settings that people change most. The rest shows its key. */
+export const properties: Record<string, [string, string?]> = {
+  'max-players': [msg('Player limit')],
+  motd: [msg('Message in the server list')],
+  difficulty: [msg('Difficulty')],
+  gamemode: [msg('Game mode for new players')],
+  'force-gamemode': [msg('Set the game mode at every join')],
+  hardcore: [msg('Hardcore'), msg('Players are banned when they die.')],
+  pvp: [msg('Players can fight each other')],
+  'white-list': [msg('Whitelist'), msg('Only listed players may join.')],
+  'enforce-whitelist': [msg('Kick players who are removed from the whitelist')],
+  'online-mode': [
+    msg('Check Minecraft accounts'),
+    msg('Turn this off only behind a proxy. Without it, anyone can join with any name.'),
+  ],
+  'view-distance': [msg('View distance'), msg('In chunks. Lower values make the server faster.')],
+  'simulation-distance': [
+    msg('Simulation distance'),
+    msg('How far away mobs move and plants grow. Lower values make the server much faster.'),
+  ],
+  'spawn-protection': [
+    msg('Protected blocks around the spawn'),
+    msg('Only operators can build there. 0 turns it off.'),
+  ],
+  'allow-flight': [msg('Allow flying in survival')],
+  'enable-command-block': [msg('Command blocks')],
+  'level-seed': [msg('World seed'), msg('Only counts for new worlds.')],
+  'level-name': [msg('World folder')],
+  'generate-structures': [msg('Create villages and other structures')],
+  'spawn-monsters': [msg('Monsters')],
+  'allow-nether': [msg('Nether')],
+  'max-tick-time': [
+    msg('Longest tick before the server stops itself'),
+    msg('In milliseconds. -1 turns it off.'),
+  ],
+  'network-compression-threshold': [msg('Compress packets larger than'), msg('In bytes')],
+  'player-idle-timeout': [msg('Kick inactive players after minutes'), msg('0 never does it.')],
+  'op-permission-level': [msg('Rights of operators'), msg('From 1 to 4')],
+  'resource-pack': [msg('Resource pack address')],
+  'require-resource-pack': [msg('Players must accept the resource pack')],
+  'max-world-size': [msg('World border'), msg('In blocks from the center')],
+  'enable-rcon': [msg('RCON'), msg('Airlink does not need it. Leave it off.')],
+  'enable-query': [msg('Query')],
+  'hide-online-players': [msg('Hide who is online')],
+  'sync-chunk-writes': [
+    msg('Write chunks safely'),
+    msg('Slower, but protects the world if the machine loses power.'),
+  ],
+  'server-port': [msg('Port'), msg('Airlink sets this from the network page.')],
+  'server-ip': [msg('IP address'), msg('Airlink sets this.')],
+  'pause-when-empty-seconds': [msg('Pause when empty after seconds')],
+  'entity-broadcast-range-percentage': [msg('How far away entities are visible'), msg('In percent')],
+  'status-replies': [msg('Show in the server list')],
+}
+export const choices: Record<string, string[]> = {
+  difficulty: ['peaceful', 'easy', 'normal', 'hard'],
+  gamemode: ['survival', 'creative', 'adventure', 'spectator'],
+  'player-info-forwarding-mode': ['none', 'legacy', 'bungeeguard', 'modern'],
+}
+export const common = [
+  'max-players',
+  'difficulty',
+  'gamemode',
+  'pvp',
+  'white-list',
+  'online-mode',
+  'view-distance',
+  'simulation-distance',
+  'spawn-protection',
+  'allow-flight',
+  'enable-command-block',
+  'hardcore',
+  'player-idle-timeout',
+]

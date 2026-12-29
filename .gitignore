@@ -1,24 +1,19 @@
 node_modules/
-.env
-.env.local
-*.db
-*.db-journal
-*.db-shm
-*.db-wal
-*.sqlite
-*.sqlite3
-api/prisma/dev.db
-*.log
 dist/
-.DS_Store
-# Runtime theme state: admin-chosen index source + installed community packages
-frontend/data/
-frontend/public/themes/installed/
-
-logs/
-# Runtime daemon clone + built binaries served to nodes
-daemon-src/
-downloads/
-
-# Runtime developer settings (developer mode toggle)
-api/storage/
+dist-demo/
+dist-packages.json
+/release/
+# The daemon has a repository of its own. Automatic tests put it here.
+/daemon/
+target/
+.turbo/
+*.log
+.env
+.dev/
+test-results/
+playwright-report/
+examples/**/ui/
+.astro/
+apps/docs/src/content/docs/reference/
+apps/docs/src/content/docs/errors.md
+dist-embed/

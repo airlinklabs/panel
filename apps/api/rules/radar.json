@@ -1,0 +1,117 @@
+[
+  {
+    "id": "eicar",
+    "severity": "critical",
+    "any": ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"]
+  },
+  {
+    "id": "miner_pool",
+    "severity": "critical",
+    "any": ["stratum+tcp://", "stratum+ssl://", "stratum2+tcp://"]
+  },
+  {
+    "id": "miner_program",
+    "severity": "critical",
+    "name": [
+      "(?i)(^|/)(xmrig|xmr-stak|minerd|cpuminer|nbminer|t-rex|phoenixminer|lolminer|nanominer|srbminer[^/]*|teamredminer|gminer)(\\.exe)?$"
+    ]
+  },
+  {
+    "id": "miner_text",
+    "severity": "high",
+    "any": ["\"donate-level\"", "--donate-level", "randomx_create_vm", "cryptonight-", "RandomX dataset"]
+  },
+  {
+    "id": "reverse_shell",
+    "severity": "critical",
+    "any": [
+      "bash -i >& /dev/tcp/",
+      "sh -i >& /dev/tcp/",
+      "0<&196;exec 196<>/dev/tcp/",
+      "nc -e /bin/sh",
+      "nc -e /bin/bash",
+      "ncat -e /bin/"
+    ]
+  },
+  {
+    "id": "shell_download",
+    "severity": "medium",
+    "any": ["curl -s http", "wget -qO- http", "wget -q -O - http"],
+    "all": ["| sh"],
+    "ext": ["sh", "bash", "yml", "yaml", "txt"]
+  },
+  {
+    "id": "webshell",
+    "severity": "high",
+    "any": [
+      "eval(base64_decode(",
+      "eval(gzinflate(",
+      "assert($_POST",
+      "eval($_POST",
+      "system($_GET",
+      "passthru($_GET",
+      "shell_exec($_REQUEST"
+    ],
+    "ext": ["php", "phtml", "phar"]
+  },
+  {
+    "id": "java_process_hidden",
+    "severity": "high",
+    "all": ["java/lang/Runtime", "getRuntime", "exec", "java/util/Base64", "defineClass"],
+    "ext": ["class"]
+  },
+  {
+    "id": "java_loader",
+    "severity": "medium",
+    "all": ["java/net/URLClassLoader", "java/util/Base64", "setAccessible", "getDeclaredMethod"],
+    "ext": ["class"]
+  },
+  {
+    "id": "java_session_theft",
+    "severity": "critical",
+    "all": ["discord.com/api/webhooks", "launcher_accounts.json"],
+    "ext": ["class", "jar"]
+  },
+  {
+    "id": "java_token_theft",
+    "severity": "critical",
+    "all": ["Local Storage/leveldb", "discord"],
+    "ext": ["class", "jar"]
+  },
+  {
+    "id": "plugin_infector",
+    "severity": "high",
+    "all": ["javassist/ClassPool", "onEnable", "plugin.yml", "java/util/jar/JarOutputStream"],
+    "ext": ["class"]
+  },
+  {
+    "id": "persistence",
+    "severity": "high",
+    "any": ["/etc/cron.d/", "crontab -", "systemctl enable", "/etc/rc.local", "authorized_keys"],
+    "ext": ["class", "sh", "bash", "py"]
+  },
+  {
+    "id": "container_escape",
+    "severity": "critical",
+    "any": ["/var/run/docker.sock", "/proc/sys/kernel/core_pattern", "release_agent", "nsenter --target 1"]
+  },
+  {
+    "id": "ddos_tool",
+    "severity": "critical",
+    "name": [
+      "(?i)(^|/)(mhddos|slowloris|hping3?|loic|hulk\\.py|goldeneye\\.py|udpflood[^/]*|synflood[^/]*)(\\.\\w{1,3})?$"
+    ]
+  },
+  {
+    "id": "ddos_text",
+    "severity": "high",
+    "any": ["MHDDoS", "HTTP-FLOOD", "udp flood started", "attack started on"],
+    "ext": ["py", "js", "sh", "go", "pl"]
+  },
+  { "id": "packed_binary", "severity": "medium", "any": ["UPX!", "$Info: This file is packed with the UPX"] },
+  {
+    "id": "hidden_executable",
+    "severity": "low",
+    "name": ["(^|/)\\.[^/]+/(kworker|kthreadd|sshd|systemd|init)$", "(^|/)\\.(x|xx|cache\\.sh|update\\.sh)$"]
+  }
+]

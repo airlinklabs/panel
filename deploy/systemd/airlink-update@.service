@@ -1,0 +1,7 @@
+[Unit]
+Description=Carries out update requests of the Airlink %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/airlink _request %i
+TimeoutStartSec=2h

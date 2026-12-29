@@ -1,0 +1,65 @@
+name: Release
+# Nothing is built here: servers build the signed commit themselves (deploy/build.sh). This only signs and publishes.
+# Push a tag such as v1.2.0 (stable) or v1.3.0-beta.1 (beta), or publish a release with such a tag on the website. The version comes from the tag.
+# The release also names a commit of the daemon: the one with the same tag in airlinklabs/daemon. So push the tag there first.
+# The environment "release" holds the secret RELEASE_KEY, an Ed25519 key in PEM form. Its loss means that installed panels accept no more updates.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The daemon of the same version
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          {
+            repository: airlinklabs/daemon,
+            ref: "refs/tags/${{ github.ref_name }}",
+            path: daemon,
+            persist-credentials: false,
+          }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - name: The signing key is there
+        env: { RELEASE_KEY: "${{ secrets.RELEASE_KEY }}" }
+        run: |
+          [[ -n $RELEASE_KEY ]] || { echo "::error::Add the secret RELEASE_KEY to the environment named release (Settings > Environments)."; exit 1; }
+          openssl pkey -noout -text <<<"$RELEASE_KEY" 2>/dev/null | grep -qi "^ED25519 Private-Key" ||
+            { echo "::error::RELEASE_KEY is not an Ed25519 key. Paste the whole file, with the BEGIN and END lines."; exit 1; }
+      - name: Version, channel and notes
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          channel=stable; [[ $version == *-* ]] && channel=beta
+          awk -v v="$version" '/^## /{on=index($0,"["v"]")>0; next} on' CHANGELOG.md >notes.md
+          [[ -s notes.md ]] || { echo "CHANGELOG.md has no section [$version]"; exit 1; }
+          echo "VERSION=$version" >>"$GITHUB_ENV"; echo "CHANNEL=$channel" >>"$GITHUB_ENV"
+      - name: Sign
+        env: { RELEASE_KEY: "${{ secrets.RELEASE_KEY }}" }
+        run: |
+          key=$(mktemp); trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$RELEASE_KEY" >"$key"
+          node deploy/release.ts --out release --version "$VERSION" --channel "$CHANNEL" --key "$key" --notes notes.md --source --daemon daemon
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          pre=(); [[ $CHANNEL == stable ]] || pre=(--prerelease)
+          # Publishing a release on the website also creates the tag. Then the release exists and only gets its files.
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" "release/v$VERSION"/* --clobber
+            gh release edit "v$VERSION" --title "Airlink $VERSION" --notes-file notes.md "${pre[@]}"
+          else gh release create "v$VERSION" "release/v$VERSION"/* --title "Airlink $VERSION" --notes-file notes.md --verify-tag "${pre[@]}"; fi
+          # Panels read the newest version of their channel from this release. It changes last, when everything else is in place.
+          gh release view channels >/dev/null 2>&1 || gh release create channels --title "Update channels" --notes "Read by installed panels." --latest=false --prerelease
+          gh release upload channels release/channels/* --clobber

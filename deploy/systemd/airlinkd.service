@@ -1,0 +1,23 @@
+[Unit]
+Description=Airlink daemon (runs servers)
+After=network.target docker.service
+Wants=docker.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/opt/airlink/daemon/current/airlinkd run
+Restart=always
+RestartSec=3
+# Servers are containers of Docker. They keep running while the daemon restarts or updates.
+KillMode=process
+TimeoutStopSec=30
+LimitNOFILE=1048576
+UMask=0022
+ProtectHome=read-only
+ProtectClock=true
+ProtectKernelLogs=true
+RestrictRealtime=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
