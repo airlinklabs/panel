@@ -19,6 +19,7 @@ import mcp from './mcp.ts'
 import migrate from './migrate.ts'
 import './metrics.ts'
 import minecraft from './minecraft.ts'
+import nodePorts from './node-ports.ts'
 import nodeBackups from './nodebackups.ts'
 import nodes from './nodes.ts'
 import notifications from './notifications.ts'
@@ -45,6 +46,7 @@ export const modules: ((app: FastifyInstance) => void | Promise<void>)[] = [
   images,
   jobs,
   nodes,
+  nodePorts,
   storage,
   tunnels,
   servers,

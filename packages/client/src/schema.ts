@@ -1385,6 +1385,30 @@ export interface paths {
         patch: operations["patchAdminLocationsLocationId"];
         trace?: never;
     };
+    "/api/v1/admin/nodes/{nodeId}/allocations/{allocationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a port, also when it is in use
+         * @description Requires `admin.nodes.manage`.
+         */
+        delete: operations["deleteAdminNodesNodeIdAllocationsAllocationId"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a port. Whoever uses it keeps it under the new number.
+         * @description Requires `admin.nodes.manage`.
+         */
+        patch: operations["patchAdminNodesNodeIdAllocationsAllocationId"];
+        trace?: never;
+    };
     "/api/v1/admin/nodes/{nodeId}/storages/check": {
         parameters: {
             query?: never;
@@ -12910,6 +12934,90 @@ export interface operations {
                 "application/json": {
                     name?: string;
                     description?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    deleteAdminNodesNodeIdAllocationsAllocationId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+                allocationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    patchAdminNodesNodeIdAllocationsAllocationId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+                allocationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ip?: string;
+                    port?: number;
+                    alias?: string | null;
                 };
             };
         };

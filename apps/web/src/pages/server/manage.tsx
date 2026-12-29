@@ -230,7 +230,7 @@ export function NetworkPage() {
               onClick={() =>
                 act.run(async () => {
                   const a = await api.post('/servers/{serverId}/network', { ...at(s), body: {} })
-                  toast(t('Port {port} is yours after a restart.', { port: a.port }))
+                  toast(t('Port {port} is yours after a restart.', { port: String(a.port) }))
                 })
               }
             >
@@ -276,7 +276,7 @@ export function NetworkPage() {
                         onClick: async () => {
                           if (
                             await confirm({
-                              title: t('Give up port {port}?', { port: a.port }),
+                              title: t('Give up port {port}?', { port: String(a.port) }),
                               body: t('Someone else may get it, so you might not get the same port back.'),
                               action: t('Give up'),
                               danger: true,

@@ -24,6 +24,8 @@ To let browsers talk to the node directly, give it a domain of its own and add `
 
 Under **Ports** you add addresses and port ranges. A new node starts with 20 ports. Each server gets one main port and can get more, and each [virtual machine](../virtual-machines/#ipv4-for-every-machine) gets 4. They only get ports from this list. If the address on the network card differs from the public one, for example behind NAT, enter the inner address and set a domain or the public address as the one players see.
 
+The menu of a port changes or deletes it, also when it is in use. A server uses the new number after a restart, a virtual machine at once. The main port of a server can be changed but not deleted.
+
 ## A node without a public address
 
 A node at home or behind the router of a provider often cannot be reached from the internet. It still works: the daemon connects to the panel by itself, so no port has to be open. Players reach its servers through a tunnel. Open the node and click **Use a tunnel** under **Internet connection**.

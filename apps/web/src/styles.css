@@ -119,6 +119,12 @@
   * {
     border-color: var(--line);
   }
+  /* Hidden labels are positioned. Without this they leave the box that scrolls and make the whole page longer. */
+  .overflow-auto,
+  .overflow-x-auto,
+  .overflow-y-auto {
+    position: relative;
+  }
   /* Thin scrollbars without arrows. Firefox knows only the standard properties. */
   ::-webkit-scrollbar {
     width: 10px;

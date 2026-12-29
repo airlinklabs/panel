@@ -102,6 +102,41 @@ async function drop(s: { id: string; records: unknown; domain_id: string }) {
     for (const id of s.records as string[]) await providers[d.provider]!.remove(secretOf(d), d.zone_id, id)
   await db.deleteFrom('subdomains').where('id', '=', s.id).execute()
 }
+/** The record that tells players the port of a server follows when the port changes. */
+export async function moveNames(allocationId: string, port: number) {
+  const l = await db
+    .selectFrom('subdomains as s')
+    .innerJoin('dns_domains as d', 'd.id', 's.domain_id')
+    .innerJoin('servers', 'servers.id', 's.server_id')
+    .innerJoin('image_versions as iv', 'iv.id', 'servers.image_version_id')
+    .selectAll('d')
+    .select(['s.id as sub', 's.name as sub_name', 's.records', 'iv.normalized'])
+    .where('s.allocation_id', '=', allocationId)
+    .execute()
+  for (const s of l) {
+    const [host, old] = s.records as string[]
+    const srv = srvNames[(s.normalized as unknown as ImageSpec).query ?? '']
+    if (!host || !old || !srv) continue
+    const p = providers[s.provider]!
+    const value = `${s.sub_name}.${s.name}`
+    try {
+      const made = await p.create(secretOf(s), s.zone_id, {
+        type: 'SRV',
+        name: `${srv}.${value}`,
+        value,
+        port,
+      })
+      await db
+        .updateTable('subdomains')
+        .set({ records: JSON.stringify([host, made]) })
+        .where('id', '=', s.sub)
+        .execute()
+      await p.remove(secretOf(s), s.zone_id, old)
+    } catch (err) {
+      log.error({ err: (err as Error).message, name: value }, 'could not move a name to the new port')
+    }
+  }
+}
 onPurge(async (id) => {
   for (const s of await db.selectFrom('subdomains').selectAll().where('server_id', '=', id).execute())
     await drop(s)

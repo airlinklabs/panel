@@ -360,6 +360,11 @@ const texts: Record<string, string> = {
   no_backup_pool: msg('There is no storage for backups that this node can reach.'),
   no_free_address: msg('There is no free address left in this network.'),
   no_free_port: msg('There is no free port left on this node. An administrator can add more.'),
+  port_listed: msg('Port {port} is already in the list of this node.'),
+  port_is_main: msg(
+    'This is the main port of {name}. Change its number, or make another port of the server the main one first.',
+  ),
+  port_has_name: msg('The subdomain {name} leads to this port. Delete the subdomain first.'),
   port_not_listed: msg('Port {ports} is not in the list of this node. Add it there first.'),
   no_kvm: msg('This node has no hardware virtualization.'),
   no_pool: msg('This node has no storage for that.'),

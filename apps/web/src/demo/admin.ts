@@ -393,6 +393,15 @@ on('DELETE /admin/nodes/{nodeId}/allocations', (c) => {
   ports.set(c.p.nodeId!, left)
   return { removed: l.length - left.length }
 })
+on('PATCH /admin/nodes/{nodeId}/allocations/{allocationId}', (c) => {
+  Object.assign(ports.get(c.p.nodeId!)!.find((x) => x.id === c.p.allocationId)!, c.b)
+})
+on('DELETE /admin/nodes/{nodeId}/allocations/{allocationId}', (c) => {
+  ports.set(
+    c.p.nodeId!,
+    ports.get(c.p.nodeId!)!.filter((x) => x.id !== c.p.allocationId),
+  )
+})
 const move = (s: (typeof servers)[number], to: string, storage: string | null = null) =>
   job(to === s.node.id ? 'server.storage' : 'server.transfer', s, {
     phases: ['stopping', 'copying', 'configuring'],

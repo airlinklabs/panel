@@ -818,6 +818,7 @@ function Ports({ id, manage }: { id: string; manage: boolean }) {
   } as any)
   const [chosen, setChosen] = useState<string[]>([])
   const [make, setMake] = useState(false)
+  const [edit, setEdit] = useState<Port | null>(null)
   const [f, setF] = useState({ ip: '0.0.0.0', alias: '', ports: '25565-25600' })
   const drop = useAction(async () => {
     const r = await api.delete('/admin/nodes/{nodeId}/allocations', {
@@ -828,6 +829,32 @@ function Ports({ id, manage }: { id: string; manage: boolean }) {
     await refresh('/admin/nodes')
     toast(t('{n, plural, one {# port} other {# ports}} removed.', { n: r.removed }))
   })
+  const remove = async (a: Port) => {
+    const user = a.server?.name ?? a.machine?.name
+    const yes = await confirm({
+      title: t('Delete port {port}?', { port: String(a.port) }),
+      body: a.server
+        ? t('{name} loses this port with its next restart.', { name: user! })
+        : a.machine
+          ? t(
+              '{name} cannot be reached through this port any more. If it is the one for SSH, that stops too.',
+              {
+                name: user!,
+              },
+            )
+          : t('Servers and virtual machines do not get it any more.'),
+      action: t('Delete'),
+      danger: true,
+    })
+    if (!yes) return
+    await api.delete('/admin/nodes/{nodeId}/allocations/{allocationId}', {
+      path: { nodeId: id, allocationId: a.id },
+    })
+    setChosen((c) => c.filter((x) => x !== a.id))
+    await refresh('/admin/nodes')
+    toast(t('{n, plural, one {# port} other {# ports}} removed.', { n: 1 }))
+  }
+  const one = useAction(remove)
   const l = q.data ?? []
   const all = l.filter((a) => !a.server && !a.machine)
   return (
@@ -871,6 +898,11 @@ function Ports({ id, manage }: { id: string; manage: boolean }) {
                 <th className="px-4 py-2 text-start font-normal">{t('Address')}</th>
                 <th className="px-4 py-2 text-start font-normal">{t('Port')}</th>
                 <th className="px-4 py-2 text-start font-normal">{t('Used by')}</th>
+                {manage && (
+                  <th className="w-12 px-4 py-2">
+                    <span className="sr-only">{t('Actions')}</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="rows">
@@ -879,7 +911,9 @@ function Ports({ id, manage }: { id: string; manage: boolean }) {
                   {manage && (
                     <td className="px-4 py-1.5">
                       <Checkbox
-                        label={<span className="sr-only">{t('Select port {port}', { port: a.port })}</span>}
+                        label={
+                          <span className="sr-only">{t('Select port {port}', { port: String(a.port) })}</span>
+                        }
                         disabled={!!a.server || !!a.machine}
                         checked={chosen.includes(a.id)}
                         onChange={(e) =>
@@ -909,12 +943,29 @@ function Ports({ id, manage }: { id: string; manage: boolean }) {
                       </span>
                     )}
                   </td>
+                  {manage && (
+                    <td className="px-4 py-1.5 text-end">
+                      <Menu
+                        label={t('Actions for {name}', { name: String(a.port) })}
+                        items={[
+                          { icon: <Pencil />, label: t('Change'), onClick: () => setEdit(a) },
+                          {
+                            icon: <Trash2 />,
+                            label: t('Delete'),
+                            danger: true,
+                            onClick: () => void one.run(a),
+                          },
+                        ]}
+                      />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </Load>
+      {edit && <EditPort node={id} a={edit} onClose={() => setEdit(null)} />}
       {make && (
         <Dialog open onClose={() => setMake(false)} title={t('Add ports')}>
           <Form
@@ -956,6 +1007,60 @@ function Ports({ id, manage }: { id: string; manage: boolean }) {
         </Dialog>
       )}
     </Panel>
+  )
+}
+type Port = Result<'/admin/nodes/{nodeId}/allocations'>[number]
+function EditPort({ node, a, onClose }: { node: string; a: Port; onClose: () => void }) {
+  const [f, setF] = useState({ ip: a.ip, port: a.port, alias: a.alias ?? '' })
+  return (
+    <Dialog open onClose={onClose} title={t('Change port {port}', { port: String(a.port) })}>
+      <Form
+        submit={t('Save')}
+        cancel={onClose}
+        onSubmit={async () => {
+          await api.patch('/admin/nodes/{nodeId}/allocations/{allocationId}', {
+            path: { nodeId: node, allocationId: a.id },
+            body: { ip: f.ip, port: f.port, alias: f.alias || null },
+          })
+          await refresh('/admin/nodes')
+          onClose()
+          toast(t('Saved'))
+        }}
+      >
+        {(a.server || a.machine) && (
+          <Note>
+            {a.server
+              ? t('{name} uses this port. It listens on the new one after a restart.', {
+                  name: a.server.name,
+                })
+              : t('{name} uses this port. The new one works at once, and the old one is closed.', {
+                  name: a.machine!.name,
+                })}
+          </Note>
+        )}
+        <Field label={t('Port')} name="port">
+          <Input
+            type="number"
+            required
+            min={1}
+            max={65535}
+            value={f.port || ''}
+            onChange={(e) => setF({ ...f, port: Number(e.target.value) })}
+          />
+        </Field>
+        <Field label={t('IP address')} name="ip" hint={t('0.0.0.0 listens on every address of the machine.')}>
+          <Input required value={f.ip} onChange={(e) => setF({ ...f, ip: e.target.value })} />
+        </Field>
+        <Field
+          label={t('Shown as')}
+          name="alias"
+          optional
+          hint={t('A domain that players see instead of the IP address')}
+        >
+          <Input value={f.alias} onChange={(e) => setF({ ...f, alias: e.target.value })} />
+        </Field>
+      </Form>
+    </Dialog>
   )
 }
 function BackupNode({ n, onClose }: { n: Node; onClose: () => void }) {

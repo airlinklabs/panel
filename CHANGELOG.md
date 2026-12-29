@@ -8,6 +8,8 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 - **Ports of machines come from the list of the node:** servers and machines only get ports that you added under **Ports** of the node, and never the same one. The list shows which machine uses a port. Ports that machines already have are added by the update. **Add more if your nodes have few: each machine needs 4**
 - **Fixed:** with PostgreSQL 18, deleting something that is still in use shows the reason instead of an internal error
 - **Fixed:** machines and servers behind a tunnel show the public address of the tunnel everywhere. Lists, the header of a machine and the ports of a server showed an address of the node or one from inside it
+- **Change and delete single ports of a node:** also when a server or a virtual machine uses them. It keeps the port under the new number, and a Minecraft subdomain follows
+- **Fixed:** some pages could be scrolled far below their content, for example those with a long table
 - **New nodes start with 20 ports:** no other node has the same ones, so nodes can share one address
 - **Footer:** the panel, the login page and the public pages say that they run on Airlink, with links to its website and code. Turn it off under **Settings → Appearance**
 - **Automatic updates of nodes:** the daemon is updated by itself too when only its own code changed (channel `source`). Nodes really go one after another, and if one fails, the others wait and administrators are told

@@ -208,6 +208,53 @@ test('servers and machines never share a port', async () => {
   // Ports in use stay when somebody removes all.
   expect((await s.admin.call('DELETE', path, { ids: list.map((a: any) => a.id) })).body.removed).toBe(1)
 })
+test('ports of a node can be changed and deleted, also in use', async () => {
+  const s = await setup(row(37_000, 6))
+  const path = `/admin/nodes/${s.node}/allocations`
+  const list = async () => (await s.admin.call('GET', path)).body as any[]
+  const { id } = (await s.make()).body
+  const [free, other] = (await list()).filter((a) => !a.machine)
+  const used = (await list()).find((a) => a.machine)
+  const patch = (a: any, b: object) => s.admin.call('PATCH', `${path}/${a.id}`, b)
+  const remove = (a: any) => s.admin.call('DELETE', `${path}/${a.id}`)
+  const forwards = async () =>
+    (await s.owner.call('GET', `/vms/${id}`)).body.forwards.map((f: any) => f.port) as number[]
+
+  expect(
+    (await patch(free, { port: 37_100, ip: '203.0.113.5', alias: 'a.example.com' })).status,
+  ).toBeLessThan(300)
+  expect((await list()).find((a) => a.id === free.id)).toMatchObject({
+    port: 37_100,
+    ip: '203.0.113.5',
+    alias: 'a.example.com',
+  })
+  expect((await patch(free, { port: other.port })).body.code).toBe('port_listed')
+  expect((await patch(free, { port: 70_000 })).status).toBe(422)
+  expect((await patch(free, { ip: 'x' })).body.code).toBe('invalid_ip')
+
+  // The machine keeps its port under the new number.
+  expect((await patch(used, { port: 37_101 })).status).toBeLessThan(300)
+  expect(await forwards()).toContain(37_101)
+  expect(await forwards()).not.toContain(used.port)
+  expect((await remove(used)).status).toBeLessThan(300)
+  expect(await forwards()).toHaveLength(3)
+
+  // The main port of a server can change, but not go.
+  const give = (a: any, is_primary: boolean) =>
+    db.updateTable('allocations').set({ server_id: s.server, is_primary }).where('id', '=', a.id).execute()
+  await give(free, true)
+  await give(other, false)
+  expect((await remove(free)).body.code).toBe('port_is_main')
+  expect((await patch(free, { port: 37_102 })).status).toBeLessThan(300)
+  expect((await remove(other)).status).toBeLessThan(300)
+  const { allocations } = (await s.owner.call('GET', `/servers/${s.server}/network`)).body
+  expect(allocations.map((a: any) => a.port)).toEqual([37_102])
+
+  // Managing nodes alone is not enough for a port that a server uses.
+  const helper = await user(['admin.nodes.read', 'admin.nodes.manage'])
+  expect((await helper.call('PATCH', `${path}/${free.id}`, { port: 37_103 })).status).toBe(403)
+  expect((await s.owner.call('DELETE', `${path}/${free.id}`)).status).toBe(403)
+})
 test('machines created at the same time get different ports', async () => {
   const s = await setup(row(34_000, 12))
   const made = await Promise.all([s.make(), s.make(), s.make(), s.make()])
