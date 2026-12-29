@@ -1159,7 +1159,7 @@ export const Definition = ({ items }: { items: ([ReactNode, ReactNode] | false |
     {items
       .filter((i) => !!i)
       .map(([k, v], n) => (
-        <div key={n} className="flex flex-wrap justify-between gap-x-6 gap-y-0.5 py-2">
+        <div key={n} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 py-2">
           <dt className="text-dim">{k}</dt>
           <dd className="min-w-0 text-end">{v}</dd>
         </div>

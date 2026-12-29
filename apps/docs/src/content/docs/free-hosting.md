@@ -98,6 +98,8 @@ Virtual machines are [experimental](/panel/virtual-machines/) and need a node wi
 3. Tick at least one node and choose how much of its memory running machines may use. At the start, none is chosen. If you do not choose a network, machines get one behind the address of the node.
 4. Check the **fixed size** and click **Save**.
 
+People only choose a name and a system. The machine gets a safe password by itself, which they [find on its page](/panel/virtual-machines/#sign-in) and can change there.
+
 Machines have a queue like servers. It looks at the memory of running free machines on each node, and at **Machines at the same time**. A machine that waits starts by itself when it is its turn. Starts from the page of the machine and through the API wait too.
 
 Nobody can tell whether a machine is in use, so it does not stop by itself when it is idle. With **Longest time in hours**, it stops after this time and can be started again. If somebody waits, the place goes to them.

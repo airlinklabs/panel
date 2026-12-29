@@ -234,11 +234,11 @@
    "versions": [
     {
      "changelog": "",
-     "version": "2.0.0",
-     "airlink": ">=0.1.0",
-     "url": "dev.airlink.free-hosting-2.0.0.tgz",
-     "sha256": "da33cb11ff6fb7d23a3ca3ebcd70e2d9205304344ee2553fa718357c4d89383a",
-     "size": 49688,
+     "version": "2.1.0",
+     "airlink": ">=3.0.0-beta.1",
+     "url": "dev.airlink.free-hosting-2.1.0.tgz",
+     "sha256": "5d46f8768e0cf8709cde5799362319628b71587b0d7b1f37ef31022613d68350",
+     "size": 49352,
      "permissions": [
       "database",
       "guard:server.start",

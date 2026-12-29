@@ -124,6 +124,8 @@ const whole: Record<string, string> = {
   'vm.firewall': msg('Firewall of a machine changed'),
   'vm.network': msg('Addresses of a machine changed'),
   'vm.name': msg('Name of a machine changed'),
+  'vm.login': msg('Login of a machine changed'),
+  'vm.credentials': msg('Password of a machine shown'),
   'vm.cloud': msg('cloud-init of a machine changed'),
   'vm.iso': msg('Installation disk changed'),
   'vm.move': msg('Virtual machine moved'),

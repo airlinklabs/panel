@@ -28,6 +28,19 @@ interface Panel {
 /** How long a place stays reserved after a stop, so a restart does not mean waiting again. */
 const GRACE = 45_000
 
+// Without signs that look alike, because people also type it into the console.
+const signs = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+/** Everybody on the internet can try to sign in, so nobody chooses a weak one. The owner sees it on the page of the machine. */
+const newPassword = () => {
+  let out = ''
+  while (out.length < 20) {
+    const b = crypto.getRandomValues(new Uint8Array(1))[0]!
+    // Leaving out the rest keeps every sign equally likely.
+    if (b < 256 - (256 % signs.length)) out += signs[b % signs.length]
+  }
+  return out
+}
+
 /** Free virtual machines. They take turns like free servers, but nobody can see inside of them who uses them. */
 export async function vms(h: Host) {
   const { ctx, q, no } = h
@@ -287,15 +300,6 @@ export async function vms(h: Host) {
     if (!name || name.length > 60) return no(req, 'name')
     const image = (await images()).find((i) => i.id === b.image)
     if (!image) return no(req, 'vmImage')
-    const password = String(b.password ?? '')
-    const key = String(b.sshKey ?? '').trim()
-    if (image.kind === 'cloud') {
-      if (!password && !key) return no(req, 'vmAccess')
-      // Everybody on the internet can try to sign in.
-      if (password && (password.length < 10 || password.length > 200)) return no(req, 'password')
-      if (key && !/^(ssh-|ecdsa-|sk-)[\w@.-]+ [A-Za-z0-9+/=]{20,}( [^\r\n]*)?$/.test(key))
-        return no(req, 'vmKey')
-    }
     return making(async () => {
       if ((await mine(u.id)).length >= config.perUser) return no(req, 'vmOne')
       if (config.max && (await count('true')) >= config.max) return no(req, 'vmFull')
@@ -322,8 +326,7 @@ export async function vms(h: Host) {
             networks: n.use.map((x) => ({ id: x.id })),
             cloud: {
               ...(image.username ? { username: image.username } : {}),
-              ...(password ? { password } : {}),
-              sshKeys: key ? [key] : [],
+              password: newPassword(),
             },
             // Mail stays blocked at first, also when owners may allow it.
             firewall: { denyIn: config.denyIn, blockMail: true },

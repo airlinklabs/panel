@@ -15,7 +15,6 @@ import {
   Panel,
   Select,
   Skeleton,
-  Textarea,
   Toggle,
   toast,
   usePluginApi,
@@ -170,7 +169,7 @@ export function OwnVm({ m, done }: { m: MyVm; done: () => Promise<unknown> }) {
 export function CreateVm({ info, done }: { info: VmInfo; done: () => Promise<unknown> }) {
   const t = useText()
   const api = usePluginApi(ID)
-  const [f, setF] = useState({ name: '', password: '', sshKey: '' })
+  const [name, setName] = useState('')
   const [id, setId] = useState('')
   const image = info.images.find((i) => i.id === id) ?? info.images[0]!
   if (!info.open)
@@ -184,19 +183,14 @@ export function CreateVm({ info, done }: { info: VmInfo; done: () => Promise<unk
       <Form
         submit={t.vmCreateButton}
         onSubmit={async () => {
-          await api('POST', '/vms', { ...f, image: image.id })
+          await api('POST', '/vms', { name, image: image.id })
           toast(t.vmCreated)
           await done()
         }}
       >
         <div style={grid(260, 14)}>
           <Field label={t.name}>
-            <Input
-              value={f.name}
-              onChange={(e) => setF({ ...f, name: e.target.value })}
-              maxLength={60}
-              required
-            />
+            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
           </Field>
           <Field label={t.system}>
             <Select
@@ -207,28 +201,7 @@ export function CreateVm({ info, done }: { info: VmInfo; done: () => Promise<unk
           </Field>
         </div>
         {image.kind === 'cloud' ? (
-          <div style={grid(260, 14)}>
-            <Field label={t.password} hint={fill(t.vmPasswordHint, { name: image.username || 'admin' })}>
-              <Input
-                type="password"
-                autoComplete="new-password"
-                minLength={10}
-                maxLength={200}
-                value={f.password}
-                onChange={(e) => setF({ ...f, password: e.target.value })}
-                required={!f.sshKey.trim()}
-              />
-            </Field>
-            <Field label={t.sshKey} hint={t.sshKeyHint} optional>
-              <Textarea
-                rows={2}
-                maxLength={4000}
-                placeholder="ssh-ed25519 AAAA…"
-                value={f.sshKey}
-                onChange={(e) => setF({ ...f, sshKey: e.target.value })}
-              />
-            </Field>
-          </div>
+          <p style={dim}>{fill(t.vmPasswordHint, { name: image.username || 'admin' })}</p>
         ) : (
           <p style={dim}>{t.isoHint}</p>
         )}

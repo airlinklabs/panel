@@ -7499,10 +7499,44 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** First-start settings. The password is never shown. */
+        /** First-start settings, without the password */
         get: operations["getVmsVmIdCloud"];
         /** Change the first-start settings. cloud-init applies them at the next start. */
         put: operations["putVmsVmIdCloud"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vms/{vmId}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show the login. Only the owner gets the password. */
+        get: operations["getVmsVmIdCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vms/{vmId}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the user name or password. Active after the next start, or after a restart here. */
+        put: operations["putVmsVmIdLogin"];
         post?: never;
         delete?: never;
         options?: never;
@@ -31520,6 +31554,12 @@ export interface operations {
                         uefi: boolean;
                         mac: string;
                         username: string | null;
+                        login: {
+                            username: string;
+                            /** @enum {string} */
+                            password: "shown" | "kept" | "unknown" | "none";
+                            pending: boolean;
+                        } | null;
                         iso: {
                             id: string;
                             name: string;
@@ -32252,6 +32292,92 @@ export interface operations {
                     commands?: string[];
                     /** @default  */
                     custom?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getVmsVmIdCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vmId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        username: string;
+                        password: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    putVmsVmIdLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vmId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    username?: string;
+                    password?: string;
                 };
             };
         };

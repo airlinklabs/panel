@@ -385,6 +385,7 @@ const texts: Record<string, string> = {
   vm_not_ready: msg('QEMU is not installed on this node.'),
   vm_off: msg('The machine is off.'),
   vm_one_address_per_family: msg('A machine can have one IPv4 and one IPv6 address.'),
+  vm_password_owner: msg('Only the owner of the machine can see its password. You can set a new one.'),
   vm_refused: msg('The machine did not accept this.'),
   vm_role_missing: msg('This node does not have this task. Change it in its settings.'),
   vm_running: msg('Shut the machine down first.'),

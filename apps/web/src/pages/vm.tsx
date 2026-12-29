@@ -25,6 +25,7 @@ import {
   type VmDetail,
   VmPower,
 } from '../app/vm.tsx'
+import { VmLogin } from '../app/vm-login.tsx'
 import { ApiError, api, refresh, useApi } from '../lib/api.ts'
 import { ago, bytes, dateTime, duration, percent } from '../lib/format.ts'
 import { t } from '../lib/i18n.ts'
@@ -33,7 +34,6 @@ import {
   Button,
   Cards,
   Checkbox,
-  Code,
   codeText,
   confirm,
   Definition,
@@ -167,14 +167,11 @@ function Frame({ children }: { children: (v: VmDetail) => ReactNode }) {
 export const Overview = () => <Frame>{(v) => <OverviewBody v={v} />}</Frame>
 function OverviewBody({ v }: { v: VmDetail }) {
   const on = v.state === 'running'
-  const ssh = v.forwards.find((f) => f.protocol === 'tcp' && f.target === 22)
-  const direct = v.networks.find((n) => !n.nat)
-  const host = v.host ?? (direct ? direct.ip : v.nodeAddress)
   return (
-    <div className="grid gap-5">
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-5">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Screen v={v} />
-        <div className="grid gap-5">
+        <div className="grid grid-cols-1 gap-5">
           <Panel title={t('Usage')}>
             <div className="grid gap-4">
               {(
@@ -206,29 +203,16 @@ function OverviewBody({ v }: { v: VmDetail }) {
               ))}
             </div>
           </Panel>
-          <Panel title={t('Access')}>
+          <VmLogin v={v} />
+          <Panel title={t('Details')}>
             <Definition
               items={[
                 [t('System'), v.image ?? v.iso?.name ?? '–'],
                 [t('Node'), v.node.name],
                 v.admin && [t('Owner'), v.owner.username],
-                ...v.networks.map(
-                  (n) =>
-                    [
-                      n.ip.includes(':') ? 'IPv6' : 'IPv4',
-                      <Sensitive key={n.ip} copyable>
-                        {n.ip}
-                      </Sensitive>,
-                    ] as [ReactNode, ReactNode],
-                ),
                 on && !!v.stat.uptime && [t('On for'), duration(v.stat.uptime)],
               ]}
             />
-            {v.username && host && (ssh || direct) && (
-              <div className="mt-3">
-                <Code>{`ssh ${ssh && !direct ? `-p ${ssh.port} ` : ''}${v.username}@${host}`}</Code>
-              </div>
-            )}
           </Panel>
         </div>
       </div>
@@ -945,7 +929,7 @@ function Again({ v, start, onClose }: { v: VmDetail; start: CloudDraft | null; o
               options={images.map((i) => ({ value: i.id, label: i.name }))}
             />
           </Field>
-          <CloudFields value={now} onChange={setC} hasPassword={!!v.username} />
+          <CloudFields value={now} onChange={setC} hasPassword={!!v.login && v.login.password !== 'none'} />
         </Form>
       ) : (
         <EmptyState title={t('There are no images yet')} />

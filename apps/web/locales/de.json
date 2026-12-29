@@ -3680,5 +3680,21 @@
  "{variables, plural, one {# setting} other {# settings}}, {images, plural, one {# runtime} other {# runtimes}}, format {format}": "{variables, plural, one {# Einstellung} other {# Einstellungen}}, {images, plural, one {# Laufzeit} other {# Laufzeiten}}, Format {format}",
  "{version} (does not fit this Airlink)": "{version} (passt nicht zu diesem Airlink)",
  "“{key}” is also set in line {line}. The last one counts.": "„{key}“ steht auch in Zeile {line}. Die letzte zählt.",
- "…": "…"
+ "…": "…",
+ "Address behind the node": "Adresse hinter dem Node",
+ "At least 10 characters. Empty keeps the current one.": "Mindestens 10 Zeichen. Leer lassen, um das aktuelle zu behalten.",
+ "At least 10 characters. Empty: sign in only with an SSH key.": "Mindestens 10 Zeichen. Leer: Anmeldung nur mit SSH-Schlüssel.",
+ "Change login": "Zugangsdaten ändern",
+ "Copy password": "Passwort kopieren",
+ "Generate password": "Passwort erzeugen",
+ "Login of a machine changed": "Zugangsdaten einer Maschine geändert",
+ "None, only SSH keys": "Keins, nur SSH-Schlüssel",
+ "Not known. Set a new one to see it here.": "Nicht bekannt. Lege ein neues fest, um es hier zu sehen.",
+ "Only the owner can see it": "Nur für den Besitzer sichtbar",
+ "Only the owner of the machine can see its password. You can set a new one.": "Nur der Besitzer der Maschine kann ihr Passwort sehen. Du kannst ein neues festlegen.",
+ "Password of a machine shown": "Passwort einer Maschine angezeigt",
+ "Port for SSH": "Port für SSH",
+ "Small letters, digits, - and _. The files of the user stay.": "Kleinbuchstaben, Ziffern, - und _. Die Dateien des Benutzers bleiben.",
+ "The old login works until the machine is restarted here.": "Die alten Zugangsdaten gelten, bis die Maschine hier neu gestartet wird.",
+ "This system was installed by hand, so the panel does not know its login.": "Dieses System wurde von Hand installiert, deshalb kennt das Panel die Zugangsdaten nicht."
 }

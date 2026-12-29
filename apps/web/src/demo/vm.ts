@@ -107,6 +107,7 @@ const vm = (
     uefi: false,
     mac: `52:54:00:00:00:0${n}`,
     username: img.os,
+    login: { username: img.os, password: 'shown', pending: false },
     iso: null,
     disks: [{ id: id(), size: 30 * GB, poolId: pools[0]!.id, pool: pools[0]!.name }],
     networks: [
@@ -164,6 +165,17 @@ get('/vms/{vmId}/cloud', (c) => ({
   upgrade: true,
   custom: '',
 }))
+const passwords = new Map<string, string>()
+get('/vms/{vmId}/credentials', (c) => ({
+  username: one(c).login!.username,
+  password: passwords.get(one(c).id) ?? 'demo-Kx7mPq4RtW9z',
+}))
+on('PUT /vms/{vmId}/login', (c) => {
+  const v = one(c)
+  if (c.b.password) passwords.set(v.id, c.b.password)
+  v.username = c.b.username ?? v.username
+  v.login = { username: v.username!, password: 'shown', pending: v.state === 'running' }
+})
 get('/vms/{vmId}/backups', (c) => ({
   items:
     one(c).number === 1
@@ -188,6 +200,7 @@ get('/vms/{vmId}/targets', () => [])
 on('POST /vms/{vmId}/power', (c) => {
   const v = one(c)
   v.state = c.b.action === 'stop' || c.b.action === 'kill' ? 'offline' : 'running'
+  if (v.login && c.b.action !== 'reset') v.login.pending = false
 })
 on('PATCH /vms/{vmId}', (c) => void Object.assign(one(c), c.b))
 on('POST /vms/{vmId}/suspend', (c) => {

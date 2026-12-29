@@ -195,6 +195,7 @@ export const places: Place[] = [
   }),
   p('~/domains', msg('Add domain'), 'dns https subdomain', { on: 'site', need: 'server.network.manage' }),
   p('~/settings', msg('Delete website'), 'remove entfernen', { on: 'site', need: 'owner' }),
+  p('~', msg('Access'), 'ip password username ssh login passwort benutzer zugang', { on: 'vm' }),
   p('~/network', msg('Addresses'), 'ip ipv4 ipv6', { on: 'vm' }),
   p('~/network', msg('Open ports'), 'forward nat port weiterleitung', { on: 'vm' }),
   p('~/network', msg('Firewall'), 'block sperren', { on: 'vm' }),

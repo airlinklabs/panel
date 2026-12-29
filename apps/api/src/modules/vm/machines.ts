@@ -5,6 +5,7 @@ import {
   vmDiskSize,
   vmFirewall,
   vmLimits,
+  vmLogin,
   vmNaming,
   vmProtocol,
   vmResources,
@@ -86,6 +87,16 @@ const detail = summary.extend({
   uefi: z.boolean(),
   mac: z.string(),
   username: z.string().nullable(),
+  /** Null when the system was installed by hand, because the panel does not know its login then. */
+  login: z
+    .object({
+      username: z.string(),
+      /** `shown`: you may read it. `kept`: only the owner may. `unknown`: set before the panel kept it. */
+      password: z.enum(['shown', 'kept', 'unknown', 'none']),
+      /** The machine still runs with the login from before the last change. */
+      pending: z.boolean(),
+    })
+    .nullable(),
   iso: z.object({ id: z.string(), name: z.string(), first: z.boolean() }).nullable(),
   disks: z.array(z.object({ id: z.string(), size: z.number(), poolId: z.string(), pool: z.string() })),
   networks: z.array(
@@ -175,12 +186,40 @@ export const createVm = z.object({
   /** Give the machine a name by the rule of its node. */
   autoName: z.boolean().default(true),
 })
-const keep = async (c: z.output<typeof vmCloud>, old: StoredCloud | null = null): Promise<StoredCloud> => {
+/** Only the owner reads the password. Administrators, plugins and support in somebody's name can set a new one. */
+const readsPassword = (actor: Actor, vm: { owner_id: string }) =>
+  vm.owner_id === actor.userId && actor.scopes === null && !actor.impersonatorId && actor.type !== 'plugin'
+function loginOf(actor: Actor, v: Row, c: StoredCloud | null) {
+  if (!c) return null
+  // The settings reach a machine when its process starts. A restart from the inside is not enough.
+  const began = Date.now() - Number((v.stat as any)?.uptime ?? 0) * 1000
+  return {
+    username: c.username,
+    password: !c.hash
+      ? ('none' as const)
+      : !c.password
+        ? ('unknown' as const)
+        : readsPassword(actor, v)
+          ? ('shown' as const)
+          : ('kept' as const),
+    pending: ['running', 'stopping'].includes(v.state) && isOnline(v.node_id) && (c.changedAt ?? 0) > began,
+  }
+}
+const keep = (c: z.output<typeof vmCloud>, old: StoredCloud | null = null): StoredCloud => {
   const { password, ...rest } = c
+  const renamed = !!old && old.username !== c.username
   // Undefined keeps the password, an empty one removes it.
+  const fresh = password !== undefined && (!old || !password || password !== old.password)
+  const former = [...new Set([...(old?.former ?? []), ...(renamed ? [old.username] : [])])]
+  // cloud-init sets a new system up by itself. Only root cannot sign in over SSH with a password then.
+  const changed = old ? renamed || fresh : c.username === 'root' && !!password
+  const changedAt = changed ? Date.now() : old?.changedAt
   return {
     ...rest,
-    hash: password === undefined ? (old?.hash ?? null) : password ? sha512crypt(password) : null,
+    hash: fresh ? (password ? sha512crypt(password) : null) : (old?.hash ?? null),
+    password: fresh ? password || null : (old?.password ?? null),
+    former: former.filter((n) => n !== c.username),
+    ...(changedAt ? { changedAt } : {}),
   }
 }
 const sealed = (id: string, c: StoredCloud) => encrypt(JSON.stringify(c), `vms:cloud:${id}`)
@@ -206,7 +245,7 @@ async function create(actor: Actor, b: z.output<typeof createVm>) {
   if (image.kind === 'cloud' && !b.cloud.password && !b.cloud.sshKeys.length) throw invalid('vm_no_access')
   await checkRoom(b.nodeId, b, undefined, b.shared)
   const id = uuidv7()
-  const cloud = image.kind === 'cloud' ? sealed(id, await keep(b.cloud)) : null
+  const cloud = image.kind === 'cloud' ? sealed(id, keep(b.cloud)) : null
   const naming = b.autoName ? namingOf(h.naming) : null
   await db.transaction().execute(async (trx) => {
     await trx
@@ -446,6 +485,7 @@ export default function machines(app: FastifyInstance) {
             .executeTakeFirst()
         : null
       const n = p.names[0]
+      const cloud = cloudOf(v)
       return {
         ...toSummary(v, p),
         number: v.number,
@@ -455,7 +495,8 @@ export default function machines(app: FastifyInstance) {
         network: Number(v.network_bps),
         uefi: v.uefi,
         mac: v.mac,
-        username: cloudOf(v)?.username ?? null,
+        username: cloud?.username ?? null,
+        login: loginOf(actor, v, cloud),
         iso: isoImage ? { ...isoImage, first: v.boot_iso } : null,
         disks: p.disks.map((d) => ({
           id: d.id,
@@ -514,6 +555,7 @@ export default function machines(app: FastifyInstance) {
         !(await db.selectFrom('users').select('id').where('id', '=', b.ownerId).executeTakeFirst())
       )
         throw notFound('user')
+      const cloud = cloudOf(vm)
       if (b.vcpus || b.memory)
         await checkRoom(
           vm.node_id,
@@ -526,6 +568,10 @@ export default function machines(app: FastifyInstance) {
           updated_at: new Date(),
           ...(name ? { name } : {}),
           ...(b.ownerId ? { owner_id: b.ownerId } : {}),
+          // The password was chosen by the owner before, so the next one does not get to read it.
+          ...(cloud && b.ownerId && b.ownerId !== vm.owner_id
+            ? { cloud_enc: sealed(vm.id, { ...cloud, password: null }) }
+            : {}),
           ...(b.vcpus ? { vcpus: b.vcpus } : {}),
           ...(b.memory ? { memory: b.memory } : {}),
           ...(b.cpuPercent !== undefined ? { cpu_percent: b.cpuPercent } : {}),
@@ -770,15 +816,53 @@ export default function machines(app: FastifyInstance) {
 
   // ── System and disks ────────────────────────────────────────────────────────
   route('GET /:vmId/cloud', {
-    summary: 'First-start settings. The password is never shown.',
+    summary: 'First-start settings, without the password',
     policy: user,
     response: vmCloud.omit({ password: true }).extend({ password: z.boolean() }).nullable(),
     handler: async ({ actor, params }) => {
       const { vm } = await one(actor, params)
       const c = cloudOf(vm)
       if (!c) return null
-      const { hash, ...rest } = c
+      const { hash, password: _, former: _f, changedAt: _c, ...rest } = c
       return { ...rest, password: !!hash }
+    },
+  })
+  route('GET /:vmId/credentials', {
+    summary: 'Show the login. Only the owner gets the password.',
+    policy: user,
+    secret: true,
+    response: z.object({ username: z.string(), password: z.string().nullable() }),
+    handler: async ({ actor, params }) => {
+      const { vm } = await one(actor, params)
+      if (!readsPassword(actor, vm)) throw new ApiError(403, 'vm_password_owner')
+      const c = cloudOf(vm)
+      if (!c) throw conflict('vm_no_cloud')
+      await audit(actor, {
+        action: 'vm.credentials',
+        targetType: 'vm',
+        targetId: vm.id,
+        changes: { name: vm.name },
+      })
+      return { username: c.username, password: c.password ?? null }
+    },
+  })
+  route('PUT /:vmId/login', {
+    summary: 'Change the user name or password. Active after the next start, or after a restart here.',
+    policy: user,
+    body: vmLogin,
+    handler: async ({ actor, params, body }) => {
+      const { vm } = await one(actor, params)
+      const old = cloudOf(vm)
+      if (!old) throw conflict('vm_no_cloud')
+      assertIdle(vm)
+      const c = keep({ ...old, username: body.username ?? old.username, password: body.password }, old)
+      await db
+        .updateTable('vms')
+        .set({ cloud_enc: sealed(vm.id, c) })
+        .where('id', '=', vm.id)
+        .execute()
+      // What changed, but never the password itself.
+      await changed(actor, vm, 'login', { username: c.username, password: body.password !== undefined })
     },
   })
   route('PUT /:vmId/cloud', {
@@ -791,7 +875,7 @@ export default function machines(app: FastifyInstance) {
       if (!old) throw conflict('vm_no_cloud')
       await db
         .updateTable('vms')
-        .set({ cloud_enc: sealed(vm.id, await keep(body, old)), cloud_revision: vm.cloud_revision + 1 })
+        .set({ cloud_enc: sealed(vm.id, keep(body, old)), cloud_revision: vm.cloud_revision + 1 })
         .where('id', '=', vm.id)
         .execute()
       await changed(actor, vm, 'cloud')
@@ -812,7 +896,10 @@ export default function machines(app: FastifyInstance) {
       const first = (await vmParts([vm.id])).disks[0]
       if (Number(i.min_disk) > Number(first?.size ?? 0))
         throw invalid('disk_too_small', { min: Number(i.min_disk) })
-      const cloud = await keep(b.cloud, cloudOf(vm))
+      // The password may stay, everything else starts from zero.
+      const old = cloudOf(vm)
+      const { former: _, changedAt: _c, ...cloud } = keep(b.cloud, old)
+      if (cloud.username === 'root' && cloud.hash) Object.assign(cloud, { changedAt: Date.now() })
       if (!cloud.hash && !cloud.sshKeys.length) throw invalid('vm_no_access')
       await claim(vm)
       await db

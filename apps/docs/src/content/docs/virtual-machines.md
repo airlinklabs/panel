@@ -37,9 +37,19 @@ Without KVM you can still turn it on **emulated**. That is 10 to 50 times slower
 
 ## Console and screen
 
-The page of a machine opens with its **Console**: a terminal in the browser that also works when the network of the machine is broken. Sign in with the user and password from cloud-init. With only an SSH key you cannot sign in here. Copy with `Ctrl+C` while text is selected, and paste with `Ctrl+V`.
+The page of a machine opens with its **Console**: a terminal in the browser that also works when the network of the machine is broken. Sign in with the user name and password that stand next to it under [Access](#sign-in). With only an SSH key you cannot sign in here. Copy with `Ctrl+C` while text is selected, and paste with `Ctrl+V`.
 
 **Screen** shows the picture of the graphics card. You need it to install a system from an ISO. Systems installed that way often show nothing in the console until you turn on their serial port `ttyS0`.
+
+## Sign in
+
+**Access** on the overview shows the address, the user name and the password, each with a button to copy it, and the command for SSH. The password stays hidden until the owner clicks the eye.
+
+- **Change** sets another user name or password, and can generate one. It is active after the machine was restarted in the panel. A restart from the inside is not enough. The files of the user move along with a new name, and the old name is closed.
+- The panel stores the password encrypted with its master key, and the node only gets a hash. Only the owner can see it. Administrators can set a new one, and every look at it is in the activity log.
+- For machines from before this existed, the panel does not know the password. The same is true after somebody else became the owner. Set a new one to see it.
+- If you change the password inside of the machine with `passwd`, the panel does not notice and shows the old one.
+- Systems from an ISO have the login that you chose in the installer. The panel does not know it.
 
 ## Addresses
 
@@ -121,7 +131,7 @@ Machines then move between these nodes: under **Administration → Virtual machi
 
 ## cloud-init
 
-Cloud images set themselves up at the first start: user, password, SSH keys, programs, commands and updates. Under **Programs, commands and your own cloud-init** you add your own cloud-config or script. The panel stores passwords only as a hash.
+Cloud images set themselves up at the first start: user, password, SSH keys, programs, commands and updates. Under **Programs, commands and your own cloud-init** you add your own cloud-config or script. How passwords are kept is described under [Sign in](#sign-in). Saving here runs the commands again at the next start, changing the login under **Access** does not.
 
 Machines installed from an ISO have no cloud-init. The page **Network** shows the address and gateway that you enter in the installer. There is no DHCP.
 

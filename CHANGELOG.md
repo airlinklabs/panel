@@ -10,6 +10,8 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 - **Storage of a node:** each disk can keep servers, their backups, virtual machines, or all of them. You choose it on the page of the node, pick a disk when you create a server, and move servers between disks. Needs the new daemon
 - **Short addresses for plugins:** their pages are now at addresses like `/admin/free-hosting` instead of `/admin/x/dev.airlink.free-hosting/manage`. Old links lead to the new ones
 - **Fixed:** after opening a page of a plugin, the menu leads to other pages again
+- **Login of a machine:** the overview shows address, user name and password to copy, and both can be changed there. The password is stored encrypted and only the owner can see it
+- **Free virtual machines:** they get a safe password by themselves, so nobody has to enter a password or an SSH key (Free hosting 2.1)
 - **Disks of a node:** the page Storage of the virtualization shows every disk and what it is used for. Free space in LVM, also in thin pools as on Proxmox, can be used as storage
 - **Join your Discord server:** whoever signs in with Discord can be added to a Discord server you choose. Off until you turn it on in the login service
 - **Documentation of the API:** examples for servers, files, the console and live events, a list of all requests and rights, and an example for every request. Requests for files and the console are now also described in `openapi.json`

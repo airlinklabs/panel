@@ -24,12 +24,21 @@ export const vmFirewall = z.object({
   blockMail: z.boolean().default(true),
   rules: z.array(vmRule).max(100).default([]),
 })
-/** Settings that cloud-init applies at the first start. The password is only kept as a hash. */
-export const vmCloud = z.object({
-  username: z
+const vmUser = z.string().regex(/^[a-z_][a-z0-9_-]{0,31}$/)
+/** What the owner signs in with. A field that is missing stays as it is. */
+export const vmLogin = z.object({
+  username: vmUser.optional(),
+  // Everybody on the internet can try to sign in.
+  password: z
     .string()
-    .regex(/^[a-z_][a-z0-9_-]{0,31}$/)
-    .default('admin'),
+    .min(10)
+    .max(200)
+    .regex(/^\P{Cc}+$/u)
+    .optional(),
+})
+/** Settings that cloud-init applies at the first start. The password is stored encrypted, the node gets a hash. */
+export const vmCloud = z.object({
+  username: vmUser.default('admin'),
   password: z.string().max(200).optional(),
   sshKeys: z.array(z.string().trim().min(20).max(4000)).max(50).default([]),
   packages: z

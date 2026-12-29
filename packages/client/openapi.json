@@ -59264,6 +59264,39 @@
             "null"
            ]
           },
+          "login": {
+           "anyOf": [
+            {
+             "type": "object",
+             "properties": {
+              "username": {
+               "type": "string"
+              },
+              "password": {
+               "type": "string",
+               "enum": [
+                "shown",
+                "kept",
+                "unknown",
+                "none"
+               ]
+              },
+              "pending": {
+               "type": "boolean"
+              }
+             },
+             "required": [
+              "username",
+              "password",
+              "pending"
+             ],
+             "additionalProperties": false
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
           "iso": {
            "anyOf": [
             {
@@ -59681,6 +59714,7 @@
           "uefi",
           "mac",
           "username",
+          "login",
           "iso",
           "disks",
           "networks",
@@ -61015,7 +61049,7 @@
   "/api/v1/vms/{vmId}/cloud": {
    "get": {
     "operationId": "getVmsVmIdCloud",
-    "summary": "First-start settings. The password is never shown.",
+    "summary": "First-start settings, without the password",
     "tags": [
      "Virtual machines"
     ],
@@ -61212,6 +61246,191 @@
           "default": "",
           "type": "string",
           "maxLength": 60000
+         }
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "vmId",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "No content"
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/vms/{vmId}/credentials": {
+   "get": {
+    "operationId": "getVmsVmIdCredentials",
+    "summary": "Show the login. Only the owner gets the password.",
+    "tags": [
+     "Virtual machines"
+    ],
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "in": "path",
+      "name": "vmId",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "username": {
+           "type": "string"
+          },
+          "password": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "username",
+          "password"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "type": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "status": {
+           "type": "number"
+          },
+          "code": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/vms/{vmId}/login": {
+   "put": {
+    "operationId": "putVmsVmIdLogin",
+    "summary": "Change the user name or password. Active after the next start, or after a restart here.",
+    "tags": [
+     "Virtual machines"
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "username": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_-]{0,31}$"
+         },
+         "password": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 200,
+          "pattern": "^\\P{Cc}+$"
          }
         }
        }

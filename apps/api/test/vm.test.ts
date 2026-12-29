@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { hashToken, randomToken, uuidv7 } from '../src/core/crypto.ts'
+import { decrypt, encrypt, hashToken, randomToken, uuidv7 } from '../src/core/crypto.ts'
 import { db } from '../src/db/index.ts'
-import { addressing, cloudInit, sha512crypt } from '../src/modules/vm/cloudinit.ts'
+import {
+  addressing,
+  cloudInit,
+  loginScript,
+  type StoredCloud,
+  sha512crypt,
+} from '../src/modules/vm/cloudinit.ts'
 import { checkRoom, range, takeAddress } from '../src/modules/vm/core.ts'
 import { boot, client, server, shutdown, user } from './helpers.ts'
 
@@ -242,4 +248,119 @@ test('the key of the desktop app reaches own machines, but does not change them'
   expect(
     (await s.owner.call('POST', '/account/api-keys', { name: 'x', scopes: ['vms.connect'] })).body.code,
   ).toBe('no_valid_scopes')
+})
+
+const cloud: StoredCloud = {
+  username: 'debian',
+  hash: sha512crypt('from-the-start'),
+  sshKeys: [],
+  packages: [],
+  upgrade: false,
+  commands: [],
+  custom: '',
+}
+const stored = async (id: string) =>
+  JSON.parse(
+    decrypt(
+      (await db.selectFrom('vms').select('cloud_enc').where('id', '=', id).executeTakeFirstOrThrow())
+        .cloud_enc!,
+      `vms:cloud:${id}`,
+    ),
+  ) as StoredCloud
+const withCloud = (id: string, c: StoredCloud = cloud) =>
+  db
+    .updateTable('vms')
+    .set({ cloud_enc: encrypt(JSON.stringify(c), `vms:cloud:${id}`) })
+    .where('id', '=', id)
+    .execute()
+
+test('the owner sees and changes the login, and nobody else reads the password', async () => {
+  const s = await setup()
+  const [admin, reader, other] = [await user('owner'), await user(['admin.vms.read']), await user()]
+  const at = `/vms/${s.vm}`
+  expect((await s.owner.call('GET', at)).body.login).toBeNull()
+  expect((await s.owner.call('PUT', `${at}/login`, { username: 'manu' })).body.code).toBe('vm_no_cloud')
+  // A machine from before the panel kept passwords.
+  await withCloud(s.vm)
+  expect((await s.owner.call('GET', at)).body.login).toEqual({
+    username: 'debian',
+    password: 'unknown',
+    pending: false,
+  })
+  expect((await s.owner.call('GET', `${at}/credentials`)).body).toEqual({
+    username: 'debian',
+    password: null,
+  })
+
+  const password = 'correct-horse-9'
+  expect((await s.owner.call('PUT', `${at}/login`, { username: 'manu', password })).status).toBe(204)
+  expect((await s.owner.call('GET', `${at}/credentials`)).body).toEqual({ username: 'manu', password })
+  const login = async (who: typeof admin) => (await who.call('GET', at)).body.login.password
+  expect([await login(s.owner), await login(admin), await login(reader)]).toEqual(['shown', 'kept', 'kept'])
+  expect((await admin.call('GET', `${at}/credentials`)).body.code).toBe('vm_password_owner')
+  expect((await reader.call('GET', `${at}/credentials`)).status).toBe(403)
+  expect((await reader.call('PUT', `${at}/login`, { username: 'x' })).status).toBe(403)
+  expect((await other.call('GET', `${at}/credentials`)).status).toBe(404)
+  // Not in any other answer, and not in the log of what happened.
+  for (const path of [at, `${at}/cloud`, '/vms'])
+    expect((await s.owner.call('GET', path)).text, path).not.toContain(password)
+  const log = await db.selectFrom('audit_log').selectAll().where('target_id', '=', s.vm).execute()
+  expect(log.map((l) => l.action)).toEqual(expect.arrayContaining(['vm.login', 'vm.credentials']))
+  expect(JSON.stringify(log)).not.toContain(password)
+  // Encrypted at rest.
+  const row = await db.selectFrom('vms').selectAll().where('id', '=', s.vm).executeTakeFirstOrThrow()
+  expect(JSON.stringify(row)).not.toContain(password)
+
+  // An administrator can set a new one, which the owner then sees.
+  expect((await admin.call('PUT', `${at}/login`, { password: 'set-by-the-admin' })).status).toBe(204)
+  expect((await s.owner.call('GET', `${at}/credentials`)).body.password).toBe('set-by-the-admin')
+  for (const bad of [{ password: 'short' }, { password: 'line\nbreak-inside' }, { username: 'a b' }])
+    expect((await s.owner.call('PUT', `${at}/login`, bad)).status, JSON.stringify(bad)).toBe(422)
+
+  // The next owner does not get the password of the one before.
+  const { id } = await db
+    .selectFrom('users')
+    .select('id')
+    .where('id', '=', other.id)
+    .executeTakeFirstOrThrow()
+  expect((await admin.call('PATCH', at, { ownerId: id })).status).toBe(204)
+  expect((await other.call('GET', `${at}/credentials`)).body).toEqual({ username: 'manu', password: null })
+  expect(await login(other)).toBe('unknown')
+  expect((await stored(s.vm)).hash).toMatch(/^\$6\$/)
+})
+test('a changed login waits for a new start and closes the old name', async () => {
+  const s = await setup()
+  const at = `/vms/${s.vm}`
+  await withCloud(s.vm)
+  const revision = async () =>
+    (await db.selectFrom('vms').select('cloud_revision').where('id', '=', s.vm).executeTakeFirstOrThrow())
+      .cloud_revision
+  for (const username of ['one', 'two', 'debian', 'three'])
+    expect((await s.owner.call('PUT', `${at}/login`, { username })).status).toBe(204)
+  const c = await stored(s.vm)
+  expect(c.former).toEqual(['one', 'two', 'debian'])
+  // The commands of the first start do not run again.
+  expect(await revision()).toBe(1)
+  const script = loginScript(c)
+  expect(script).toContain('for o in one two debian; do')
+  expect(script).toContain(`usermod -p '${cloud.hash}' $u`)
+  const build = (x: StoredCloud) =>
+    JSON.parse(
+      cloudInit({
+        id: 'a',
+        revision: 1,
+        hostname: 'web',
+        fqdn: null,
+        os: 'debian',
+        mac: '52:54:00:00:00:01',
+        cloud: x,
+        addresses: [],
+        dns: ['1.1.1.1'],
+      }).user.slice('#cloud-config\n'.length),
+    )
+  expect(build(c).bootcmd).toEqual([
+    ['cloud-init-per', 'once', `airlink-login-${c.changedAt}`, 'sh', '-c', script],
+  ])
+  // Machines whose login never changed are left alone, also when somebody changed the password inside.
+  expect(build(cloud).bootcmd).toBeUndefined()
 })

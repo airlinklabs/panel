@@ -48,8 +48,6 @@ const texts = {
     vmOne: 'You already have as many free virtual machines as you can.',
     vmOften: 'You created several virtual machines today. Try again tomorrow.',
     vmImage: 'This system is not available.',
-    vmAccess: 'Set a password or an SSH key. Otherwise you cannot sign in.',
-    vmKey: 'This is not a public SSH key. It starts with ssh-ed25519 or ssh-rsa.',
     vmQueued: 'Your machine is number {n} in the queue. It starts by itself when it is its turn.',
     vmTurn: 'It is your turn: {name} is starting.',
     vmFailed: '{name} could not be started. Open it to see the reason.',
@@ -86,8 +84,6 @@ const texts = {
     vmOne: 'Du hast schon so viele kostenlose virtuelle Maschinen, wie möglich sind.',
     vmOften: 'Du hast heute schon mehrere virtuelle Maschinen erstellt. Versuche es morgen wieder.',
     vmImage: 'Dieses System gibt es hier nicht.',
-    vmAccess: 'Lege ein Passwort oder einen SSH-Schlüssel fest. Sonst kannst du dich nicht anmelden.',
-    vmKey: 'Das ist kein öffentlicher SSH-Schlüssel. Er beginnt mit ssh-ed25519 oder ssh-rsa.',
     vmQueued:
       'Deine Maschine ist Nummer {n} in der Warteschlange. Sie startet von selbst, sobald sie dran ist.',
     vmTurn: 'Du bist dran: {name} startet.',

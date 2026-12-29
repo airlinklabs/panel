@@ -8,7 +8,7 @@ const sha512 = (...p: Buffer[]) => {
   for (const x of p) h.update(x)
   return h.digest()
 }
-/** The password format of /etc/shadow (`$6$`), so the password itself never has to be stored. */
+/** The password format of /etc/shadow (`$6$`), so the password itself never leaves the panel. */
 export function sha512crypt(password: string, saltText = randomSalt(), rounds = 5000): string {
   const key = Buffer.from(password, 'utf8')
   const salt = Buffer.from(saltText.slice(0, 16), 'utf8')
@@ -41,7 +41,61 @@ export function sha512crypt(password: string, saltText = randomSalt(), rounds = 
 }
 const randomSalt = () => [...randomBytes(16)].map((b) => itoa[b & 63]).join('')
 
-export type StoredCloud = Omit<VmCloud, 'password'> & { hash: string | null }
+export type StoredCloud = Omit<VmCloud, 'password'> & {
+  hash: string | null
+  /** For the owner to look up. Missing for machines from before it was kept. */
+  password?: string | null
+  /** Names that the user had before. */
+  former?: string[]
+  /** When the login was changed, in milliseconds. */
+  changedAt?: number
+}
+/**
+ * Brings a changed login into an installed system. Runs once per change, before the services start and without a new
+ * instance id, so the commands of the first start do not run again. All values are checked: names by `vmUser`, and
+ * the hash only has signs that mean nothing between single quotes.
+ */
+export function loginScript(c: StoredCloud) {
+  const u = c.username
+  return `u=${u}
+has() { id "$1" >/dev/null 2>&1; }
+home() { grep "^$1:" /etc/passwd | cut -d: -f6; }
+person() { [ "$(id -u "$1")" -ge 1000 ]; }
+moved=
+for o in ${(c.former ?? []).join(' ')}; do
+  has "$o" || continue
+  moved=1
+  if person "$o" && ! has $u && usermod -l $u "$o"; then
+    usermod -d /home/$u -m $u
+    groupmod -n $u "$o"
+  else
+    has $u || useradd -m -s "$(grep "^$o:" /etc/passwd | cut -d: -f7)" $u
+    keys="$(home $u)/.ssh"
+    if [ -s "$(home "$o")/.ssh/authorized_keys" ] && [ ! -s "$keys/authorized_keys" ]; then
+      mkdir -p "$keys"
+      cp "$(home "$o")/.ssh/authorized_keys" "$keys/"
+      chown -R $u: "$keys"
+      chmod 700 "$keys"
+    fi
+    # The old name must not stay open with the old password.
+    if person "$o"; then usermod -p '!' -e 1 "$o"; else usermod -p '*' "$o"; fi
+  fi
+  [ ! -f /etc/sudoers.d/90-cloud-init-users ] || sed -i "/^$o /d" /etc/sudoers.d/90-cloud-init-users
+done
+usermod -p '${c.hash ?? '*'}' $u
+if [ -n "$moved" ]; then
+  usermod -e '' $u
+  mkdir -p /etc/sudoers.d
+  ${u === 'root' ? 'rm -f /etc/sudoers.d/90-airlink' : `echo '${u} ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/90-airlink; chmod 440 /etc/sudoers.d/90-airlink`}
+fi
+mkdir -p /etc/ssh/sshd_config.d
+${
+  c.hash
+    ? `printf '%s\n' 'PasswordAuthentication yes' ${u === 'root' ? "'PermitRootLogin yes' " : ''}> /etc/ssh/sshd_config.d/10-airlink.conf`
+    : 'rm -f /etc/ssh/sshd_config.d/10-airlink.conf'
+}
+`
+}
 export interface CloudInput {
   id: string
   revision: number
@@ -69,6 +123,15 @@ export function cloudInit(i: CloudInput) {
     'instance-id': `${i.id}-${i.revision}`,
     'local-hostname': i.hostname,
   }
+  const boot = [
+    // Alpine does not take the name servers from the network settings.
+    ...(i.os === 'alpine'
+      ? [['sh', '-c', `printf 'nameserver %s\\n' ${i.dns.join(' ')} > /etc/resolv.conf`]]
+      : []),
+    ...(c.changedAt
+      ? [['cloud-init-per', 'once', `airlink-login-${c.changedAt}`, 'sh', '-c', loginScript(c)]]
+      : []),
+  ]
   const config = {
     hostname: i.hostname,
     ...(i.fqdn ? { fqdn: i.fqdn } : {}),
@@ -87,10 +150,7 @@ export function cloudInit(i: CloudInput) {
     ],
     disable_root: c.username !== 'root',
     ssh_pwauth: !!c.hash,
-    // Alpine does not take the name servers from the network settings.
-    ...(i.os === 'alpine'
-      ? { bootcmd: [['sh', '-c', `printf 'nameserver %s\\n' ${i.dns.join(' ')} > /etc/resolv.conf`]] }
-      : {}),
+    ...(boot.length ? { bootcmd: boot } : {}),
     // Later changes run cloud-init again. The machine keeps its identity then.
     ...(i.revision > 1 ? { ssh_deletekeys: false } : {}),
     package_update: c.upgrade || c.packages.length > 0,
