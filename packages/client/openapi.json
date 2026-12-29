@@ -54943,7 +54943,7 @@
   "/api/v1/admin/vm/nodes/{nodeId}/pools": {
    "post": {
     "operationId": "postAdminVmNodesNodeIdPools",
-    "summary": "Use a mounted disk of a node as storage, or format an empty one for it",
+    "summary": "Use a mounted disk of a node as storage, format an empty one for it, or take free space from LVM",
     "tags": [
      "Virtual machines"
     ],

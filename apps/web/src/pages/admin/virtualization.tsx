@@ -1,7 +1,7 @@
 import type { VmNaming } from '@airlink/schemas'
 import { Link } from '@tanstack/react-router'
 import { Boxes, Cable, Disc3, HardDrive, Network, Pencil, RefreshCw, Trash2 } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Lines, NumberInput, SizeInput } from '../../app/inputs.tsx'
 import { showJob } from '../../app/jobs.tsx'
 import { useCan } from '../../app/session.tsx'
@@ -18,6 +18,7 @@ import {
   confirm,
   Dialog,
   EmptyState,
+  errorText,
   Field,
   Form,
   Input,
@@ -58,6 +59,16 @@ interface Report {
   firewall?: boolean
   mounts?: { path: string; filesystem: string; device: string; total: number; free: number }[]
   disks?: { path: string; size: number; model: string }[]
+  /** Free space in LVM: `lvm:<group>` or `lvm:<group>/<thin pool>` */
+  spaces?: { path: string; size: number; free: number; thin: boolean }[]
+  /** Every disk, also those that cannot be chosen. */
+  drives?: {
+    path: string
+    size: number
+    model: string | null
+    use: 'system' | 'lvm' | 'mounted' | 'data' | 'empty'
+    groups: string[]
+  }[]
   addresses?: { device: string; ip: string; prefix: number }[]
 }
 const report = (h: Host | undefined) => (h?.report ?? {}) as Report
@@ -484,8 +495,97 @@ const kinds = () =>
     ['images', t('Images and ISOs')],
     ['backups', t('Backups')],
   ] as const
+const lvmName = (path: string) => path.replace(/^lvm:/, '')
+type Start = { nodeId: string; place: string }
+/** What the node found, so a disk that is not used yet is not simply missing. */
+function Drives({ h, onUse }: { h: Host; onUse: (s: Start) => void }) {
+  const can = useCan()('admin.vms.manage')
+  const check = useAction(() => api.post('/admin/vm/nodes/{nodeId}/check', { path: { nodeId: h.nodeId } }), {
+    quiet: true,
+  })
+  const [seen, setSeen] = useState<Report | null>(null)
+  const look = async () => {
+    const x = await check.run()
+    if (x) setSeen(x as Report)
+  }
+  // The saved report is as old as the last look. Disks may have been added since then.
+  const asked = useRef(false)
+  useEffect(() => {
+    if (asked.current || !can || !h.online) return
+    asked.current = true
+    void look()
+  })
+  const r = seen ?? report(h)
+  const use = (place: string, name: string) =>
+    can &&
+    h.online && (
+      <Button
+        aria-label={t('Use {name} as storage', { name })}
+        onClick={() => onUse({ nodeId: h.nodeId, place })}
+      >
+        {t('Use as storage')}
+      </Button>
+    )
+  const row = 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3'
+  return (
+    <div className="border-t border-line">
+      <div className="flex items-center justify-between gap-2 px-5 pt-3">
+        <h3 className="text-sm font-medium text-dim">{t('Disks of this node')}</h3>
+        {can && h.online && (
+          <Button aria-label={t('Search again')} busy={check.busy} onClick={() => void look()}>
+            <RefreshCw aria-hidden className="size-4" />
+          </Button>
+        )}
+      </div>
+      {check.error ? <p className="px-5 pt-2 text-sm text-bad">{errorText(check.error)}</p> : null}
+      {seen && !seen.drives && (
+        <p className="px-5 py-3 text-sm text-dim">
+          {t('Update the daemon of this node to see all of its disks.')}
+        </p>
+      )}
+      <ul className="rows">
+        {r.drives?.map((x) => (
+          <li key={x.path} className={row}>
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-sm">{x.path}</span>
+                <Tag>
+                  {
+                    {
+                      system: t('System disk'),
+                      lvm: x.groups.length ? t('LVM: {names}', { names: x.groups.join(', ') }) : t('LVM'),
+                      mounted: t('Mounted'),
+                      data: t('Has data on it'),
+                      empty: t('Empty'),
+                    }[x.use]
+                  }
+                </Tag>
+              </p>
+              <p className="text-sm text-dim">{[bytes(x.size), x.model].filter(Boolean).join(' · ')}</p>
+            </div>
+            {x.use === 'empty' && use(`disk:${x.path}`, x.path)}
+          </li>
+        ))}
+        {r.spaces?.map((x) => (
+          <li key={x.path} className={row}>
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-sm">{lvmName(x.path)}</span>
+                <Tag>{x.thin ? t('LVM thin pool') : t('LVM volume group')}</Tag>
+              </p>
+              <p className="text-sm text-dim">
+                {t('{free} of {total} can be used', { free: bytes(x.free), total: bytes(x.size) })}
+              </p>
+            </div>
+            {use(`disk:${x.path}`, lvmName(x.path))}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 export function Storage() {
-  const [edit, setEdit] = useState<Pool | true | null>(null)
+  const [edit, setEdit] = useState<Pool | Start | true | null>(null)
   const act = useAction((fn: () => Promise<unknown>) => fn())
   return (
     <Page
@@ -558,17 +658,35 @@ export function Storage() {
                       </li>
                     ))}
                 </ul>
+                <Drives h={h} onUse={setEdit} />
               </Panel>
             ))}
-            {edit && <PoolForm d={d} p={edit === true ? null : edit} onClose={() => setEdit(null)} />}
+            {edit && (
+              <PoolForm
+                d={d}
+                p={edit !== true && 'id' in edit ? edit : null}
+                start={edit !== true && 'place' in edit ? edit : null}
+                onClose={() => setEdit(null)}
+              />
+            )}
           </div>
         )
       }
     </Page>
   )
 }
-function PoolForm({ d, p, onClose }: { d: All; p: Pool | null; onClose: () => void }) {
-  const [nodeId, setNode] = useState(p?.nodeId ?? enabled(d)[0]!.nodeId)
+function PoolForm({
+  d,
+  p,
+  start,
+  onClose,
+}: {
+  d: All
+  p: Pool | null
+  start: Start | null
+  onClose: () => void
+}) {
+  const [nodeId, setNode] = useState(p?.nodeId ?? start?.nodeId ?? enabled(d)[0]!.nodeId)
   const h = d.hosts.find((x) => x.nodeId === nodeId)
   const check = useAction(() => api.post('/admin/vm/nodes/{nodeId}/check', { path: { nodeId } }))
   const [seen, setSeen] = useState<Report | null>(null)
@@ -576,14 +694,15 @@ function PoolForm({ d, p, onClose }: { d: All; p: Pool | null; onClose: () => vo
   const used = d.pools.filter((x) => x.nodeId === nodeId).map((x) => x.mount)
   const [name, setName] = useState(p?.name ?? '')
   const [sel, setSel] = useState<string[]>(p?.kinds ?? ['disks', 'images', 'backups'])
-  const [place, setPlace] = useState('')
+  const [place, setPlace] = useState(start?.place ?? '')
   const free = r.mounts?.filter((m) => !used.includes(m.path)) ?? []
   const device = place.startsWith('disk:') ? place.slice(5) : null
+  const lvm = !!device?.startsWith('lvm:')
   return (
     <Dialog open onClose={onClose} title={p ? p.name : t('Add storage')}>
       <Form
-        submit={device ? t('Format and add') : t('Save')}
-        danger={!!device}
+        submit={lvm ? t('Create and add') : device ? t('Format and add') : t('Save')}
+        danger={!!device && !lvm}
         cancel={onClose}
         disabled={!sel.length || (!p && !place)}
         onSubmit={async () => {
@@ -619,12 +738,14 @@ function PoolForm({ d, p, onClose }: { d: All; p: Pool | null; onClose: () => vo
         {!p && (
           <Field
             label={t('Disk')}
-            hint={t('Mounted disks of the node, and new ones without anything on them.')}
+            hint={t('Mounted disks of the node, free space in LVM, and new disks without anything on them.')}
           >
             <div className="flex gap-2">
               <Select value={place} onChange={(e) => setPlace(e.target.value)}>
                 <option value="">
-                  {free.length || r.disks?.length ? t('Choose a disk') : t('Nothing found')}
+                  {free.length || r.disks?.length || r.spaces?.length
+                    ? t('Choose a disk')
+                    : t('Nothing found')}
                 </option>
                 {free.map((m) => (
                   <option key={m.path} value={`mount:${m.path}`}>
@@ -638,6 +759,11 @@ function PoolForm({ d, p, onClose }: { d: All; p: Pool | null; onClose: () => vo
                       size: bytes(x.size),
                       model: x.model,
                     })}
+                  </option>
+                ))}
+                {r.spaces?.map((x) => (
+                  <option key={x.path} value={`disk:${x.path}`}>
+                    {t('{name}, LVM, {size} free', { name: lvmName(x.path), size: bytes(x.free) })}
                   </option>
                 ))}
               </Select>
@@ -654,7 +780,15 @@ function PoolForm({ d, p, onClose }: { d: All; p: Pool | null; onClose: () => vo
             </div>
           </Field>
         )}
-        {device && (
+        {lvm && (
+          <Note>
+            {t(
+              'A new volume takes the free space of {name}, except for a small reserve. Existing volumes stay untouched.',
+              { name: lvmName(device!) },
+            )}
+          </Note>
+        )}
+        {device && !lvm && (
           <Note kind="warn">
             {t('{device} gets an ext4 file system and is mounted at every start of the node.', { device })}
           </Note>

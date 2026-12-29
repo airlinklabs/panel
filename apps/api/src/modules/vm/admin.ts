@@ -565,7 +565,8 @@ export default function vmAdmin(app: FastifyInstance) {
 
   // ── Storage ─────────────────────────────────────────────────────────────────
   route('POST /nodes/:nodeId/pools', {
-    summary: 'Use a mounted disk of a node as storage, or format an empty one for it',
+    summary:
+      'Use a mounted disk of a node as storage, format an empty one for it, or take free space from LVM',
     policy: strict,
     status: 201,
     body: z.object({
@@ -600,7 +601,9 @@ export default function vmAdmin(app: FastifyInstance) {
         changes: { node: n.name, name: b.name, mount: b.mount, device: b.device },
       })
       if (b.device) {
-        if (!r.disks.some((d: any) => d.path === b.device)) throw conflict('disk_not_empty')
+        // Older daemons do not report free space in LVM.
+        if (![...r.disks, ...(r.spaces ?? [])].some((d: any) => d.path === b.device))
+          throw conflict('disk_not_empty')
         const jobId = await enqueue({
           type: 'vm.disk',
           actorId: actor.userId,

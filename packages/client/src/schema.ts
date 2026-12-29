@@ -6750,7 +6750,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Use a mounted disk of a node as storage, or format an empty one for it
+         * Use a mounted disk of a node as storage, format an empty one for it, or take free space from LVM
          * @description Requires `admin.vms.manage`.
          */
         post: operations["postAdminVmNodesNodeIdPools"];

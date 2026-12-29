@@ -240,6 +240,11 @@ const host = (n: (typeof nodes)[number], i: number) => ({
     qemu: '10.0.2',
     mounts: [],
     disks: [{ path: '/dev/sdb', size: 4000 * GB, model: 'WDC' }],
+    spaces: [],
+    drives: [
+      { path: '/dev/sda', size: 1000 * GB, model: 'Samsung', use: 'system', groups: [] },
+      { path: '/dev/sdb', size: 4000 * GB, model: 'WDC', use: 'empty', groups: [] },
+    ],
     addresses: [],
   },
   problems: [],

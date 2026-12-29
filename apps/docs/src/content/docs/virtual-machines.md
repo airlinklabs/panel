@@ -82,7 +82,13 @@ Be careful with memory. If machines really need more than there is, Linux stops 
 
 ## Storage
 
-Under **Virtualization → Storage** you add more disks of a node. You choose a mounted one, or an empty one that is formatted for you. Each storage can keep disks, images and backups, or only one of them.
+Under **Virtualization → Storage** you add more disks of a node. You choose a mounted one, an empty one that is formatted for you, or free space in LVM. Each storage can keep disks, images and backups, or only one of them.
+
+The page also lists every disk of the node and what it is used for. A disk with data on it is never formatted: empty it yourself first if you no longer need the data.
+
+With **LVM**, also with a thin pool as Proxmox creates it, the node makes a new volume in the free space and leaves the existing ones alone. It takes 95 % of what is free. In a thin pool, volumes of others count with their full size. If other programs create volumes there later, watch how full the pool gets.
+
+If a disk is missing in the list, the node does not have it. When the node is itself a virtual machine, add the disk to that machine first.
 
 ## Several nodes
 
