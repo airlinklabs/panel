@@ -13110,7 +13110,7 @@ export interface operations {
                         supported: boolean;
                         tunnel: {
                             /** @enum {string} */
-                            kind: "gateway" | "wireguard";
+                            kind: "panel" | "gateway" | "wireguard";
                             gateway: {
                                 id: string;
                                 name: string;
@@ -13144,6 +13144,11 @@ export interface operations {
                             } | null;
                         }[];
                         refused: number[];
+                        panel: {
+                            address: string;
+                            port: number;
+                            reason: string | null;
+                        };
                         gateways: {
                             id: string;
                             name: string;
@@ -13190,6 +13195,10 @@ export interface operations {
                     kind: "gateway";
                     /** Format: uuid */
                     gatewayNodeId: string;
+                } | {
+                    /** @enum {string} */
+                    kind: "panel";
+                    address: string;
                 } | {
                     /** @enum {string} */
                     kind: "wireguard";

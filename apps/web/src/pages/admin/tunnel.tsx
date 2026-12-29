@@ -12,6 +12,7 @@ import {
   Dialog,
   Field,
   Form,
+  Input,
   Note,
   Panel,
   Segmented,
@@ -95,7 +96,9 @@ export function NodeTunnel({ n, manage }: { n: Node; manage: boolean }) {
             items={[
               [
                 t('Goes through'),
-                x.gateway ? (
+                x.kind === 'panel' ? (
+                  t('Server of the panel')
+                ) : x.gateway ? (
                   t('Node {name}', { name: x.gateway.name })
                 ) : (
                   <Sensitive key="e">{x.endpoint}</Sensitive>
@@ -118,7 +121,7 @@ export function NodeTunnel({ n, manage }: { n: Node; manage: boolean }) {
                 t('Traffic'),
                 t('{rx} received, {tx} sent', { rx: bytes(d.state.peer.rx), tx: bytes(d.state.peer.tx) }),
               ],
-              x.sftpPort !== null && [t('SFTP port at the other node'), String(x.sftpPort)],
+              x.sftpPort !== null && [t('SFTP port there'), String(x.sftpPort)],
             ]}
           />
         )}
@@ -149,9 +152,11 @@ export function NodeTunnel({ n, manage }: { n: Node; manage: boolean }) {
 }
 
 function TunnelDialog({ n, d, onClose }: { n: Node; d: Data; onClose: () => void }) {
-  const old = d.tunnel?.kind === 'wireguard' ? d.tunnel : null
   const usable = d.gateways.filter((g) => !g.reason)
-  const [way, setWay] = useState<'gateway' | 'wireguard'>(old || !d.gateways.length ? 'wireguard' : 'gateway')
+  const [way, setWay] = useState<'panel' | 'gateway' | 'wireguard'>(
+    d.tunnel?.kind ?? (!d.panel.reason ? 'panel' : d.gateways.length ? 'gateway' : 'wireguard'),
+  )
+  const [address, setAddress] = useState(d.panel.address)
   const [gate, setGate] = useState(
     d.tunnel?.gateway?.id ?? (usable.find((g) => g.panel) ?? usable[0])?.id ?? '',
   )
@@ -162,24 +167,26 @@ function TunnelDialog({ n, d, onClose }: { n: Node; d: Data; onClose: () => void
       <Form
         submit={t('Save')}
         cancel={onClose}
-        disabled={way === 'gateway' && (!picked || !!picked.reason)}
+        disabled={way === 'panel' ? !!d.panel.reason : way === 'gateway' && (!picked || !!picked.reason)}
         onSubmit={async () => {
           const w = parseWg(text)
           await api.put('/admin/nodes/{nodeId}/tunnel', {
             path: { nodeId: n.id },
             body:
-              way === 'gateway'
-                ? { kind: 'gateway', gatewayNodeId: gate }
-                : {
-                    kind: 'wireguard',
-                    privateKey: w.privateKey || undefined,
-                    presharedKey: w.presharedKey,
-                    addresses: w.addresses,
-                    mtu: w.mtu,
-                    peerPublicKey: w.peerPublicKey,
-                    endpoint: w.endpoint,
-                    keepalive: w.keepalive,
-                  },
+              way === 'panel'
+                ? { kind: 'panel', address }
+                : way === 'gateway'
+                  ? { kind: 'gateway', gatewayNodeId: gate }
+                  : {
+                      kind: 'wireguard',
+                      privateKey: w.privateKey || undefined,
+                      presharedKey: w.presharedKey,
+                      addresses: w.addresses,
+                      mtu: w.mtu,
+                      peerPublicKey: w.peerPublicKey,
+                      endpoint: w.endpoint,
+                      keepalive: w.keepalive,
+                    },
           })
           await refresh('/admin')
           toast(
@@ -193,11 +200,39 @@ function TunnelDialog({ n, d, onClose }: { n: Node; d: Data; onClose: () => void
           value={way}
           onChange={setWay}
           options={[
+            { value: 'panel', label: t('Server of the panel') },
             { value: 'gateway', label: t('Another node') },
             { value: 'wireguard', label: t('A WireGuard server') },
           ]}
         />
-        {way === 'gateway' ? (
+        {way === 'panel' ? (
+          <>
+            <Field
+              label={t('Public address of the server of the panel')}
+              name="address"
+              hint={t(
+                'Has to lead straight to that server, not to a service such as Cloudflare. Its UDP port {port} has to be reachable.',
+                { port: d.panel.port },
+              )}
+            >
+              <Input
+                required
+                className="font-mono text-sm"
+                value={address}
+                onChange={(e) => setAddress(e.target.value.trim())}
+              />
+            </Field>
+            {d.panel.reason ? (
+              <Note kind="warn">{codeText(d.panel.reason)}</Note>
+            ) : (
+              <p className="text-sm text-dim">
+                {t(
+                  'No daemon is needed there, everything is set up for you. Servers, machines, SFTP, websites and browsers then use only this address, never the one of the node.',
+                )}
+              </p>
+            )}
+          </>
+        ) : way === 'gateway' ? (
           d.gateways.length ? (
             <>
               <Field
@@ -217,11 +252,7 @@ function TunnelDialog({ n, d, onClose }: { n: Node; d: Data; onClose: () => void
               {picked?.reason && <Note kind="warn">{codeText(picked.reason)}</Note>}
             </>
           ) : (
-            <Note>
-              {t(
-                'There is no other node. To use the address of the panel, install the daemon on the server of the panel too.',
-              )}
-            </Note>
+            <Note>{t('There is no other node.')}</Note>
           )
         ) : (
           <>

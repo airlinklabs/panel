@@ -28,10 +28,20 @@ Under **Ports** you add addresses and port ranges. Each server gets one main por
 
 A node at home or behind the router of a provider often cannot be reached from the internet. It still works: the daemon connects to the panel by itself, so no port has to be open. Players reach its servers through a tunnel. Open the node and click **Use a tunnel** under **Internet connection**.
 
-| Goes through       | What happens                                                                                                                                                                                                                         |
-| :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Another node       | A node with a public address lends its line, for example the one on the server of the panel. Airlink sets up both ends. Ports of servers, virtual machines and SFTP open at its address, and servers see the real address of players |
-| A WireGuard server | Paste the `.conf` file you got for this end. Servers go out with that address. If they should be reachable there, the other server has to pass the ports on                                                                          |
+| Goes through        | What happens                                                                                                                                                                                                                         |
+| :------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server of the panel | The server the panel runs on lends its line. It needs no daemon and does not have to be a node. Airlink sets up both ends                                                                                                            |
+| Another node        | A node with a public address lends its line, for example the one on the server of the panel. Airlink sets up both ends. Ports of servers, virtual machines and SFTP open at its address, and servers see the real address of players |
+| A WireGuard server  | Paste the `.conf` file you got for this end. Servers go out with that address. If they should be reachable there, the other server has to pass the ports on                                                                          |
+
+For the way through the server of the panel:
+
+- Everything people use of the node goes through it: servers, virtual machines, SFTP, websites, and the console and files in the browser. The address of the node is not shown or used, also not a direct address in its settings.
+- Enter an address that leads straight to that server, not to a proxy such as Cloudflare. If the name of the panel uses such a proxy, enter the IPv4 address of the server.
+- Its UDP port **51818** and the ports of your servers must be reachable from the internet. If your provider has a firewall of its own, open them there.
+- Airlink must have been installed there with the installer. With Docker Compose, the panel cannot change the network of its server. Use another node or a WireGuard server instead.
+- Websites keep using ports 80 and 443 of the panel. Ports that programs on that server use are not passed on, and the page of the node lists them.
+- Nodes that use this way share one address, so each port can be used only once on them. SFTP of each node gets a port of its own, from 20022.
 
 For the way through another node:
 

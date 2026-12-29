@@ -12,7 +12,7 @@ import { ApiError, conflict, invalid, isForeignKey, isUnique, notFound } from '.
 import { checkDirect, command, isOnline } from '../core/gateway.ts'
 import { iso, router } from '../core/http.ts'
 import { type Actor, nodeScope, requireAdmin } from '../core/policy.ts'
-import { pushTunnel } from '../core/tunnel.ts'
+import { pushPanel, pushTunnel } from '../core/tunnel.ts'
 import { type Db, db } from '../db/index.ts'
 
 const nodeLimits = z.object({
@@ -431,6 +431,7 @@ export default function nodes(app: FastifyInstance) {
         changes: { name: n.name },
       })
       if (gateway) void pushAll([gateway])
+      void pushPanel().catch(() => {})
     },
   })
   route('POST /:nodeId/enroll', {

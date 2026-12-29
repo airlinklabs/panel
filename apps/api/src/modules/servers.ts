@@ -47,7 +47,7 @@ import {
 } from '../core/policy.ts'
 import { getSetting } from '../core/settings.ts'
 import { buildSpec, environment, previewStartup, resolveServer } from '../core/spec.ts'
-import { portUsable, publicAddress } from '../core/tunnel.ts'
+import { directUrl, portUsable, publicAddress } from '../core/tunnel.ts'
 import { type Db, db } from '../db/index.ts'
 import { auditCsv, auditQuery, auditView, listAudit } from './audit.ts'
 import { nodeRoutes } from './node-api.ts'
@@ -1366,7 +1366,7 @@ export default function servers(app: FastifyInstance) {
       const s = access.server
       const n = await db
         .selectFrom('nodes')
-        .select('direct_url')
+        .select(directUrl().as('direct_url'))
         .where('id', '=', s.node_id)
         .executeTakeFirstOrThrow()
       return {

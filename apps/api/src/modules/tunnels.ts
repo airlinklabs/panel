@@ -2,12 +2,23 @@ import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { audit } from '../core/audit.ts'
+import { config } from '../core/config.ts'
 import { encrypt } from '../core/crypto.ts'
 import { ApiError, conflict, invalid } from '../core/errors.ts'
 import { capabilities, command, isOnline } from '../core/gateway.ts'
 import { router } from '../core/http.ts'
 import { type Actor, nodeScope } from '../core/policy.ts'
-import { addressOf, onPanelMachine, pushTunnel, seal, sealGate } from '../core/tunnel.ts'
+import {
+  addressOf,
+  onPanelMachine,
+  panelCanLend,
+  panelState,
+  pushPanel,
+  pushTunnel,
+  seal,
+  sealGate,
+  sealPanel,
+} from '../core/tunnel.ts'
 import { type Db, db } from '../db/index.ts'
 import { requireNode } from './nodes.ts'
 import { wgKeys, wgPublic } from './vm/core.ts'
@@ -17,6 +28,11 @@ const wgKey = z.string().regex(/^[A-Za-z0-9+/]{43}=$/)
 export const wgEndpoint = z.string().regex(/^(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]{1,253}):\d{1,5}$/)
 const body = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('gateway'), gatewayNodeId: z.uuid() }),
+  z.object({
+    kind: z.literal('panel'),
+    /** Where the server of the panel is reached directly, not through a service in between. */
+    address: z.string().regex(/^([A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|[0-9a-fA-F:]+)$/),
+  }),
   z.object({
     kind: z.literal('wireguard'),
     /** Without one the stored key stays, or a new one is made. */
@@ -43,7 +59,7 @@ const view = z.object({
   supported: z.boolean(),
   tunnel: z
     .object({
-      kind: z.enum(['gateway', 'wireguard']),
+      kind: z.enum(['panel', 'gateway', 'wireguard']),
       gateway: z.object({ id: z.string(), name: z.string(), port: z.number() }).nullable(),
       sftpPort: z.number().nullable(),
       publicKey: z.string(),
@@ -63,6 +79,13 @@ const view = z.object({
   ),
   /** Ports that this node needs itself and does not pass on. */
   refused: z.array(z.number()),
+  /** The server of the panel as the way out. It needs no daemon. */
+  panel: z.object({
+    address: z.string(),
+    port: z.number(),
+    /** Why it cannot be chosen, as the code of an error. */
+    reason: z.string().nullable(),
+  }),
   /** Nodes this one could go through. */
   gateways: z.array(
     z.object({
@@ -90,11 +113,11 @@ const asPeer = (p: any): z.infer<typeof peer> | null =>
       }
     : null
 /** A port at the gateway for the SFTP server of the node, because the gateway has one of its own. */
-async function sftpPort(trx: Db, gateway: string) {
+async function sftpPort(trx: Db) {
   const used = await sql<{ port: number }>`
-    select port from allocations where node_id in (select node_id from node_tunnels where gateway_node_id = ${gateway}::uuid union select ${gateway}::uuid)
-    union select port from vm_forwards where node_id in (select node_id from node_tunnels where gateway_node_id = ${gateway}::uuid union select ${gateway}::uuid)
-    union select sftp_port from node_tunnels where gateway_node_id = ${gateway}::uuid`.execute(trx)
+    select port from allocations where port between 20022 and 21999
+    union select port from vm_forwards where port between 20022 and 21999
+    union select sftp_port from node_tunnels where sftp_port is not null`.execute(trx)
   const taken = new Set(used.rows.map((r) => r.port))
   for (let p = 20_022; p < 22_000; p++) if (!taken.has(p)) return p
   throw conflict('no_free_port')
@@ -137,7 +160,7 @@ export default function tunnels(app: FastifyInstance) {
     response: view,
     handler: async ({ actor, params }) => {
       const n = await requireNode(actor, id(params), 'admin.nodes.read')
-      const [t, all, tunnels] = await Promise.all([
+      const [t, all, tunnels, lent] = await Promise.all([
         db
           .selectFrom('node_tunnels as t')
           .leftJoin('nodes as g', 'g.id', 't.gateway_node_id')
@@ -158,7 +181,9 @@ export default function tunnels(app: FastifyInstance) {
           .innerJoin('nodes as n', 'n.id', 't.node_id')
           .select(['t.node_id', 't.gateway_node_id', 't.public_key', 't.sftp_port', 'n.name'])
           .execute(),
+        db.selectFrom('panel_gateway').select(['address', 'port']).executeTakeFirst(),
       ])
+      const own = t?.via_panel ? await panelState() : null
       const supported = !isOnline(n.id) || capabilities(n.id).includes('tunnel')
       const clients = tunnels.filter((x) => x.gateway_node_id === n.id)
       const s =
@@ -169,13 +194,17 @@ export default function tunnels(app: FastifyInstance) {
         supported,
         tunnel: t
           ? {
-              kind: t.gateway_node_id ? ('gateway' as const) : ('wireguard' as const),
+              kind: t.via_panel
+                ? ('panel' as const)
+                : t.gateway_node_id
+                  ? ('gateway' as const)
+                  : ('wireguard' as const),
               gateway: t.gateway_node_id
                 ? { id: t.gateway_node_id, name: t.gateway!, port: t.port ?? 0 }
                 : null,
               sftpPort: t.sftp_port,
               publicKey: t.public_key,
-              addresses: t.gateway_node_id ? [addressOf(t.number)] : t.addresses,
+              addresses: t.sftp_port ? [addressOf(t.number, t.via_panel)] : t.addresses,
               mtu: t.mtu,
               peerPublicKey: t.peer_public_key,
               endpoint: t.endpoint,
@@ -185,7 +214,7 @@ export default function tunnels(app: FastifyInstance) {
           : null,
         state: s
           ? {
-              problem: typeof s.problem === 'string' ? s.problem.slice(0, 500) : null,
+              problem: own?.problem ?? (typeof s.problem === 'string' ? s.problem.slice(0, 500) : null),
               peer: asPeer(s.up),
             }
           : null,
@@ -195,9 +224,14 @@ export default function tunnels(app: FastifyInstance) {
           sftpPort: c.sftp_port,
           peer: asPeer((s?.clients as any[] | undefined)?.find((p) => p?.publicKey === c.public_key)),
         })),
-        refused: Array.isArray(s?.refused)
-          ? s.refused.map(Number).filter(Number.isInteger).slice(0, 100)
-          : [],
+        refused:
+          own?.refused ??
+          (Array.isArray(s?.refused) ? s.refused.map(Number).filter(Number.isInteger).slice(0, 100) : []),
+        panel: {
+          address: lent?.address ?? config.url.hostname.replace(/^\[|\]$/g, ''),
+          port: lent?.port ?? 51818,
+          reason: !panelCanLend() ? 'panel_tunnel_manual' : clients.length ? 'tunnel_chain' : null,
+        },
         gateways: await Promise.all(
           all.map(async (g) => ({
             id: g.id,
@@ -229,6 +263,7 @@ export default function tunnels(app: FastifyInstance) {
       ready(n.id)
       const before = await gatewayOf(n.id)
       if (b.kind === 'gateway') await through(actor, n.id, b.gatewayNodeId)
+      else if (b.kind === 'panel') await throughPanel(n.id, b.address)
       else await direct(n.id, b)
       await audit(actor, {
         action: 'node.tunnel',
@@ -236,11 +271,13 @@ export default function tunnels(app: FastifyInstance) {
         targetId: n.id,
         changes: {
           name: n.name,
-          through: b.kind === 'gateway' ? b.gatewayNodeId : b.endpoint,
+          through: b.kind === 'gateway' ? b.gatewayNodeId : b.kind === 'panel' ? b.address : b.endpoint,
         },
       })
       // The gateway first, so it already knows the node when that one calls.
       if (b.kind === 'gateway') await pushTunnel(b.gatewayNodeId)
+      // The first time it installs WireGuard.
+      await pushPanel(b.kind === 'panel', b.kind === 'panel' ? 60 : 0)
       await pushTunnel(n.id, true)
       if (before && (b.kind !== 'gateway' || before !== b.gatewayNodeId))
         await pushTunnel(before).catch(() => {})
@@ -283,7 +320,7 @@ export default function tunnels(app: FastifyInstance) {
         .values({
           node_id: nodeId,
           gateway_node_id: gateway,
-          sftp_port: await sftpPort(trx, gateway),
+          sftp_port: await sftpPort(trx),
           private_key_enc: encrypt(k.privateKey, seal(nodeId, 'private_key')),
           public_key: k.publicKey,
         })
@@ -291,6 +328,56 @@ export default function tunnels(app: FastifyInstance) {
       const both = await clashes(trx, nodeId)
       if (both.length) throw conflict('tunnel_ports_taken', { ports: both.slice(0, 20).join(', ') })
     })
+  }
+  async function throughPanel(nodeId: string, address: string) {
+    if (!panelCanLend()) throw conflict('panel_tunnel_manual')
+    const moved = await db.transaction().execute(async (trx) => {
+      await sql`select pg_advisory_xact_lock(727275)`.execute(trx)
+      const chain = await trx
+        .selectFrom('node_tunnels')
+        .select('node_id')
+        .where('gateway_node_id', '=', nodeId)
+        .executeTakeFirst()
+      if (chain) throw conflict('tunnel_chain')
+      const end = wgKeys()
+      const before = await trx.selectFrom('panel_gateway').select('address').executeTakeFirst()
+      await trx
+        .insertInto('panel_gateway')
+        .values({ private_key_enc: encrypt(end.privateKey, sealPanel), public_key: end.publicKey, address })
+        .onConflict((c) => c.column('id').doUpdateSet({ address }))
+        .execute()
+      const old = await trx
+        .selectFrom('node_tunnels')
+        .select('via_panel')
+        .where('node_id', '=', nodeId)
+        .executeTakeFirst()
+      if (!old?.via_panel) {
+        await trx.deleteFrom('node_tunnels').where('node_id', '=', nodeId).execute()
+        const k = wgKeys()
+        await trx
+          .insertInto('node_tunnels')
+          .values({
+            node_id: nodeId,
+            via_panel: true,
+            sftp_port: await sftpPort(trx),
+            private_key_enc: encrypt(k.privateKey, seal(nodeId, 'private_key')),
+            public_key: k.publicKey,
+          })
+          .execute()
+      }
+      const both = await clashes(trx, nodeId)
+      if (both.length) throw conflict('tunnel_ports_taken', { ports: both.slice(0, 20).join(', ') })
+      return !!before && before.address !== address
+    })
+    // The address counts for every node that uses the server of the panel.
+    if (moved)
+      for (const o of await db
+        .selectFrom('node_tunnels')
+        .select('node_id')
+        .where('via_panel', '=', true)
+        .where('node_id', '!=', nodeId)
+        .execute())
+        await pushTunnel(o.node_id).catch(() => {})
   }
   async function direct(nodeId: string, b: Extract<z.output<typeof body>, { kind: 'wireguard' }>) {
     if (!b.addresses.some((a) => !a.includes(':'))) throw invalid('tunnel_needs_address')
@@ -306,7 +393,7 @@ export default function tunnels(app: FastifyInstance) {
       .selectFrom('node_tunnels')
       .selectAll()
       .where('node_id', '=', nodeId)
-      .where('gateway_node_id', 'is', null)
+      .where('sftp_port', 'is', null)
       .executeTakeFirst()
     const k = b.privateKey
       ? { privateKey: b.privateKey, publicKey: wgPublic(b.privateKey) }
@@ -315,6 +402,7 @@ export default function tunnels(app: FastifyInstance) {
         : wgKeys()
     const set = {
       gateway_node_id: null,
+      via_panel: false,
       sftp_port: null,
       addresses: b.addresses,
       mtu: b.mtu,
@@ -354,6 +442,7 @@ export default function tunnels(app: FastifyInstance) {
       })
       await pushTunnel(n.id, true)
       if (before) await pushTunnel(before).catch(() => {})
+      await pushPanel()
       void names(n.id)
     },
   })

@@ -491,6 +491,74 @@ cmd_update() {
   [[ -n $any && -z $check ]] || return 0
   exit "$CODE"
 }
+# ── Tunnel ──────────────────────────────────────────────────────────────────
+# Nodes can use the line of this machine without a daemon here. The panel writes tunnel.json, everything in it is checked.
+TUNNEL=wgapanel
+tunnel_state() { # tunnel_state ID PROBLEM REFUSED(json)
+  local t; t=$(mktemp "$UPDATES/panel/.tunnel-XXXXXX")
+  jq -n --arg id "$1" --arg problem "$2" --argjson refused "${3:-[]}" '{id:$id,problem:$problem,refused:$refused}' >"$t"; chmod 644 "$t"; mv "$t" "$UPDATES/panel/tunnel-state.json"
+}
+tunnel_off() {
+  ip link del "$TUNNEL" 2>/dev/null || true
+  if have nft; then printf 'table inet airlink_panel\ndelete table inet airlink_panel\n' | nft -f - 2>/dev/null || true; fi
+  local w; if have iptables; then for w in -i -o; do while iptables -w 5 -D FORWARD "$w" "$TUNNEL" -j ACCEPT 2>/dev/null; do :; done; done; fi
+}
+tunnel_on() { # tunnel_on JSON BUSY(json): the caller has checked the JSON
+  local q=$1 port mtu w
+  port=$(jq -r .listenPort <<<"$q"); mtu=$(jq -r .mtu <<<"$q")
+  have wg && have nft || need_packages wireguard-tools nftables iproute2
+  if [[ ! -e /sys/class/net/$TUNNEL ]] && ! ip link add "$TUNNEL" type wireguard 2>/dev/null; then
+    # Kernels without the module can use the program instead.
+    have wireguard-go || need_packages wireguard-go
+    # A unit of its own, because this one ends right after.
+    if [[ -d /run/systemd/system ]]; then systemd-run --quiet --collect --unit=airlink-tunnel --setenv=WG_PROCESS_FOREGROUND=1 "$(command -v wireguard-go)" "$TUNNEL" || true
+    else wireguard-go "$TUNNEL" >/dev/null 2>&1 || true; fi
+    for w in 1 2 3 4 5 6 7 8 9 10; do [[ -e /sys/class/net/$TUNNEL ]] && break; sleep 0.5; done
+    [[ -e /sys/class/net/$TUNNEL ]] || die "WireGuard does not work on this machine."
+  fi
+  jq -r '"[Interface]\nPrivateKey = \(.privateKey)\nListenPort = \(.listenPort)", (.peers[] | "[Peer]\nPublicKey = \(.publicKey)\nAllowedIPs = \(.ip)/32")' <<<"$q" | wg syncconf "$TUNNEL" /dev/stdin || die "WireGuard did not accept the settings. Another program may use UDP port $port."
+  jq -r --argjson busy "$2" '
+    "table inet airlink_panel", "delete table inet airlink_panel", "table inet airlink_panel {",
+    "chain ports { type nat hook prerouting priority -102; policy accept;",
+    (.ports[] | select([.protocol, .port] as $p | $busy | index([$p]) | not) | "meta nfproto ipv4 fib daddr type local \(.protocol) dport \(.port) dnat ip to \(.ip):\(.target)"),
+    "}",
+    "chain leave { type nat hook postrouting priority srcnat; policy accept; ip saddr 198.18.0.0/16 masquerade; }",
+    # Nodes get the internet and the panel, and nothing else of this machine or its networks.
+    "chain input { type filter hook input priority -12; policy accept; iifname != \"\($d)\" accept; ct state established,related accept; icmp type echo-request accept; tcp dport { 80, 443 } accept; drop; }",
+    "chain forward { type filter hook forward priority -12; policy accept;",
+    "oifname \"\($d)\" tcp flags & (syn | rst) == syn tcp option maxseg size set rt mtu;",
+    "iifname != \"\($d)\" oifname != \"\($d)\" accept; ct state established,related accept; ct status dnat accept; oifname \"\($d)\" drop;",
+    "ip saddr != 198.18.0.0/16 drop;",
+    "ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/3 } reject with icmpx type admin-prohibited; }", "}"
+  ' --arg d "$TUNNEL" <<<"$q" | nft -f - || die "The firewall did not accept the rules of the tunnel."
+  ip addr replace 198.18.0.1/16 dev "$TUNNEL"
+  ip link set "$TUNNEL" mtu "$mtu" up
+  [[ $(cat /proc/sys/net/ipv4/ip_forward) == 1 ]] || echo 1 >/proc/sys/net/ipv4/ip_forward
+  # Docker and ufw drop what they do not know.
+  if have iptables; then for w in -i -o; do iptables -w 5 -C FORWARD "$w" "$TUNNEL" -j ACCEPT 2>/dev/null || iptables -w 5 -I FORWARD "$w" "$TUNNEL" -j ACCEPT; done; fi
+  if have ufw && ufw status 2>/dev/null | grep -q '^Status: active'; then ufw status | grep -q "^$port/udp " || firewall "$port/udp"; fi
+}
+apply_tunnel() {
+  local f=$UPDATES/panel/tunnel.json q id busy refused out code
+  [[ -f $f && ! -L $f ]] || return 0
+  q=$(head -c 4000000 "$f"); id=$(printf '%s' "$q" | sha256sum | cut -d' ' -f1)
+  if ! jq -e '
+    def port: type == "number" and . == floor and . > 0 and . < 65536;
+    def key: type == "string" and test("\\A[A-Za-z0-9+/]{43}=\\z");
+    def inside: type == "string" and test("\\A198\\.18\\.[0-9]{1,3}\\.[0-9]{1,3}\\z") and all(split(".")[] | tonumber; . < 256);
+    (.peers | type) == "array" and (.ports | type) == "array" and ((.peers | length) == 0 or (
+      (.privateKey | key) and (.listenPort | port) and (.mtu | type == "number" and . == floor and . >= 1280 and . <= 9000)
+      and all(.peers[]; (.publicKey | key) and (.ip | inside))
+      and all(.ports[]; (.protocol == "tcp" or .protocol == "udp") and (.port | port) and (.target | port) and (.ip | inside))))
+  ' <<<"$q" >/dev/null 2>&1; then warn "Ignored a tunnel that makes no sense."; return 0; fi
+  if [[ $(jq '.peers | length' <<<"$q") == 0 ]]; then tunnel_off; tunnel_state "$id" ''; return 0; fi
+  # Programs of this machine keep their ports.
+  busy=$({ ss -Hltn | awk '{sub(/.*:/,"",$4); print "tcp", $4}'; ss -Hlun | awk '{sub(/.*:/,"",$4); if ($4 < 32768) print "udp", $4}'; } | sort -u | jq -Rnc '[inputs | split(" ") | [.[0], (.[1] | tonumber)]]')
+  refused=$(jq -c --argjson busy "$busy" '[.ports[] | select([.protocol, .port] as $p | $busy | index([$p])) | .port] | unique' <<<"$q")
+  set +e; out=$( (set -e; tunnel_on "$q" "$busy") 2>&1 ); code=$?; set -e
+  if ((code == 0)); then tunnel_state "$id" '' "$refused"
+  else echo "$out" >&2; tunnel_state "$id" "$(sed 's/\x1b\[[0-9;]*m//g' <<<"$out" | grep '^✗' | tail -1 | cut -c1-300 | sed 's/^✗ //' | grep . || echo 'The tunnel could not be set up. See: journalctl -u airlink-update@panel')" "$refused"; fi
+}
 # Requests come from programs with fewer rights than this one, so nothing in them is trusted.
 cmd__request() {
   root
@@ -501,6 +569,10 @@ cmd__request() {
   body=$(head -c 2000 "$f"); rm -f "$f"
   exec 9>/run/airlink-setup.lock; flock -w 600 9 || die "Another installation or update is running."
   kind=$(jq -r '.component // empty' <<<"$body" 2>/dev/null || true)
+  # A waiting request keeps the tunnel from asking on its own, so every one takes it along.
+  if [[ $c == panel ]]; then apply_tunnel; fi
+  # systemd gives up on units that start more than five times in ten seconds, and updates would stop working too.
+  if [[ $c == panel && $kind == tunnel ]]; then sleep 2.5; return 0; fi
   if [[ $kind == address && $c == panel ]]; then
     v=$(jq -r '.domain // empty' <<<"$body" 2>/dev/null || true)
     status_address running "$v"
@@ -623,6 +695,7 @@ cmd_uninstall() {
     docker network ls -q --filter label=airlink.server 2>/dev/null | xargs -r docker network rm >/dev/null 2>&1 || true
   fi
   have nft && nft delete table inet airlink 2>/dev/null || true
+  tunnel_off
   rm -f "$UNITS"/airlink-panel.service "$UNITS"/airlinkd.service "$UNITS"/airlink-caddy.service "$UNITS"/airlink-update@.path "$UNITS"/airlink-update@.service /usr/local/bin/airlink; systemctl reset-failed "airlink*" 2>/dev/null || true
   systemctl daemon-reload
   if [[ -n $purge ]]; then

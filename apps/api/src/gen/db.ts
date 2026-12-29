@@ -586,6 +586,7 @@ export interface NodeTunnels {
   private_key_enc: string;
   public_key: string;
   sftp_port: number | null;
+  via_panel: Generated<boolean>;
 }
 
 export interface NotificationChannels {
@@ -620,6 +621,14 @@ export interface OneTimeTokens {
   subject_id: string | null;
   token_hash: Buffer;
   used_at: Timestamp | null;
+}
+
+export interface PanelGateway {
+  address: string;
+  id: Generated<boolean>;
+  port: Generated<number>;
+  private_key_enc: string;
+  public_key: string;
 }
 
 export interface Pictures {
@@ -1264,6 +1273,7 @@ export interface DB {
   notification_channels: NotificationChannels;
   notifications: Notifications;
   one_time_tokens: OneTimeTokens;
+  panel_gateway: PanelGateway;
   pictures: Pictures;
   plugin_kv: PluginKv;
   plugins: Plugins;

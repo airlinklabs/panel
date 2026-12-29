@@ -251,6 +251,7 @@ get('/admin/nodes/{nodeId}/tunnel', (c) => {
     state: { problem: null, peer: c.p.nodeId === home!.id ? peer : null },
     clients: c.p.nodeId === gate!.id ? [{ id: home!.id, name: home!.name, sftpPort: 20022, peer }] : [],
     refused: [],
+    panel: { address: 'panel.example.com', port: 51818, reason: null },
     gateways: nodes
       .filter((n) => n.id !== c.p.nodeId)
       .map((n) => ({

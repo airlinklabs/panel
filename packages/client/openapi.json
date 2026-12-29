@@ -12191,6 +12191,7 @@
               "kind": {
                "type": "string",
                "enum": [
+                "panel",
                 "gateway",
                 "wireguard"
                ]
@@ -12388,6 +12389,29 @@
             "type": "number"
            }
           },
+          "panel": {
+           "type": "object",
+           "properties": {
+            "address": {
+             "type": "string"
+            },
+            "port": {
+             "type": "number"
+            },
+            "reason": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "address",
+            "port",
+            "reason"
+           ],
+           "additionalProperties": false
+          },
           "gateways": {
            "type": "array",
            "items": {
@@ -12436,6 +12460,7 @@
           "state",
           "clients",
           "refused",
+          "panel",
           "gateways"
          ],
          "additionalProperties": false
@@ -12515,6 +12540,25 @@
           "required": [
            "kind",
            "gatewayNodeId"
+          ]
+         },
+         {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "panel"
+            ]
+           },
+           "address": {
+            "type": "string",
+            "pattern": "^([A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|[0-9a-fA-F:]+)$"
+           }
+          },
+          "required": [
+           "kind",
+           "address"
           ]
          },
          {

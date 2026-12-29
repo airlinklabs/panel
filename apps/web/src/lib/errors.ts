@@ -327,6 +327,9 @@ const texts: Record<string, string> = {
   ),
   gateway_in_use: msg('Other nodes reach the internet through this one. Change their connection first.'),
   gateway_needs_address: msg('This node needs a public address in its settings first.'),
+  panel_tunnel_manual: msg(
+    'The server of the panel can only do this if Airlink was installed there with the installer.',
+  ),
   tunnel_chain: msg('A node that uses a tunnel itself cannot be the way out for others.'),
   tunnel_needs_address: msg('The tunnel needs an IPv4 address.'),
   tunnel_ports_taken: msg(

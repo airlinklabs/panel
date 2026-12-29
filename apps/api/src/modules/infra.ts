@@ -13,7 +13,7 @@ import { iso, router, routes } from '../core/http.ts'
 import { cancel, defineJob, enqueue, getJob, JobError } from '../core/jobs.ts'
 import { type Actor, requireAdmin, requireServer } from '../core/policy.ts'
 import { buildSpec, extendSpec } from '../core/spec.ts'
-import { portUsable } from '../core/tunnel.ts'
+import { directUrl, portUsable } from '../core/tunnel.ts'
 import { db } from '../db/index.ts'
 import { backupMount } from './backups.ts'
 import { capacity, pickStorage, placeServer, poolId, requireNode } from './nodes.ts'
@@ -88,7 +88,7 @@ defineJob('transfer.receive', {
     const i = job.input as { sourceNode: string; sourceServer: string; clone: boolean }
     const n = await db
       .selectFrom('nodes')
-      .select('direct_url')
+      .select(directUrl().as('direct_url'))
       .where('id', '=', i.sourceNode)
       .executeTakeFirstOrThrow()
     const token = nodeToken(i.sourceNode, {
