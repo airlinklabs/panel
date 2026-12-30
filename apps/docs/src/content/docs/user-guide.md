@@ -28,7 +28,7 @@ The first page of a server shows its output, its address and its use of CPU, mem
 
 **Start**, **Restart** and **Stop** are at the top. Stop asks the game to save first. If it does not react, **Kill** ends it at once, and what was not saved is lost.
 
-On a computer, the button with the arrow opens the console in a window of its own. On Windows it can also be [a real terminal window](/panel/files/#use-the-editor-of-your-pc).
+On a computer, the button with the arrow opens the console in a window of its own. **More → Open on this PC** opens it in [the Airlink app](/panel/files/#open-files-on-your-pc).
 
 ## Tasks
 
