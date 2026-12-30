@@ -67,8 +67,9 @@ export const files = {
   empty: (id: string, ids?: string[]) => post(id, 'trash/empty', ids ? { ids } : {}),
   version: (id: string, v: string) =>
     raw<string>(`${base(id)}/versions/content`, { query: { id: v }, as: 'text' }),
-  inline: (id: string, path: string) =>
-    `/api/v1${base(id)}/download?${new URLSearchParams({ path, inline: '1' })}`,
+  /** With the version of the file, the browser keeps it for a while. */
+  inline: (id: string, path: string, version?: string) =>
+    `/api/v1${base(id)}/download?${new URLSearchParams({ path, inline: '1', ...(version ? { v: version } : {}) })}`,
   async download(id: string, body: { path?: string; paths?: string[]; root?: string }) {
     const { url } = await api.post('/servers/{serverId}/download-link', { path: { serverId: id }, body })
     if (__EMBED__) throw new ApiError(409, 'demo_unavailable', {})

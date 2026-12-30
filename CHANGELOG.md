@@ -5,6 +5,11 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 ## [Unreleased]
 
 - **Start command only for administrators:** it is changed under **Admin → Startup** of a server and no longer on the page **Startup**. **Users can change the start command** allows it for one server
+- **Image preview:** images open over the whole window and much faster. The arrow keys lead to the other images of the folder, a click shows the full size, and tiny textures stay sharp
+- **Open on this PC:** right-click a file to open it with the program your PC uses for it, through the Airlink app. If the app is missing, the panel offers the download. Everything else opens in the browser, and the old options and questions about programs of the PC are gone
+- **Fixed:** in the editor, the search stays open and the text stays where it is when the file changes on the server, for example a log. The search bar is at the top, readable and translated
+- **Fixed:** searching in all folders shows sorted results with the word marked, a found line opens at that line, and opening a found folder shows what is in it
+- **Fixed:** the file list no longer has a second scroll bar inside the page
 - **Tidier administration:** 11 entries instead of 25. What belongs together is one entry with tabs: Settings also has webhooks, updates, backups and the migration, Nodes has IP addresses, tunnels, domains, backup targets, database hosts and mounts, Security has accounts, login services and Radar, and Activity has the log and the tasks. Old addresses still work
 - **A page for every server, website and machine in the administration:** with owner, limits and all actions, for machines also disks, addresses, name and ports. **Admin** on the right of the tabs leads there
 - **Simpler pages for owners:** they no longer show private addresses, disks, tunnels and other things that only administrators change. Administrators see the same there as everyone else. Owners can delete a server or give it away only if **People can create servers themselves** is on

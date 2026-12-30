@@ -6,7 +6,7 @@ import { NumberInput } from '../../app/inputs.tsx'
 import { showJob } from '../../app/jobs.tsx'
 import { power } from '../../app/servers.tsx'
 import { pickFiles, upload } from '../../app/uploads.tsx'
-import { openText } from '../../app/windows.tsx'
+import { popEditor } from '../../app/windows.tsx'
 import { ApiError, api, type Result, refresh, useApi } from '../../lib/api.ts'
 import { ago, bytes, number } from '../../lib/format.ts'
 import { t } from '../../lib/i18n.ts'
@@ -58,7 +58,8 @@ function OpenText({ path }: { path: string }) {
   return (
     <Button
       onClick={() => {
-        if (!openText(s, path)) void go({ to: `/servers/${s.shortId}/files`, search: { file: path } as any })
+        if (!popEditor(s.shortId, path))
+          void go({ to: `/servers/${s.shortId}/files`, search: { file: path } as any })
       }}
     >
       {t('Open as text')}

@@ -5,17 +5,7 @@ import { api, useApi } from '../lib/api.ts'
 import { t } from '../lib/i18n.ts'
 import { go, useQuery } from '../lib/place.ts'
 import { ServerContext } from '../pages/server/context.tsx'
-import {
-  Button,
-  Dialog,
-  LinkButton,
-  Load,
-  Skeleton,
-  store,
-  toast,
-  toastError,
-  useAction,
-} from '../ui/core.tsx'
+import { Button, buttonClass, Dialog, Load, Skeleton, store, useAction } from '../ui/core.tsx'
 import { PowerButtons, StatusBadge, useServersLive } from './servers.tsx'
 
 const Editor = lazy(() => import('../pages/server/editor.tsx'))
@@ -38,110 +28,73 @@ export function popConsole(server: string): boolean {
   return true
 }
 /** Every file has a window of its own. False when the browser blocks windows. */
-export function popEditor(server: string, file: string): boolean {
+export function popEditor(server: string, file: string, line?: number): boolean {
   const w = canPop && window.open('', `airlink-editor-${server}-${file}`, size(1080, 760))
   if (!w) return false
-  if (blank(w)) w.location.href = `/window/${server}/edit?${new URLSearchParams({ file })}`
+  if (blank(w))
+    w.location.href = `/window/${server}/edit?${new URLSearchParams({ file, ...(line ? { line: String(line) } : {}) })}`
+  else if (line) w.dispatchEvent(new CustomEvent('airlink-line', { detail: line }))
   w.focus()
   return true
 }
 
-// ── Programs on this computer ───────────────────────────────────────────────
-/** A small helper on the computer opens files in a real editor and the console in a terminal. It exists for Windows. */
-export const canNative = canPop && !__DEMO__ && /Windows/.test(navigator.userAgent)
-const native = store(canNative && localStorage.getItem('airlink.native') === '1')
-export const useNative = () => native.use()
-export function setNative(on: boolean) {
-  localStorage.setItem('airlink.native', on ? '1' : '0')
-  native.set(on)
-}
-const TOLD = 'airlink.native.told'
-/** The file that waits while this person hears about the programs of the PC. */
-const firstFile = store<{ s: { id: string; shortId: string }; file: string } | null>(null)
-/** Asked once, with the first file. Later the choice is in the menus of the file manager and the console. */
-export function FirstFile() {
-  const x = firstFile.use()
-  const nav = useNavigate()
-  if (!x) return null
-  const done = () => {
-    localStorage.setItem(TOLD, '1')
-    firstFile.set(null)
-    if (!openText(x.s, x.file))
-      void nav({ to: `/servers/${x.s.shortId}/files`, search: { file: x.file } as any })
+// ── The app on this computer ────────────────────────────────────────────────
+export const APP = 'https://github.com/airlinklabs/desktop-app/releases/latest'
+/** What should open, while this person hears that the app is missing. */
+const missing = store<{ again: () => Promise<unknown> } | null>(null)
+/**
+ * Hands a link to the app. A page cannot ask whether there is one, but opening it, or the question of the browser
+ * about it, always takes the focus from the page. When nothing takes it, the app is offered for download.
+ */
+async function toApp(link: () => Promise<{ url: string }>) {
+  const { url } = await link()
+  let left = false
+  const leave = () => {
+    left = true
   }
-  return <NativeSetup first onClose={done} />
+  addEventListener('blur', leave)
+  document.addEventListener('visibilitychange', leave)
+  go(url)
+  await new Promise((r) => setTimeout(r, 2000))
+  removeEventListener('blur', leave)
+  document.removeEventListener('visibilitychange', leave)
+  if (!left && document.hasFocus()) missing.set({ again: () => toApp(link) })
 }
-/** Opens a file where this person wants it. False when only the page itself is left. */
-export function openText(s: { id: string; shortId: string }, file: string): boolean {
-  if (canNative && !native.get() && !localStorage.getItem(TOLD)) {
-    firstFile.set({ s, file })
-    return true
-  }
-  if (!native.get()) return popEditor(s.shortId, file)
-  api
-    .post('/servers/{serverId}/desktop/edit', { path: { serverId: s.id }, body: { path: file } })
-    .then((r) => go(r.url), toastError)
-  return true
-}
-export function openConsole(s: { id: string; shortId: string }): boolean {
-  if (!native.get()) return popConsole(s.shortId)
-  api
-    .post('/servers/{serverId}/desktop/console', { path: { serverId: s.id } })
-    .then((r) => go(r.url), toastError)
-  return true
-}
+/** Opens a file with the program that this computer uses for its kind. Saving there saves on the server. */
+export const fileOnPc = (serverId: string, path: string) =>
+  toApp(() => api.post('/servers/{serverId}/desktop/edit', { path: { serverId }, body: { path } }))
+export const consoleOnPc = (serverId: string) =>
+  toApp(() => api.post('/servers/{serverId}/desktop/console', { path: { serverId } }))
 /** Opens the desktop app of this computer, which then connects itself. */
-export async function connectApp() {
-  go((await api.post('/desktop/connect')).url)
-  toast(t('The app opens now. If nothing happens, it is not installed on this computer.'))
-}
-export function NativeSetup({ onClose, first }: { onClose: () => void; first?: boolean }) {
-  const app = useAction(async () => {
-    await connectApp()
-    setNative(true)
-    onClose()
+export const connectApp = () => toApp(() => api.post('/desktop/connect'))
+export function MissingApp() {
+  const x = missing.use()
+  const act = useAction(async () => {
+    missing.set(null)
+    await x?.again()
   })
+  if (!x) return null
   return (
     <Dialog
       open
-      onClose={onClose}
-      title={first ? t('Open files in the editor of this PC?') : t('Use the programs on this PC')}
+      onClose={() => missing.set(null)}
+      title={t('Get the Airlink app')}
       description={t(
-        'Files open in VS Code, Notepad++ or Notepad, and the console in a terminal window. Saving in the editor saves on the server.',
+        'It opens files with the programs of this PC and saves them on the server. It seems to be missing here.',
       )}
     >
-      <ol className="grid list-decimal gap-3 ps-5">
-        <li>
-          <p className="mb-2">{t('Download the setup for this panel. It is needed once on each PC.')}</p>
-          <LinkButton href="/api/v1/desktop/setup" icon={<Download className="size-4" />}>
-            {t('Download')}
-          </LinkButton>
-        </li>
-        <li>{t('Open the file. If Windows warns about it, choose “More info” and “Run anyway”.')}</li>
-        <li>{t('Turn it on here. The browser asks once whether it may open Airlink.')}</li>
-      </ol>
-      <p className="mt-4 text-dim">
-        {t('With the Airlink app on this PC no setup is needed.')}{' '}
-        <button type="button" className="link" disabled={app.busy} onClick={() => app.run()}>
-          {t('Use the app')}
-        </button>
-      </p>
-      {first && (
-        <p className="mt-4 text-dim">
-          {t('You can change this later under “More” in the file manager and in the console.')}
-        </p>
-      )}
-      <div className="mt-5 flex justify-end gap-2">
-        <Button onClick={onClose}>{first ? t('Stay in the browser') : t('Cancel')}</Button>
-        <Button
-          variant="primary"
-          onClick={() => {
-            setNative(true)
-            onClose()
-          }}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button onClick={() => act.run()}>{t('Try again')}</Button>
+        <a
+          className={buttonClass('primary')}
+          href={APP}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => missing.set(null)}
         >
-          {t('Turn on')}
-        </Button>
+          <Download aria-hidden className="size-4" />
+          {t('Download')}
+        </a>
       </div>
     </Dialog>
   )
@@ -157,7 +110,8 @@ export function ServerWindow() {
     const set = new Set(s?.permissions ?? [])
     return (p: string) => set.has(p)
   }, [s?.permissions])
-  const file = useQuery().get('file') ?? ''
+  const sp = useQuery()
+  const file = sp.get('file') ?? ''
   const open = (f: string) =>
     void nav({ to: `/window/${server}/edit`, search: { file: f } as any, replace: true })
   useEffect(() => {
@@ -183,7 +137,13 @@ export function ServerWindow() {
               <Console full />
             </>
           ) : (
-            <Editor full path={file} onOpen={open} onClose={() => window.close()} />
+            <Editor
+              full
+              path={file}
+              line={Number(sp.get('line')) || undefined}
+              onOpen={open}
+              onClose={() => window.close()}
+            />
           )}
         </Suspense>
       </main>

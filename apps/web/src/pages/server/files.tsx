@@ -1,5 +1,6 @@
+import { keepPreviousData } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import {
   AppWindow,
   Archive,
@@ -30,12 +31,12 @@ import {
   Upload as Up,
   X,
 } from 'lucide-react'
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { showJob } from '../../app/jobs.tsx'
 import { Slot } from '../../app/plugins.tsx'
 import { SftpInfo } from '../../app/sftp.tsx'
 import { dropped, pickFiles, upload } from '../../app/uploads.tsx'
-import { canNative, NativeSetup, openText, setNative, useNative } from '../../app/windows.tsx'
+import { canPop, fileOnPc, popEditor } from '../../app/windows.tsx'
 import { ApiError, api } from '../../lib/api.ts'
 import {
   canExtract,
@@ -81,7 +82,7 @@ import {
 import { at, useServer } from './context.tsx'
 
 const Editor = lazy(() => import('./editor.tsx'))
-const Preview = lazy(() => import('./editor.tsx').then((m) => ({ default: m.Preview })))
+const Preview = lazy(() => import('./preview.tsx'))
 /** Cut and copied files. Kept while moving between folders. */
 const clip = store<{ serverId: string; root: string; names: string[]; cut: boolean } | null>(null)
 type Sort = { by: 'name' | 'size' | 'modified'; down: boolean }
@@ -112,6 +113,18 @@ const Icon = ({ e }: { e: Pick<Entry, 'name' | 'kind'> }) => {
   )
 }
 
+/** Shows where a word is in a text. */
+function Marked({ text, word }: { text: string; word: string }) {
+  const i = text.toLowerCase().indexOf(word.toLowerCase())
+  if (i < 0 || !word) return text
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="rounded-sm bg-warn/30 text-ink">{text.slice(i, i + word.length)}</mark>
+      {text.slice(i + word.length)}
+    </>
+  )
+}
 /**
  * The bar for chosen files. It floats below the list, because above it, it would push the rows away between the two
  * clicks of a double click. For the same reason it lets clicks through until a double click is over.
@@ -148,8 +161,6 @@ export default function Files() {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [focus, setFocus] = useState(0)
   const [drag, setDrag] = useState(false)
-  const native = useNative()
-  const [setup, setSetup] = useState(false)
   const [ask, setAsk] = useState<{
     kind: 'file' | 'folder' | 'fetch' | 'rename' | 'chmod' | 'archive' | 'info' | 'sftp' | 'bin'
     e?: Entry
@@ -166,17 +177,26 @@ export default function Files() {
     s.id,
     deep !== 'here' && needle ? '/search' : null,
     { q: needle, root: path, content: deep === 'content' },
-    { staleTime: 5000 },
+    { staleTime: 5000, placeholderData: keepPreviousData },
   )
-  const open = (p: string, f?: string | null) =>
+  const open = (p: string, f?: string | null, o: { line?: number | undefined; replace?: boolean } = {}) =>
     void go({
       to: `/servers/${s.shortId}/files`,
-      search: { ...(p ? { path: p } : {}), ...(f ? { file: f } : {}) } as any,
+      search: {
+        ...(p ? { path: p } : {}),
+        ...(f ? { file: f } : {}),
+        ...(o.line ? { line: String(o.line) } : {}),
+      } as any,
+      replace: !!o.replace,
+      // Looking at a file must not lose the place in a long folder.
+      resetScroll: p !== path,
     })
   useEffect(() => {
     setPicked(new Set())
     setFocus(0)
-    if (deep === 'here') setTerm('')
+    // What was searched is found now. The new folder shows everything.
+    setTerm('')
+    setDeep('here')
   }, [path])
   const list = useMemo(() => {
     const n = deep === 'here' ? term.trim().toLowerCase() : ''
@@ -190,12 +210,29 @@ export default function Files() {
         (sort.by === 'name' ? d : 1) * c.compare(a.name, b.name),
     )
   }, [q.data, term, deep, sort])
-  const rows = useVirtualizer({
+  // The page itself scrolls. A box that scrolls inside of it would catch the wheel at the wrong moment.
+  const [top, setTop] = useState(0)
+  useLayoutEffect(() => {
+    const now = box.current ? Math.round(box.current.getBoundingClientRect().top + scrollY) : top
+    if (now !== top) setTop(now)
+  })
+  const rows = useWindowVirtualizer({
     count: list.length,
-    getScrollElement: () => box.current,
     estimateSize: () => (matchMedia('(pointer: coarse)').matches ? 48 : 34),
     overscan: 12,
+    scrollMargin: top,
+    // The bars at both edges of the window cover something.
+    scrollPaddingStart: 130,
+    scrollPaddingEnd: 80,
   })
+  // Images open at once when the part that shows them is already here.
+  useEffect(() => void import('./preview.tsx'), [])
+  const hits = useMemo(() => {
+    const c = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+    return [...(found.data?.matches ?? [])].sort(
+      (a, b) => c.compare(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0),
+    )
+  }, [found.data])
   const sel = list.filter((e) => picked.has(e.name))
   const names = sel.map((e) => e.name)
   const act = async (fn: () => Promise<unknown>) => {
@@ -213,10 +250,11 @@ export default function Files() {
     if (e.protected) return toast(t('This file is protected by an administrator.'), { bad: true })
     show(p)
   }
-  /** Text opens in a window of its own where the device has windows. */
-  const show = (p: string) => {
-    const text = kindOf(p) === 'text' || p.endsWith('?text')
-    if (!text || !openText(s, p.replace(/\?text$/, ''))) open(parent(p.replace(/\?text$/, '')), p)
+  /** Text opens in a window of its own where the device has windows. What a search found opens above the results. */
+  const show = (p: string, line?: number) => {
+    const plain = p.replace(/\?text$/, '')
+    const text = kindOf(p) === 'text' || p !== plain
+    if (!text || !popEditor(s.shortId, plain, line)) open(path, p, { line })
   }
   const remove = (l: string[]) =>
     act(async () => {
@@ -306,12 +344,12 @@ export default function Files() {
     toast(cut ? t('Open a folder and paste to move.') : t('Open a folder and paste to copy.'))
   }
   const add = async (folder: boolean) => upload(s.id, path, await pickFiles(folder))
-  const extract = (e: Entry) =>
+  const extract = (p: string) =>
     act(async () => {
       showJobQuiet(
         await api.post('/servers/{serverId}/files/jobs/extract', {
           ...at(s),
-          body: { path: join(path, e.name), target: path },
+          body: { path: p, target: parent(p) },
         }),
       )
     })
@@ -332,6 +370,15 @@ export default function Files() {
           icon: <FileText />,
           label: t('Open as text'),
           onClick: () => show(`${join(path, one.name)}?text`),
+        },
+      canPop &&
+        !__DEMO__ &&
+        !!one &&
+        one.kind !== 'dir' &&
+        !one.protected && {
+          icon: <AppWindow />,
+          label: t('Open on this PC'),
+          onClick: () => void fileOnPc(s.id, join(path, one.name)).catch(toastError),
         },
       {
         label: t('Download'),
@@ -355,7 +402,7 @@ export default function Files() {
         canExtract(one.name) && {
           label: t('Extract here'),
           icon: <ArchiveRestore />,
-          onClick: () => void extract(one),
+          onClick: () => void extract(join(path, one.name)),
         },
       '-',
       !!one && {
@@ -470,12 +517,17 @@ export default function Files() {
   if (file && !view)
     return (
       <Suspense fallback={<Skeleton rows={8} />}>
-        <Editor path={file.replace(/\?text$/, '')} onOpen={(p) => open(path, p)} onClose={() => open(path)} />
+        <Editor
+          path={file.replace(/\?text$/, '')}
+          line={Number(sp.get('line')) || undefined}
+          onOpen={(p) => open(path, p)}
+          onClose={() => open(path)}
+        />
       </Suspense>
     )
   return (
     <section aria-label={t('Files')} className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="z-10 flex flex-wrap items-center gap-2 bg-bg py-1 md:sticky md:top-(--topbar)">
         <nav aria-label={t('Folder')} className="me-auto flex min-w-0 flex-wrap items-center text-dim">
           {path && (
             <IconButton
@@ -590,17 +642,6 @@ export default function Files() {
                   .download(s.id, { root: parent(path), paths: [nameOf(path) || '.'] })
                   .catch(toastError),
             },
-            canNative && {
-              icon: <AppWindow />,
-              label: t('Open files in the editor of this PC'),
-              checked: native,
-              onClick: () => (native ? setNative(false) : setSetup(true)),
-            },
-            native && {
-              icon: <Download />,
-              label: t('Install the PC program again'),
-              onClick: () => setSetup(true),
-            },
             s.sftp && {
               label: t('Connect with SFTP'),
               icon: <HardDriveDownload />,
@@ -610,30 +651,31 @@ export default function Files() {
         />
       </div>
       {deep !== 'here' && needle ? (
-        <div className="panel">
+        <div className={clsx('panel', found.isPlaceholderData && 'opacity-60')}>
           <Load
             q={found}
-            empty={
-              found.data?.matches.length === 0 && (
-                <EmptyState title={t('Nothing found for “{q}”.', { q: needle })} />
-              )
-            }
+            empty={hits.length === 0 && <EmptyState title={t('Nothing found for “{q}”.', { q: needle })} />}
           >
             <ul className="rows">
-              {found.data?.matches.map((m, i) => (
-                <li key={`${m.path}:${m.line ?? i}`}>
+              {hits.map((m, i) => (
+                <li key={`${m.path}:${m.line ?? ''}:${i}`}>
                   <button
                     type="button"
                     className="flex w-full items-center gap-3 px-4 py-2 text-start hover:bg-raise"
-                    onClick={() => (m.kind === 'dir' ? open(m.path) : show(m.path))}
+                    onClick={() => (m.kind === 'dir' ? open(m.path) : show(m.path, m.line))}
                   >
                     <Icon e={m} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">
-                        {m.path}
+                        <Marked text={m.name} word={needle} />
                         {m.line ? <span className="text-dim">:{m.line}</span> : ''}
+                        <span className="ms-1 text-sm text-dim"> /{parent(m.path)}</span>
                       </span>
-                      {m.text && <span className="block truncate font-mono text-sm text-dim">{m.text}</span>}
+                      {m.text && (
+                        <span className="block truncate font-mono text-sm text-dim">
+                          <Marked text={m.text} word={needle} />
+                        </span>
+                      )}
                     </span>
                   </button>
                 </li>
@@ -685,6 +727,9 @@ export default function Files() {
                   <EmptyState
                     title={term ? t('Nothing found for “{q}”.', { q: term }) : t('This folder is empty')}
                     hint={write && !term ? t('Drop files here to upload them.') : undefined}
+                    action={
+                      term && <Button onClick={() => setDeep('names')}>{t('Search all folders')}</Button>
+                    }
                   />
                 )
               }
@@ -698,7 +743,7 @@ export default function Files() {
                   aria-multiselectable
                   aria-rowcount={list.length}
                   onKeyDown={keys}
-                  className="max-h-[calc(100dvh-280px)] overflow-y-auto outline-offset-[-2px]"
+                  className="outline-offset-[-2px]"
                   onClick={(e) => {
                     if (e.target === e.currentTarget) setPicked(new Set())
                   }}
@@ -714,7 +759,7 @@ export default function Files() {
                           aria-rowindex={v.index + 1}
                           aria-selected={on}
                           draggable
-                          style={{ height: v.size, transform: `translateY(${v.start}px)` }}
+                          style={{ height: v.size, transform: `translateY(${v.start - top}px)` }}
                           className={clsx(
                             'absolute inset-x-0 top-0 flex items-center gap-3 px-4 select-none',
                             on ? 'bg-raise' : 'hover:bg-raise/60',
@@ -893,7 +938,6 @@ export default function Files() {
           />
         </Chosen>
       )}
-      {setup && <NativeSetup onClose={() => setSetup(false)} />}
       {ask && (
         <Ask ask={ask} path={path} names={names} onClose={() => setAsk(null)} onOpen={(p) => open(path, p)} />
       )}
@@ -901,11 +945,13 @@ export default function Files() {
         <Suspense fallback={null}>
           <Preview
             path={view}
+            entries={parent(view) === path || q.error ? (q.data ? list : q.error ? [] : undefined) : []}
+            onShow={(p) => open(path, p, { replace: true })}
             onClose={() => open(path)}
             onText={() => open(path, `${view}?text`)}
             canExtract={write && canExtract(view)}
             onExtract={() => {
-              void extract({ name: nameOf(view) } as Entry)
+              void extract(view)
               open(path)
             }}
           />

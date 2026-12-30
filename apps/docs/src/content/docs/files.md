@@ -35,16 +35,10 @@ Under **Settings → Git** of a server you connect a repository. Airlink copies 
 - **Never touch** lists files that a deployment must not change.
 - If a file was changed on the server, you choose whether the server or the repository wins.
 
-## Use the editor of your PC
+## Open files on your PC
 
-On Windows, files can open in VS Code, Notepad++, Sublime Text or Notepad instead of the browser, and the console in a terminal window.
+Files always open in the browser. To use a program of your PC instead, right-click a file and choose **Open on this PC**. The [Airlink app](https://github.com/airlinklabs/desktop-app/releases/latest) for Windows, macOS and Linux then opens it with the program that your PC uses for this kind of file, such as VS Code or Notepad. If the app is missing, the panel offers the download.
 
-1. Open **More → Open files in the editor of this PC** in the file manager.
-2. Download the setup and open it. It builds a small helper with tools that are part of Windows and needs no administrator rights.
-3. Press **Turn on**, and allow the browser to open Airlink.
+Every time you save, the file is saved on the server. The console has the same entry under **More**.
 
-The helper does not update itself. When there is a newer one it tells you: choose **More → Install the PC program again**, open the file, then close console windows that are still open and open them again.
-
-Every time you save, the file is saved on the server. If somebody else changed it in the meantime, you are asked. A symbol next to the clock shows the file while it is watched. Right-click it and choose **Stop syncing** when you are done.
-
-To use another editor, write its full path into `%LOCALAPPDATA%\Airlink\editor.txt`. The helper gets access for 12 hours, only to files or the console. You can end it earlier under **Account → API keys**. To remove the helper, delete `%LOCALAPPDATA%\Airlink` and the registry key `HKEY_CURRENT_USER\Software\Classes\airlink`.
+The small helper for Windows from older versions keeps working, but it is no longer needed. To remove it, delete `%LOCALAPPDATA%\Airlink` and the registry key `HKEY_CURRENT_USER\Software\Classes\airlink`, then install the app.

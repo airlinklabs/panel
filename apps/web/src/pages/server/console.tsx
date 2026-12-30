@@ -27,7 +27,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { TrafficNote } from '../../app/inputs.tsx'
 import { Slot } from '../../app/plugins.tsx'
 import { isOn } from '../../app/servers.tsx'
-import { canNative, canPop, NativeSetup, openConsole, setNative, useNative } from '../../app/windows.tsx'
+import { canPop, consoleOnPc, popConsole } from '../../app/windows.tsx'
 import { api, type Result, raw, refresh, useApi } from '../../lib/api.ts'
 import { suggest, treeFor } from '../../lib/commands.ts'
 import { ConsoleSocket, type Line, type Link as State, type Stats } from '../../lib/console.ts'
@@ -85,8 +85,6 @@ export default function Console({ full }: { full?: boolean }) {
   const [find, setFind] = useState('')
   const [end, setEnd] = useState(true)
   const [share, setShare] = useState(false)
-  const native = useNative()
-  const [setup, setSetup] = useState(false)
   const read = s.can('server.console.read')
   useEffect(() => {
     if (!read) return
@@ -289,10 +287,10 @@ export default function Console({ full }: { full?: boolean }) {
           {canPop && !full && (
             <IconButton
               size="sm"
-              label={native ? t('Open in a terminal on this PC') : t('Open in its own window')}
+              label={t('Open in its own window')}
               icon={<PictureInPicture2 className="size-4" />}
               onClick={() => {
-                if (!openConsole(s))
+                if (!popConsole(s.shortId))
                   toast(t('The browser blocked the window. Allow pop-ups for this page.'), { bad: true })
               }}
             />
@@ -328,18 +326,12 @@ export default function Console({ full }: { full?: boolean }) {
                 onClick: () => void saveLog(s.id, s.name).catch(toastError),
               },
               { label: t('Share log'), icon: <Share2 />, onClick: () => setShare(true) },
-              canNative &&
+              canPop &&
+                !__DEMO__ &&
                 !full && {
-                  label: t('Open windows as programs of this PC'),
+                  label: t('Open on this PC'),
                   icon: <AppWindow />,
-                  checked: native,
-                  onClick: () => (native ? setNative(false) : setSetup(true)),
-                },
-              native &&
-                !full && {
-                  label: t('Install the PC program again'),
-                  icon: <Download />,
-                  onClick: () => setSetup(true),
+                  onClick: () => void consoleOnPc(s.id).catch(toastError),
                 },
               '-',
               {
@@ -382,7 +374,6 @@ export default function Console({ full }: { full?: boolean }) {
       </section>
       {!full && <History />}
       {!full && <Slot name="server.overview" server={s} />}
-      {setup && <NativeSetup onClose={() => setSetup(false)} />}
       {share && <Share onClose={() => setShare(false)} />}
     </div>
   )

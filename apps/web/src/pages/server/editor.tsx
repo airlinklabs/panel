@@ -1,14 +1,13 @@
 import { redo, undo } from '@codemirror/commands'
 import { MergeView } from '@codemirror/merge'
 import { openSearchPanel } from '@codemirror/search'
-import { Compartment, EditorState } from '@codemirror/state'
+import { Compartment, EditorState, Transaction } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
 import { ArrowLeft, Columns2, History, Redo2, Save, Search, Undo2, WrapText, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Markdown } from '../../app/markdown.tsx'
 import { ApiError } from '../../lib/api.ts'
-import { changed, files, kindOf, nameOf, useFiles } from '../../lib/files.ts'
+import { changed, files, nameOf, useFiles } from '../../lib/files.ts'
 import { ago, bytes, dateTime } from '../../lib/format.ts'
 import { t } from '../../lib/i18n.ts'
 import { colors, modes, setup, theme } from '../../ui/code.tsx'
@@ -35,6 +34,15 @@ interface Tab {
   wrap: Compartment
   crlf: boolean
 }
+/** The part of a text that is different. The rest stays as it is, and with it the place where somebody reads. */
+export function change(old: string, now: string) {
+  const max = Math.min(old.length, now.length)
+  let from = 0
+  while (from < max && old[from] === now[from]) from++
+  let same = 0
+  while (same < max - from && old[old.length - 1 - same] === now[now.length - 1 - same]) same++
+  return { from, to: old.length - same, insert: now.slice(from, now.length - same) }
+}
 /** Tabs stay while the page is open, also when another part of the server is shown. */
 const sessions = new Map<string, { tabs: Tab[] }>()
 const textOf = (x: Tab, s = x.state) => {
@@ -44,11 +52,14 @@ const textOf = (x: Tab, s = x.state) => {
 export default function Editor({
   full,
   path,
+  line,
   onOpen,
   onClose,
 }: {
   full?: boolean
   path: string
+  /** Where to start reading, for example a line that a search found. */
+  line?: number | undefined
   onOpen: (p: string) => void
   onClose: () => void
 }) {
@@ -105,9 +116,31 @@ export default function Editor({
     try {
       const r = await files.read(s.id, p)
       if (r.text.slice(0, 8000).includes('\0')) throw new ApiError(415, 'file_is_binary')
+      const old = again && mem.tabs.find((y) => y.path === p)
+      if (old) {
+        const mine = dirty(old)
+        old.base = r.text
+        old.etag = r.etag
+        old.crlf = /\r\n/.test(r.text)
+        const v = active.current === old ? view.current : null
+        const box = v?.scrollDOM
+        const end = !!box && box.scrollTop > 0 && box.scrollHeight - box.scrollTop - box.clientHeight < 30
+        const next = {
+          changes: change((v?.state ?? old.state).doc.toString(), r.text.replaceAll('\r\n', '\n')),
+          // Undo brings back what this person wrote, but not what the server did.
+          ...(mine ? {} : { annotations: Transaction.addToHistory.of(false) }),
+        }
+        if (v) {
+          v.dispatch(next)
+          old.state = v.state
+          // Whoever reads the end of a log keeps reading the end.
+          if (end) v.dispatch({ effects: EditorView.scrollIntoView(v.state.doc.length, { y: 'end' }) })
+        } else old.state = old.state.update(next).state
+        redraw()
+        return old
+      }
       const x = make(p, r.text, r.etag)
-      if (again) mem.tabs = mem.tabs.map((y) => (y.path === p ? x : y))
-      else if (!mem.tabs.some((y) => y.path === p)) mem.tabs = [...mem.tabs, x]
+      if (!mem.tabs.some((y) => y.path === p)) mem.tabs = [...mem.tabs, x]
       redraw()
       return x
     } catch (e) {
@@ -149,6 +182,24 @@ export default function Editor({
       view.current.dispatch({ effects: tab.wrap.reconfigure(wrap ? EditorView.lineWrapping : []) })
     localStorage.setItem('airlink.wrap', wrap ? '1' : '0')
   }, [wrap])
+  const jump = (n: number) => {
+    const v = view.current
+    if (!v) return
+    const at = v.state.doc.line(Math.min(Math.max(1, n), v.state.doc.lines))
+    v.dispatch({
+      selection: { anchor: at.from, head: at.to },
+      effects: EditorView.scrollIntoView(at.from, { y: 'center' }),
+    })
+    v.focus()
+  }
+  useEffect(() => {
+    if (tab && line) jump(line)
+  }, [tab, line])
+  useEffect(() => {
+    const on = (e: Event) => jump((e as CustomEvent<number>).detail)
+    addEventListener('airlink-line', on)
+    return () => removeEventListener('airlink-line', on)
+  }, [])
   // Notices changes made elsewhere before anything is overwritten.
   useEffect(() => {
     const look = async () => {
@@ -344,15 +395,7 @@ export default function Editor({
               <Button size="sm" onClick={() => void compare()}>
                 {t('Compare')}
               </Button>
-              <Button
-                size="sm"
-                onClick={() =>
-                  void load(path, true).then(() => {
-                    active.current = null
-                    setStale(false)
-                  })
-                }
-              >
+              <Button size="sm" onClick={() => void load(path, true).then(() => setStale(false))}>
                 {t('Load it')}
               </Button>
               <Button size="sm" onClick={() => void save(true)}>
@@ -492,82 +535,6 @@ function Versions({
           ))}
         </ul>
       </Load>
-    </Dialog>
-  )
-}
-export function Preview({
-  path,
-  onClose,
-  onText,
-  canExtract,
-  onExtract,
-}: {
-  path: string
-  onClose: () => void
-  onText: () => void
-  canExtract: boolean
-  onExtract: () => void
-}) {
-  const s = useServer()
-  const kind = kindOf(path)
-  const src = files.inline(s.id, path)
-  const name = nameOf(path)
-  const zip = useFiles<{ entries: { name: string; size: number; dir: boolean }[]; truncated?: boolean }>(
-    s.id,
-    kind === 'archive' ? '/archive' : null,
-    { path },
-    { retry: false },
-  )
-  const [html, setHtml] = useState<string | null>(null)
-  useEffect(() => {
-    if (kind === 'markdown')
-      files.read(s.id, path).then(
-        (r) => setHtml(r.text),
-        (e) => {
-          toastError(e)
-          setHtml('')
-        },
-      )
-  }, [path])
-  return (
-    <Dialog open wide onClose={onClose} title={name}>
-      {kind === 'image' ? (
-        <img
-          src={src}
-          alt={name}
-          className="mx-auto max-h-[60dvh] rounded border bg-[repeating-conic-gradient(var(--raise)_0_25%,var(--panel)_0_50%)] bg-[length:16px_16px]"
-        />
-      ) : kind === 'audio' ? (
-        <audio controls src={src} className="w-full" />
-      ) : kind === 'video' ? (
-        <video controls src={src} className="max-h-[60dvh] w-full" />
-      ) : kind === 'markdown' ? (
-        <Load q={{ isLoading: html === null }}>
-          <Markdown text={html ?? ''} />
-        </Load>
-      ) : kind === 'archive' ? (
-        <Load q={zip}>
-          <ul className="max-h-[50dvh] overflow-y-auto rounded border bg-term p-2 font-mono text-sm">
-            {zip.data?.entries.slice(0, 2000).map((e) => (
-              <li key={e.name} className="flex justify-between gap-4">
-                <span>{e.name}</span>
-                <span className="flex-none text-dim">{e.dir ? '' : bytes(e.size)}</span>
-              </li>
-            ))}
-          </ul>
-        </Load>
-      ) : (
-        <EmptyState title={t('There is no preview for this kind of file')} />
-      )}
-      <div className="mt-4 flex flex-wrap justify-end gap-2">
-        {(kind === 'binary' || kind === 'markdown') && (
-          <Button onClick={onText}>{kind === 'markdown' ? t('Edit') : t('Open as text')}</Button>
-        )}
-        {canExtract && <Button onClick={onExtract}>{t('Extract here')}</Button>}
-        <Button variant="primary" onClick={() => void files.download(s.id, { path }).catch(toastError)}>
-          {t('Download')}
-        </Button>
-      </div>
     </Dialog>
   )
 }

@@ -325,7 +325,7 @@ on(`GET ${S}/versions`, (c) =>
 )
 on(`GET ${S}/versions/content`, (c) => new Response(old.find((x) => x.id === c.q.get('id'))?.body ?? ''))
 on(`GET ${S}/search`, (c) => {
-  const p = clean(c.q.get('path') ?? '')
+  const p = clean(c.q.get('root') ?? '')
   const word = (c.q.get('query') ?? c.q.get('q') ?? '').toLowerCase()
   const inside = c.q.get('content') === 'true' || c.q.get('content') === '1'
   const matches = [...ref(c)]

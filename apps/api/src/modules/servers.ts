@@ -857,6 +857,8 @@ export function relay(req: FastifyRequest, reply: FastifyReply, nodeId: string, 
   })
   reply.hijack()
   const res = reply.raw
+  // A preview names the version of the file, so the browser may keep it for a while.
+  const keep = /\/files\/download\?/.test(path) && /[?&]inline=/.test(path) && /[?&]v=./.test(path)
   up.on('response', (r) => {
     // Browser security headers are the panel's job; a node may only describe its content.
     const allowed = [
@@ -874,7 +876,7 @@ export function relay(req: FastifyRequest, reply: FastifyReply, nodeId: string, 
       'x-content-type-options': 'nosniff',
       'content-security-policy':
         "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'",
-      'cache-control': 'private, no-store',
+      'cache-control': keep && r.statusCode! < 300 ? 'private, max-age=600' : 'private, no-store',
     })
     r.pipe(res)
     r.on('error', () => res.destroy())
