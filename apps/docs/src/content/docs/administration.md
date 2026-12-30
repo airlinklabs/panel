@@ -92,6 +92,12 @@ Under **Activity**, every change by a person, API key, plugin or automation is l
 
 Open the server under **Administration → Servers**, or click **Admin** on the right of the tabs of a server. There you change what was set when it was created: name, owner, egg, limits, available features, runtime, start command and variables. To change the node, choose **Move to another node** in the menu at the top.
 
+### Start command
+
+Only administrators change the start command, on this page under **Startup**. Others see it on the page **Startup** of the server, but cannot edit it. To allow it for one server, turn on **Users can change the start command**. Then everyone with the right to change startup settings can do it there. They can still choose the runtime, the variables that the egg leaves to them and, for Minecraft, one of the ready-made sets of Java flags without it.
+
+Turn it on only for people you trust with it: their own command can ignore variables that the egg locks, and show the value of hidden ones.
+
 ### Speed and traffic
 
 Among the limits of a server you find **Network speed in Mbit/s**, for each direction, and **Traffic per month**. When the traffic of a month is used up, the node slows the network of the server down or switches it off, whichever you choose. The owner gets a message. On the first day of the next month (UTC) it works normally again. The page **Network** of the server shows how much was used.

@@ -4,6 +4,7 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 
 ## [Unreleased]
 
+- **Start command only for administrators:** it is changed under **Admin → Startup** of a server and no longer on the page **Startup**. **Users can change the start command** allows it for one server
 - **Tidier administration:** 11 entries instead of 25. What belongs together is one entry with tabs: Settings also has webhooks, updates, backups and the migration, Nodes has IP addresses, tunnels, domains, backup targets, database hosts and mounts, Security has accounts, login services and Radar, and Activity has the log and the tasks. Old addresses still work
 - **A page for every server, website and machine in the administration:** with owner, limits and all actions, for machines also disks, addresses, name and ports. **Admin** on the right of the tabs leads there
 - **Simpler pages for owners:** they no longer show private addresses, disks, tunnels and other things that only administrators change. Administrators see the same there as everyone else. Owners can delete a server or give it away only if **People can create servers themselves** is on

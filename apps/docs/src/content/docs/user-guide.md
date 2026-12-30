@@ -55,7 +55,7 @@ You can also choose single rights and a date when the access ends. When you remo
 
 ## Startup and settings
 
-- **Startup**: the command and variables of the egg, and the Docker image. For Minecraft the image decides the Java version, and Airlink chooses it for you.
+- **Startup**: the command and variables of the egg, and the Docker image. You can change the command only if an administrator allows it for your server. For Minecraft the image decides the Java version, and Airlink chooses it for you.
 - **After a crash**: whether the server starts again. After several crashes in a row Airlink stops trying and tells you.
 - **Sleep when empty**: the server stops when nobody has played for some minutes, and wakes up when a player joins. The first player has to wait for the start.
 - **Reinstall** runs the install script again. **Delete server** can be undone for a day: the bell at the top has a button to restore it.

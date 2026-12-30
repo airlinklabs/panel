@@ -15389,7 +15389,7 @@
   "/api/v1/admin/servers/{serverId}/build": {
    "patch": {
     "operationId": "patchAdminServersServerIdBuild",
-    "summary": "Change name, limits, owner, image, start command or card background",
+    "summary": "Change name, limits, owner, image, start command, who may change it, or card background",
     "tags": [
      "Servers"
     ],
@@ -15602,6 +15602,9 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 10000
+         },
+         "startupEditable": {
+          "type": "boolean"
          },
          "imageId": {
           "type": "string",

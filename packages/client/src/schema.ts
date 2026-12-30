@@ -1595,7 +1595,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change name, limits, owner, image, start command or card background
+         * Change name, limits, owner, image, start command, who may change it, or card background
          * @description Requires `admin.servers.manage`.
          */
         patch: operations["patchAdminServersServerIdBuild"];
@@ -14193,6 +14193,7 @@ export interface operations {
                     ownerId?: string;
                     dockerImage?: string;
                     startup?: string;
+                    startupEditable?: boolean;
                     /** Format: uuid */
                     imageId?: string;
                     externalId?: string | null;

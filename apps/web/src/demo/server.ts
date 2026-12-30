@@ -196,11 +196,12 @@ get(`${S}/activity`, (c) => {
     c.q,
   )
 })
-const vars = per((s) => ({
+export const vars = per((s) => ({
   values: Object.fromEntries(
     (eggs.find((e) => e.id === s.image.id)?.spec.variables ?? []).map((v) => [v.key, v.default]),
   ) as Record<string, string>,
   command: eggs.find((e) => e.id === s.image.id)?.spec.startup ?? '',
+  commandEditable: false,
 }))
 const fill = (s: Server, command: string, values: Record<string, string>) =>
   command.replace(
@@ -216,7 +217,7 @@ get(`${S}/startup`, (c) => {
     preview: fill(s, v.command, v.values),
     dockerImage: s.dockerImage,
     images: e.spec.images,
-    commandEditable: true,
+    commandEditable: v.commandEditable,
     defaultCommand: e.spec.startup,
     variables: e.spec.variables.map((x) => ({
       key: x.key,

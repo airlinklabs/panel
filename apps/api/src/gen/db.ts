@@ -787,6 +787,7 @@ export interface Servers {
   pool_id: string | null;
   short_id: string;
   startup: string;
+  startup_editable: Generated<boolean>;
   state: Generated<string>;
   suspend_reason: string | null;
   suspend_until: Timestamp | null;

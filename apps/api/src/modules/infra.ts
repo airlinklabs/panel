@@ -435,6 +435,8 @@ export default function infra(app: FastifyInstance) {
         b.ownerId ?? s.owner_id,
         true,
       )
+      if (s.startup_editable)
+        await db.updateTable('servers').set({ startup_editable: true }).where('id', '=', r.id).execute()
       if (!b.files) return r
       await db
         .updateTable('servers')

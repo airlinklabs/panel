@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Result, refresh, useApi } from '../lib/api.ts'
 import { t } from '../lib/i18n.ts'
-import { Field, Form, Input, Select, toast } from '../ui/core.tsx'
+import { Field, Form, Input, Select, Toggle, toast } from '../ui/core.tsx'
 import { ImagePick } from './image-pick.tsx'
 import {
   FeatureFields,
@@ -65,6 +65,7 @@ export function EditServer({ s, onSaved }: { s: Result<'/servers/{serverId}'>; o
   ).data
   const [docker, setDocker] = useState(s.dockerImage)
   const [command, setCommand] = useState<string | null>(null)
+  const [free, setFree] = useState<boolean | null>(null)
   const [vars, setVars] = useState<Record<string, string>>({})
   const [off, setOff] = useState<Record<string, boolean>>(
     ((s.features as any)?.tools ?? {}) as Record<string, boolean>,
@@ -75,6 +76,7 @@ export function EditServer({ s, onSaved }: { s: Result<'/servers/{serverId}'>; o
     if (!same) {
       setDocker(s.dockerImage)
       setCommand(null)
+      setFree(null)
       setVars({})
     }
   }, [same])
@@ -96,6 +98,7 @@ export function EditServer({ s, onSaved }: { s: Result<'/servers/{serverId}'>; o
             ...(command !== null && start && command !== start.command
               ? { startup: command || start.defaultCommand }
               : {}),
+            ...(free === null ? {} : { startupEditable: free }),
           },
         })
         if (Object.keys(vars).length)
@@ -159,6 +162,16 @@ export function EditServer({ s, onSaved }: { s: Result<'/servers/{serverId}'>; o
                 onChange={(e) => setCommand(e.target.value)}
               />
             </Field>
+            <div className="sm:col-span-2">
+              <Toggle
+                checked={free ?? start.commandEditable}
+                onChange={setFree}
+                label={t('Users can change the start command')}
+                hint={t(
+                  'Everyone with the right to change startup settings. Otherwise only administrators can, here.',
+                )}
+              />
+            </div>
             {s.permissions.includes('server.startup.update') &&
               start.variables.map((v) => (
                 <VariableField

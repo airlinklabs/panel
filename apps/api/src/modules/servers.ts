@@ -1177,7 +1177,7 @@ export default function servers(app: FastifyInstance) {
     },
   })
   adm('PATCH /:serverId/build', {
-    summary: 'Change name, limits, owner, image, start command or card background',
+    summary: 'Change name, limits, owner, image, start command, who may change it, or card background',
     policy: { admin: 'admin.servers.manage' },
     body: z.object({
       name: z.string().trim().min(1).max(100).optional(),
@@ -1188,6 +1188,8 @@ export default function servers(app: FastifyInstance) {
       ownerId: z.uuid().optional(),
       dockerImage: z.string().min(1).max(300).optional(),
       startup: z.string().min(1).max(10_000).optional(),
+      /** Lets everyone who may change startup settings change the start command too. */
+      startupEditable: z.boolean().optional(),
       imageId: z.uuid().optional(),
       externalId: z.string().max(191).nullable().optional(),
       features: z.record(z.string(), z.any()).optional(),
@@ -1235,6 +1237,7 @@ export default function servers(app: FastifyInstance) {
           owner_id: b.ownerId,
           docker_image: dockerImage,
           startup,
+          startup_editable: b.startupEditable,
           image_version_id: version,
           external_id: b.externalId,
           features: b.features && JSON.stringify({ ...(s.features as object), ...b.features }),
@@ -1263,6 +1266,7 @@ export default function servers(app: FastifyInstance) {
             ownerId: s.owner_id,
             dockerImage: s.docker_image,
             startup: s.startup,
+            startupEditable: s.startup_editable,
           },
           {
             limits,
@@ -1273,6 +1277,7 @@ export default function servers(app: FastifyInstance) {
             ownerId: b.ownerId,
             dockerImage,
             startup,
+            startupEditable: b.startupEditable,
             imageId: b.imageId,
           },
         ),
@@ -1572,7 +1577,7 @@ export default function servers(app: FastifyInstance) {
         preview: previewStartup(r, undefined, admin),
         dockerImage: s.docker_image,
         images: r.image.images,
-        commandEditable: admin,
+        commandEditable: s.startup_editable,
         defaultCommand: r.image.startup,
         variables: r.image.variables
           .filter((v) => v.viewable || admin)
@@ -1604,7 +1609,7 @@ export default function servers(app: FastifyInstance) {
         locationId: s.location_id,
         serverId: s.id,
       })
-      if (b.command !== undefined && b.command !== s.startup && !admin)
+      if (b.command !== undefined && b.command !== s.startup && !s.startup_editable && !admin)
         throw forbidden('admin.servers.manage')
       if (b.dockerImage && !admin && !r.image.images.some((i) => i.ref === b.dockerImage))
         throw invalid('docker_image_not_allowed')

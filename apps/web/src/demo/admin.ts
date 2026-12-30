@@ -1,7 +1,7 @@
 import type { Result } from '../lib/api.ts'
 import { categories, channels, news, openTickets } from './account.ts'
 import { ago, drop, Fail, find, GB, get, id, MB, on, page, wave } from './core.ts'
-import { create, dbHost, hooks, target } from './server.ts'
+import { create, dbHost, hooks, target, vars } from './server.ts'
 import {
   activity,
   eggs,
@@ -446,6 +446,8 @@ on('PATCH /admin/servers/{serverId}/build', (c) => {
   const u = users.find((x) => x.id === b.ownerId)
   if (u) s.owner = { id: u.id, username: u.username }
   if (b.dockerImage) s.dockerImage = b.dockerImage
+  if (b.startup) vars(s).command = b.startup
+  if (b.startupEditable !== undefined) vars(s).commandEditable = b.startupEditable
   if (b.name) s.name = b.name
   if (b.background !== undefined) {
     s.ownBackground = b.background
