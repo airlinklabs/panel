@@ -127,7 +127,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   })
   app.get('/api/v1/openapi.json', { schema: { hide: true } as any }, async (_r, reply) => {
     reply.header('cache-control', 'public, max-age=300')
-    return app.swagger()
+    // Only here, because the file in the repository belongs to no panel. The paths already contain /api/v1.
+    return { ...app.swagger(), servers: [{ url: config.url.origin, description: 'This panel' }] }
   })
   routes.push({ method: 'GET', url: '/api/v1/openapi.json', policy: { public: 'API description.' } })
 

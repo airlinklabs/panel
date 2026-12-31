@@ -143,6 +143,14 @@ const all = JSON.parse(readFileSync(new URL('../../packages/client/openapi.json'
 const internal = new Set(['Desktop'])
 const api = {
   ...all,
+  // Everybody has a panel of their own. Tools ask for its address.
+  servers: [
+    {
+      url: '{panel}',
+      description: 'Your panel',
+      variables: { panel: { default: 'https://panel.example.com', description: 'Address of your panel' } },
+    },
+  ],
   paths: Object.fromEntries(
     Object.entries<any>(all.paths)
       .map(

@@ -27,6 +27,12 @@ describe('authorization matrix', () => {
     expect(mine().length).toBeGreaterThan(300)
     for (const r of routes) expect(r.policy, r.url).toBeTypeOf('object')
   })
+  it('describes itself with the address of the panel', async () => {
+    const { body } = await client()('GET', '/openapi.json')
+    const [first] = Object.keys(body.paths)
+    expect(body.servers).toMatchObject([{ url: 'http://localhost:5173' }])
+    expect(first).toMatch(/^\/api\/v1\//)
+  })
   it('asks for a login everywhere except on public routes', async () => {
     const wrong: string[] = []
     for (const r of mine().filter((r) => !('public' in r.policy))) {

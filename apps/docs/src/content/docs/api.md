@@ -11,7 +11,7 @@ The panel uses the same API that you can use.
 - [All requests](../requests/): every address with the right it needs. The API reference in the menu has the details and an example for each
 - [Rights](../permissions/): what a key can be allowed to do
 
-Your panel has the description for tools (OpenAPI 3.1) at `/api/v1/openapi.json`. With it, Postman, Insomnia and generators for clients know every request.
+Your panel has the description for tools (OpenAPI 3.1) at `/api/v1/openapi.json`. With it, Postman, Insomnia and generators for clients know every request. They also take the address of the panel from it, which is the one in [`AIRLINK_URL`](../configuration/).
 
 ## Sign in
 

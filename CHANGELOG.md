@@ -49,6 +49,7 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 - **Machines never on the line of the node:** a setting of the virtualization, off at first. Traffic of machines then leaves only through a tunnel, and stops if the tunnel is down
 - **Private networks through WireGuard:** choose the way to the internet for each private network
 - **WireGuard installs itself:** a tunnel can be added to a node without WireGuard. The daemon installs it
+- **Fixed:** `openapi.json` of a panel contains its address, so tools send requests to the right place without setting it by hand
 
 ## [3.0.0-beta.1]
 
