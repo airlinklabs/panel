@@ -153,6 +153,20 @@ test('reads alone, does what was asked for, and the log names the assistant', as
   )
   expect(back.some((m) => m.role === 'user' && m.content.includes(`/servers/${s.id}`))).toBe(true)
 })
+test('a page names its server by the short id', async () => {
+  const u = await user()
+  const s = await server(u.id)
+  const { short_id } = await db
+    .selectFrom('servers')
+    .select('short_id')
+    .where('id', '=', s.id)
+    .executeTakeFirstOrThrow()
+  chat = () => ({ text: 'Hello.' })
+  const c = await say(u, 'hi', { page: `/servers/${short_id}`, serverId: short_id })
+  expect(c.serverId).toBe(s.id)
+  const bad = await u.call('POST', '/assistant/chats', { text: 'hi', serverId: 'not an id' })
+  expect(bad.status).toBe(422)
+})
 test('what was not asked for waits, and only the person decides', async () => {
   const u = await user()
   const s = await server(u.id)

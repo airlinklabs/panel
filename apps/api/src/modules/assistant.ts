@@ -232,7 +232,12 @@ export default function assistant(app: FastifyInstance) {
     text: z.string().trim().min(1).max(20_000),
     /** Address and title of the open page, so "this server" means something. */
     page: z.string().max(2000).default(''),
-    serverId: z.uuid().nullable().default(null),
+    /** The id of the server, or the short one from its address. */
+    serverId: z
+      .string()
+      .regex(/^[0-9a-f]{8}((-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/i)
+      .nullable()
+      .default(null),
     mode: mode.optional(),
     ...choice,
   })

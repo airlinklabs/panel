@@ -176,7 +176,8 @@ test('works on the open page, which stays open', async ({ page: p }) => {
   const call = api(p)
   const s = await echoServer(call, unique('helper'))
   ids = s.id
-  await p.goto(`/servers/${s.id}`)
+  // The address that the links of the panel use
+  await p.goto(`/servers/${(await call('GET', `/servers/${s.id}`)).shortId}`)
   await expect(p.getByRole('button', { name: 'Assistant', exact: true })).toBeVisible()
   await p.keyboard.press('Control+j')
   const chat = p.getByRole('complementary', { name: 'Assistant' })
