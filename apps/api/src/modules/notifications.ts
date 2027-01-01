@@ -31,7 +31,7 @@ bus.on('server.crash', async (e) => {
     kind: 'server.crash',
     severity: 'warning',
     params: { server: a.name, reason: String(e.detail?.reason ?? e.detail?.code ?? '') },
-    link: `/servers/${e.serverId}/console`,
+    link: `/servers/${e.serverId}`,
   })
 })
 bus.on('job.finished', async (e) => {

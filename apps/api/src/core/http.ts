@@ -4,7 +4,14 @@ import { z } from 'zod'
 import { sha256 } from './crypto.ts'
 import { ApiError } from './errors.ts'
 import { idempotent } from './idempotency.ts'
-import { type Actor, canAdmin, requireServer, type ServerAccess } from './policy.ts'
+import {
+  type Actor,
+  askAssistantGate,
+  canAdmin,
+  loadServer,
+  requireServer,
+  type ServerAccess,
+} from './policy.ts'
 import { getSetting } from './settings.ts'
 
 /**
@@ -183,6 +190,7 @@ export function router(app: FastifyInstance, prefix: string, tag: string) {
       } as any,
       handler: async (req, reply) => {
         const { actor, access } = await authorize(req, policy)
+        if (actor?.assistant) await limitAssistant(actor, method, url, req, policy, !!def.secret)
         rateLimit(
           `${actor ? (actor.apiKeyId ?? actor.userId) : req.ip}:${def.rate ? url : '*'}`,
           def.rate ?? (await getSetting('limits'))[actor ? 'signedIn' : 'guests'],
@@ -214,6 +222,38 @@ export function router(app: FastifyInstance, prefix: string, tag: string) {
         return status === 204 ? null : out
       },
     })
+  }
+}
+
+/** Accounts, sign-in, keys, permissions of people and the assistant itself. Only a person changes these, on their page. */
+const personal =
+  /^\/api\/v1\/(auth|account|assistant|desktop)(\/|$)|^\/api\/v1\/admin\/(assistant|identity-providers|settings\/(secrets|assistant))(\/|$)|\/(impersonate|login-link|stop-impersonating)$|\/vms\/[^/]+\/(credentials|login)$|\/extensions\/(upload|report)$/
+const readable = new Set(['/api/v1/account', '/api/v1/account/activity'])
+/** Whether the assistant may use this route at all, whatever its person may do. */
+export const assistantMayCall = (method: string, url: string, policy: Policy) =>
+  !('noApiKey' in policy && policy.noApiKey) &&
+  (!personal.test(url) || (method === 'GET' && readable.has(url)))
+export async function limitAssistant(
+  actor: Actor,
+  method: string,
+  url: string,
+  req: FastifyRequest,
+  policy: Policy,
+  secret = false,
+) {
+  // Secrets that are shown once belong to the person, not to the provider of a model.
+  if (secret || !assistantMayCall(method, url, policy)) throw new ApiError(403, 'assistant_not_here')
+  const id = (req.params as { serverId?: string } | undefined)?.serverId
+  const only = actor.assistant?.only
+  if (!id) {
+    if (only && method !== 'GET') throw new ApiError(403, 'assistant_not_here')
+    return
+  }
+  // Server routes were checked with the access. Routes of the administration name a server too.
+  if (!('server' in policy) || only) {
+    const s = await loadServer(id)
+    if (s && !('server' in policy)) await askAssistantGate(s, null)
+    if (only && s?.id !== only && method !== 'GET') throw new ApiError(403, 'assistant_not_here')
   }
 }
 

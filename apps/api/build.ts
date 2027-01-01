@@ -40,6 +40,8 @@ const copy = (from: string, to: string) =>
 copy('./migrations', 'migrations')
 copy('./locales', 'api-locales')
 copy('./rules', 'rules')
+// The assistant reads the documentation.
+copy('../docs/src/content/docs', 'docs')
 copy('../../registry', 'registry')
 copy('../../deploy/windows', 'windows')
 copy('./src/plugins/host.mjs', 'host.mjs')

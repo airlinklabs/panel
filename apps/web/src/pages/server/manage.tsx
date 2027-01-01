@@ -2,6 +2,7 @@ import { Navigate, useNavigate } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp, Globe, Plus, ScrollText, Settings, Shield, Star, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ActivityList } from '../../app/activity.tsx'
+import { useAssistant } from '../../app/ask.tsx'
 import { Avatar } from '../../app/avatar.tsx'
 import {
   Lines,
@@ -1184,6 +1185,8 @@ export function SettingsPage() {
   const [name, setName] = useState(s.name)
   const [description, setDescription] = useState(s.description)
   const [crash, setCrash] = useState(s.crashPolicy)
+  const [repair, setRepair] = useState<string>(s.crashRepair ?? '')
+  const helper = useAssistant()?.available && s.can('server.assistant.use')
   const first = {
     enabled: !!(s.features as any)?.sleep,
     minutes: Number((s.features as any)?.sleepMinutes ?? 15),
@@ -1251,9 +1254,33 @@ export function SettingsPage() {
         <Panel title={t('After a crash')}>
           <Form
             submit={update ? t('Save') : undefined}
-            disabled={JSON.stringify(crash) === JSON.stringify(s.crashPolicy)}
-            onSubmit={() => save({ crashPolicy: crash })}
+            disabled={
+              JSON.stringify(crash) === JSON.stringify(s.crashPolicy) && repair === (s.crashRepair ?? '')
+            }
+            onSubmit={() => save({ crashPolicy: crash, crashRepair: repair || null })}
           >
+            {helper && (
+              <Field
+                label={t('What the assistant does')}
+                hint={
+                  repair === 'fix'
+                    ? t('It creates a backup first and never deletes worlds or player data.')
+                    : undefined
+                }
+              >
+                <Select
+                  disabled={!update}
+                  value={repair}
+                  onChange={(e) => setRepair(e.target.value)}
+                  options={[
+                    { value: '', label: t('As set for the whole panel') },
+                    { value: 'off', label: t('Nothing') },
+                    { value: 'suggest', label: t('Find the cause and suggest a repair') },
+                    { value: 'fix', label: t('Find the cause and repair it') },
+                  ]}
+                />
+              </Field>
+            )}
             <Checkbox
               label={s.site ? t('Restart the website') : t('Restart the server')}
               disabled={!update}

@@ -49,6 +49,7 @@ const areas = (): AdminArea[] => [
       { to: '/admin/settings', label: t('General'), need: 'admin.settings.read', exact: true },
       { to: '/admin/settings/look', label: t('Appearance'), need: 'admin.settings.read' },
       { to: '/admin/settings/servers', label: t('Servers'), need: 'admin.settings.read' },
+      { to: '/admin/settings/assistant', label: t('Assistant'), need: 'admin.settings.read' },
       { to: '/admin/settings/mail', label: t('Email and notifications'), need: 'admin.settings.read' },
       { to: '/admin/webhooks', label: t('Webhooks'), need: 'admin.settings.manage' },
       { to: '/admin/system', label: t('Updates and backups'), need: 'admin.settings.read' },

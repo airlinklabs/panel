@@ -30,6 +30,8 @@ Status always has a text label or a distinct shape as well. Primary buttons use 
 - **Server header:** name, state, address and power controls stay in place on every server page.
 - **Phones:** a bottom bar with Servers, Search, Admin and _More_. The console keeps its input above the keyboard. Tables become lists.
 - **Command palette:** `Ctrl/Cmd+K` for servers, pages and actions. `?` lists shortcuts.
+- Plans, checklists and addresses in the chat are cards. Everything else the assistant does is one line that opens.
+- The assistant opens at the end side and moves the page instead of covering it. Below 1280 px it lies above the page, on a phone it fills the screen.
 
 ## Rules
 

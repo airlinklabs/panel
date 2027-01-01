@@ -63,7 +63,13 @@ export interface PluginContext {
   route(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
-    options: { access: RouteAccess },
+    options: {
+      access: RouteAccess
+      /** One sentence on what this does. The assistant finds the route with it. */
+      summary?: string
+      /** JSON Schema of the body, also for the assistant. */
+      input?: object
+    },
     handler: (req: PluginRequest) => unknown,
   ): void
   /** An action for automations. Declare it in the manifest under `actions`. */

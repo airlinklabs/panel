@@ -19,6 +19,9 @@ const names: Record<string, string> = {
   'backup.delete': msg('Delete backup'),
   'backup.verify': msg('Check backup'),
   'backup.import': msg('Import backup'),
+  'version.save': msg('Keep a version'),
+  'version.restore': msg('Go back to a version'),
+  'version.rollback': msg('Put files back'),
   'server.install': msg('Install server'),
   'git.run': msg('Run Git'),
   'git.deploy': msg('Deploy from Git'),
@@ -207,7 +210,8 @@ const tray = store<{ open: boolean; id: string | null }>({ open: false, id: null
 export const showJob = (id: string) => tray.set({ open: true, id })
 /** Steps of a larger task. The larger one shows the progress. */
 const step = (j: Pick<Job, 'type' | 'label'>) =>
-  j.type === 'site.build' || (j.type === 'files.fetchMany' && !j.label)
+  ['site.build', 'version.save', 'version.rollback'].includes(j.type) ||
+  (j.type === 'files.fetchMany' && !j.label)
 
 function Row({ j: listed, open, onFlip }: { j: Job; open: boolean; onFlip: () => void }) {
   const j = useJob(open ? listed.id : null) ?? listed
@@ -324,7 +328,7 @@ export function TaskTray() {
   return (
     <section
       aria-label={t('Tasks')}
-      className="fixed end-5 bottom-5 z-30 flex max-h-[70dvh] w-96 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border bg-panel shadow-float max-md:end-4 max-md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))]"
+      className="fixed end-5 bottom-5 z-30 xl:in-data-assistant:end-[calc(var(--assistant)+1.25rem)] flex max-h-[70dvh] w-96 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border bg-panel shadow-float max-md:end-4 max-md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))]"
     >
       <div className="flex items-center gap-2 border-b py-2 ps-4 pe-2">
         <h2 className="flex-1">{t('Tasks')}</h2>

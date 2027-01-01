@@ -6,6 +6,7 @@ let app: FastifyInstance
 export const setApp = (a: FastifyInstance) => {
   app = a
 }
+export const getApp = () => app
 const actors = new Map<string, Actor>()
 /** Header values are random and live for one call, so a request from outside can never name one. */
 export const internalActor = (nonce: string) => {

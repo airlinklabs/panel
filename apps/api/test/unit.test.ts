@@ -1,6 +1,6 @@
 import { strToU8, unzipSync, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
-import { decrypt, encrypt, hashPassword, verifyPassword } from '../src/core/crypto.ts'
+import { decrypt, encrypt, hashPassword, uuidv7, verifyPassword } from '../src/core/crypto.ts'
 import { exportEgg, importEgg } from '../src/core/egg.ts'
 import { isPublicAddress } from '../src/core/net.ts'
 import { editConfig, parseConfig } from '../src/mc/configs.ts'
@@ -169,4 +169,12 @@ it('turns a Pterodactyl schedule into an automation', () => {
   )
   expect(r.graph.actions.map((a) => a.action.type)).toEqual(['command', 'delay', 'power'])
   expect(r.graph.triggers[0]).toMatchObject({ type: 'cron', expression: '0 4 * * *', onlyWhenOnline: true })
+})
+it('ids made one after another keep their order', () => {
+  const l = Array.from({ length: 20_000 }, uuidv7)
+  expect(new Set(l).size).toBe(l.length)
+  expect([...l].sort()).toEqual(l)
+  expect(
+    l.every((x) => /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(x)),
+  ).toBe(true)
 })

@@ -37,6 +37,8 @@ export const serverPermissions = {
   'server.players.manage': { group: 'players', implies: ['server.players.read'] },
   'server.content.read': { group: 'content' },
   'server.content.manage': { group: 'content', implies: ['server.content.read'], risk: true },
+  /** The assistant does only what its person may do. Without this right it stays away from the server. */
+  'server.assistant.use': { group: 'assistant' },
 } as const satisfies Record<string, { group: string; implies?: readonly string[]; risk?: boolean }>
 
 export const adminPermissions = {

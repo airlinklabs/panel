@@ -6,7 +6,7 @@ import { bus } from '../../core/bus.ts'
 import { decrypt, uuidv7 } from '../../core/crypto.ts'
 import { ApiError, conflict, notFound } from '../../core/errors.ts'
 import { capabilities, command, isOnline, nodeToken, onConnect, onNode } from '../../core/gateway.ts'
-import { type Actor, canAdmin } from '../../core/policy.ts'
+import { type Actor, askAssistantGate, canAdmin } from '../../core/policy.ts'
 import { lockPorts, publicAddress } from '../../core/tunnel.ts'
 import { type Db, db } from '../../db/index.ts'
 import { networkNow, onTrafficChange, recordTraffic, trafficOf } from '../traffic.ts'
@@ -56,6 +56,9 @@ export async function requireVm(
 ): Promise<VmAccess> {
   const x = await vmAccess(a, id)
   if (!x) throw notFound('vm')
+  if (a.assistant && !x.admin && !limitsOf(x.vm.limits).assistant) throw new ApiError(403, 'assistant_off')
+  if (a.assistant)
+    await askAssistantGate({ id: x.vm.id, node_id: x.vm.node_id, image_version_id: null }, null)
   if (need === 'admin' && !x.admin) throw new ApiError(403, 'forbidden', { permission: 'admin.vms.manage' })
   if (need === 'use' || need === 'connect') {
     if (x.read && !(need === 'connect' && x.connect))

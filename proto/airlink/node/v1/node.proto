@@ -175,6 +175,7 @@ message StartJob {
     ImportJob import = 25;
     VmJob vm = 26;
     MoveStorageJob move_storage = 27;
+    RollbackJob rollback = 28;
   }
 }
 message InstallJob {
@@ -188,6 +189,9 @@ message BackupRepo {
 }
 message BackupJob { string backup_id = 1; BackupRepo repo = 2; repeated string ignore = 3; bool consistent = 4; }
 message RestoreJob { string snapshot_id = 1; BackupRepo repo = 2; repeated string paths = 3; bool wipe = 4; }
+// Makes the files equal to a snapshot: changed ones go back, newer ones are removed. What matches `keep` is never touched.
+// A job of its own, because an older daemon would ignore a new field of RestoreJob and wipe everything.
+message RollbackJob { string snapshot_id = 1; BackupRepo repo = 2; repeated string keep = 3; }
 message ForgetBackupJob { string snapshot_id = 1; BackupRepo repo = 2; }
 // A helper script that works on the files of a running server, for example a database dump.
 message ScriptJob { string image = 1; string script = 2; map<string, string> env = 3; string output = 4; string shell = 5; }

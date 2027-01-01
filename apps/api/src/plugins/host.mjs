@@ -51,7 +51,11 @@ const ctx = {
   notify: (userIds, message) => rpc('notify', userIds, message),
   enqueue: (name, input, options = {}) => rpc('enqueue', name, input, options),
   route: (method, path, options, fn) =>
-    add('route', `${method} ${path}`, fn ?? options, { access: fn ? options.access : 'user' }),
+    add('route', `${method} ${path}`, fn ?? options, {
+      access: fn ? options.access : 'user',
+      summary: fn ? options.summary : undefined,
+      input: fn ? options.input : undefined,
+    }),
   action: (name, fn) => add('action', name, fn),
   job: (name, fn) => add('job', name, fn),
   on: (event, fn) => add('event', event, fn),

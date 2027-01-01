@@ -125,6 +125,7 @@ export const hostOf = (a: { ip: string; alias: string | null }, node: string | n
   const h = a.alias || (/^(0\.0\.0\.0|::)$/.test(a.ip) ? (node ?? a.ip) : a.ip)
   return h.includes(':') ? `[${h}]` : h
 }
+const crashRepair = z.enum(['off', 'suggest', 'fix']).nullable()
 const inner = ['private', 'uniqueLocal', 'linkLocal', 'loopback', 'carrierGradeNat', 'unspecified']
 /** A name for players still counts behind a tunnel. The address of the node or one of its own network does not. */
 export const outside = (alias: string | null, own: string | null) =>
@@ -140,6 +141,8 @@ export const detail = summary.extend({
   permissions: z.array(z.string()),
   featureLimits,
   crashPolicy,
+  /** What the assistant does after a crash. Null follows the setting of the panel. */
+  crashRepair,
   features: z.record(z.string(), z.any()),
   dockerImage: z.string(),
   imageVersion: z.object({ version: z.number(), outdated: z.boolean() }),
@@ -1121,6 +1124,7 @@ export default function servers(app: FastifyInstance) {
         permissions: [...access.permissions].sort(),
         featureLimits: featureLimits.parse(s.feature_limits),
         crashPolicy: crashPolicy.parse(s.crash_policy),
+        crashRepair: s.crash_repair as 'off' | null,
         features: s.features as any,
         dockerImage: s.docker_image,
         imageVersion: { version: s.image_v, outdated: s.current_version_id !== s.image_version_id },
@@ -1145,6 +1149,7 @@ export default function servers(app: FastifyInstance) {
       name: z.string().trim().min(1).max(100).optional(),
       description: z.string().max(500).optional(),
       crashPolicy: crashPolicy.optional(),
+      crashRepair: crashRepair.optional(),
       sleep: z.object({ enabled: z.boolean(), minutes: z.number().int().min(1).max(1440) }).optional(),
     }),
     handler: async ({ actor, access, body: b }) => {
@@ -1155,6 +1160,7 @@ export default function servers(app: FastifyInstance) {
           name: b.name,
           description: b.description,
           ...(b.crashPolicy ? { crash_policy: JSON.stringify(b.crashPolicy) } : {}),
+          ...(b.crashRepair !== undefined ? { crash_repair: b.crashRepair } : {}),
           ...(b.sleep
             ? {
                 features: JSON.stringify({
@@ -1173,7 +1179,12 @@ export default function servers(app: FastifyInstance) {
         targetType: 'server',
         targetId: s.id,
         serverId: s.id,
-        changes: diff(s, { name: b.name, description: b.description, crash_policy: b.crashPolicy }),
+        changes: diff(s, {
+          name: b.name,
+          description: b.description,
+          crash_policy: b.crashPolicy,
+          crash_repair: b.crashRepair,
+        }),
       })
       await touchServer(s.id)
     },

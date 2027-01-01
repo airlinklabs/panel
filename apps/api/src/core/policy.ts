@@ -30,6 +30,8 @@ export interface Actor {
   elevated: boolean
   ip: string | null
   mcp?: boolean
+  /** Set while the assistant works for this person. With `only` it changes nothing but that server. */
+  assistant?: { chatId: string; only?: string }
 }
 
 export async function loadGrants(userId: string): Promise<Grant[]> {
@@ -139,9 +141,20 @@ export const setSupportGrantLookup = (fn: typeof supportGrants) => {
   supportGrants = fn
 }
 
+/** Replaced by the assistant, which stays away from servers where it is switched off. */
+let assistantGate: (
+  server: { id: string; node_id: string; image_version_id: string | null },
+  permissions: ReadonlySet<ServerPermission> | null,
+) => Promise<void> = async () => {}
+export const setAssistantGate = (fn: typeof assistantGate) => {
+  assistantGate = fn
+}
+export const askAssistantGate: typeof assistantGate = (s, p) => assistantGate(s, p)
+
 export async function requireServer(a: Actor, id: string, p?: ServerPermission): Promise<ServerAccess> {
   const access = await serverAccess(a, id)
   if (!access) throw notFound('server')
+  if (a.assistant) await assistantGate(access.server, access.permissions)
   if (p && !access.permissions.has(p)) {
     if (access.server.suspended_at && access.via !== 'role')
       throw new ApiError(403, 'server_suspended', { reason: access.server.suspend_reason })

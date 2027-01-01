@@ -81,6 +81,25 @@ export default definePlugin({
 })
 ```
 
+### The assistant
+
+The [assistant](../assistant/) can use your routes too. It finds them by their `summary`, and `input` is a JSON Schema of the body:
+
+```ts
+ctx.route(
+  'POST',
+  '/servers/:serverId/greet',
+  {
+    access: { server: 'server.console.send' },
+    summary: 'Greet the players of a server',
+    input: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+  },
+  handler,
+)
+```
+
+Your handler cannot tell it apart from the person, and the same access applies. Changes wait for the person unless they asked for them.
+
 | `ctx`                          |                                                                                           |
 | :----------------------------- | :---------------------------------------------------------------------------------------- |
 | `route`                        | A request under `/api/v1/plugins/<id>/…`. The panel checks `access` before your code runs |

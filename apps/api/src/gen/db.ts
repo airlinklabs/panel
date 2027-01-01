@@ -30,6 +30,78 @@ export interface _Migrations {
   name: string;
 }
 
+export interface AiActions {
+  accepted: Generated<boolean>;
+  call_id: string;
+  changes: boolean;
+  chat_id: string;
+  created_at: Generated<Timestamp>;
+  elevated: Generated<boolean>;
+  extra: Json | null;
+  finished_at: Timestamp | null;
+  id: string;
+  input: Json;
+  kind: Generated<string>;
+  message_id: string;
+  reason: string | null;
+  result: string | null;
+  sensitive: Generated<boolean>;
+  status: string;
+  tool: string;
+}
+
+export interface AiChats {
+  allowed: Generated<string[]>;
+  created_at: Generated<Timestamp>;
+  effort: string | null;
+  error: string | null;
+  error_params: Generated<Json>;
+  id: string;
+  job_id: string | null;
+  kind: Generated<string>;
+  mode: Generated<string>;
+  model_id: string | null;
+  server_id: string | null;
+  status: Generated<string>;
+  title: string;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+}
+
+export interface AiMessages {
+  chat_id: string;
+  content: Generated<string>;
+  created_at: Generated<Timestamp>;
+  id: string;
+  meta: Generated<Json>;
+  role: string;
+}
+
+export interface AiModels {
+  choice: Generated<boolean>;
+  context: Generated<number>;
+  created_at: Generated<Timestamp>;
+  effort: Generated<boolean>;
+  enabled: Generated<boolean>;
+  extra: Generated<Json>;
+  id: string;
+  key_enc: string | null;
+  last_error: string | null;
+  model: string;
+  name: string;
+  url: string;
+}
+
+export interface AiUsage {
+  day: Timestamp;
+  input_tokens: Generated<Int8>;
+  messages: Generated<number>;
+  model: string;
+  output_tokens: Generated<Int8>;
+  requests: Generated<number>;
+  user_id: string;
+}
+
 export interface AlertRules {
   builtin: string | null;
   created_at: Generated<Timestamp>;
@@ -121,6 +193,7 @@ export interface AuditLog {
   server_id: string | null;
   target_id: string | null;
   target_type: string | null;
+  via: string | null;
 }
 
 export interface AutomationRuns {
@@ -184,6 +257,7 @@ export interface Backups {
   snapshot_id: string | null;
   status: Generated<string>;
   verified_at: Timestamp | null;
+  version: Generated<boolean>;
 }
 
 export interface BackupTargets {
@@ -768,6 +842,7 @@ export interface ServerPrefs {
 export interface Servers {
   background: Generated<string>;
   crash_policy: Generated<Json>;
+  crash_repair: string | null;
   created_at: Generated<Timestamp>;
   deleted_at: Timestamp | null;
   description: Generated<string>;
@@ -810,6 +885,20 @@ export interface ServerVariables {
   key: string;
   server_id: string;
   value: string;
+}
+
+export interface ServerVersions {
+  backup_id: string;
+  chat_id: string | null;
+  created_at: Generated<Timestamp>;
+  id: string;
+  kind: string;
+  message_id: string | null;
+  server_id: string;
+  settings: Json;
+  steps: Generated<Json>;
+  undone_by: string | null;
+  user_id: string | null;
 }
 
 export interface Sessions {
@@ -1223,6 +1312,11 @@ export interface Webhooks {
 
 export interface DB {
   _migrations: _Migrations;
+  ai_actions: AiActions;
+  ai_chats: AiChats;
+  ai_messages: AiMessages;
+  ai_models: AiModels;
+  ai_usage: AiUsage;
   alert_rules: AlertRules;
   alerts: Alerts;
   allocations: Allocations;
@@ -1290,6 +1384,7 @@ export interface DB {
   server_prefs: ServerPrefs;
   server_templates: ServerTemplates;
   server_variables: ServerVariables;
+  server_versions: ServerVersions;
   servers: Servers;
   sessions: Sessions;
   settings: Settings;

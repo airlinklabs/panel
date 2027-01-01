@@ -14,6 +14,7 @@ Host servers, virtual machines and websites yourself: a panel for the browser an
 - **Virtual machines (experimental):** KVM machines next to servers, with cloud-init, own addresses, WireGuard and clusters
 - **Minecraft tools:** players, plugins and mods, worlds, resource packs, versions, performance
 - **Free hosting** as a plugin: free servers, websites and virtual machines for every account
+- **Assistant:** one chat that sets up, explains, changes and repairs servers and websites with your rights, and can undo its changes. Works with any OpenAI compatible service, also on your own computer
 - **Plugins, themes, a REST API, webhooks and MCP** for everything else
 - English and German, light and dark, on phones too
 

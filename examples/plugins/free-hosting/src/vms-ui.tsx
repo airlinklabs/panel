@@ -413,6 +413,12 @@ function VmsForm({ d, load }: { d: AdminVms; load: () => Promise<unknown> }) {
               hint={t.vmMailHint}
             />
             <Toggle
+              checked={c.assistant}
+              onChange={(assistant) => set({ assistant })}
+              label={t.vmAssistant}
+              hint={t.vmAssistantHint}
+            />
+            <Toggle
               checked={c.autoName}
               onChange={(autoName) => set({ autoName })}
               label={t.vmAutoName}

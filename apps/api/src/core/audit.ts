@@ -34,6 +34,7 @@ export async function audit(actor: Actor | null, e: AuditEntry, trx: Db = db) {
       actor_id: personId(actor?.userId),
       actor_name: actor?.username ?? null,
       impersonator_id: actor?.impersonatorId ?? null,
+      via: actor?.assistant ? 'assistant' : null,
       action: e.action,
       target_type: e.targetType ?? null,
       target_id: e.targetId ?? null,

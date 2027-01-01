@@ -258,6 +258,11 @@ function Limits({ v, onSaved }: { v: VmDetail; onSaved: () => void }) {
             onChange={(e) => setR({ ...r, limits: { ...r.limits, mail: e.target.checked } })}
           />
           <Checkbox
+            label={t('The owner may use the assistant on it')}
+            checked={r.limits.assistant}
+            onChange={(e) => setR({ ...r, limits: { ...r.limits, assistant: e.target.checked } })}
+          />
+          <Checkbox
             label={t('Start with UEFI')}
             hint={t('An installed system may not start anymore after a change.')}
             checked={r.uefi}

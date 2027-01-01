@@ -100,10 +100,21 @@ export const randomToken = (bytes = 32) => randomBytes(bytes).toString('base64ur
 /** API keys and tokens carry 256 random bits, so a fast hash is sufficient. */
 export const hashToken = (token: string) => sha256(token)
 
+let stamp = 0
+let count = 0
+/** Ids made one after another sort in that order, also within one millisecond. Lists and the steps of the assistant rely on it. */
 export function uuidv7(): string {
   const b = randomBytes(16)
-  b.writeUIntBE(Date.now(), 0, 6)
-  b[6] = (b[6]! & 0x0f) | 0x70
+  const now = Date.now()
+  if (now > stamp) {
+    stamp = now
+    count = b.readUInt16BE(6) & 0x7ff
+  } else if (++count > 0xfff) {
+    stamp++
+    count = 0
+  }
+  b.writeUIntBE(stamp, 0, 6)
+  b.writeUInt16BE(0x7000 | count, 6)
   b[8] = (b[8]! & 0x3f) | 0x80
   const h = b.toString('hex')
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`

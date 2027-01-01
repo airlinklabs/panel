@@ -1,6 +1,7 @@
 import type { ImageSpec } from '@airlink/schemas'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
+import { CreatePrompt } from '../app/ask.tsx'
 import { CardBackground } from '../app/edit-server.tsx'
 import {
   FeatureFields,
@@ -113,6 +114,7 @@ function Create({ admin }: { admin: boolean }) {
   return (
     <>
       <PageHeader title={t('New server')} />
+      {!!images.data?.length && <CreatePrompt kind="server" />}
       <Load
         q={images}
         empty={

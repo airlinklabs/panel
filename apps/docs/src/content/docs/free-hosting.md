@@ -51,6 +51,8 @@ Under **Settings → Categories** you add groups, for example Minecraft. Then ch
 
 Under **Available features** you turn off what people should not have, for example databases, SFTP, automations or the plugin manager. It disappears from all free servers when you save. The API and SFTP refuse it too. Administrators keep everything except for the Minecraft tools, which are off for the whole server.
 
+The [assistant](../assistant/) starts off, because every message costs what your AI service charges. It also has a switch for websites and machines.
+
 Automations that people created before keep running, also if you turn off what they use.
 
 Without **Files**, the pages for worlds and game settings are gone too, because they work with files.
@@ -86,7 +88,7 @@ Under **Free hosting → Websites**, turn on **Offer free websites** and click *
 | **Domain for new websites**             | One of your [connected domains](/panel/websites/#domains). People choose the name in front of it      |
 | **Domains for each website**            | The first one counts too                                                                              |
 | **Nodes for free websites**             | How much of the memory of each node they may book. This is on top of the part for free servers        |
-| **Available features**                  | The same as for servers. The terminal starts off                                                      |
+| **Available features**                  | The same as for servers. Terminal and assistant start off                                             |
 
 People enter a name, an address and, if they like, a Git repository. Everything else is on the page of the website, the same as for [other websites](/panel/websites/). They cannot take names that you reserved for a domain, and have to prove that a domain of their own belongs to them.
 

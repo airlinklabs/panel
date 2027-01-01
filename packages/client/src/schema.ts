@@ -2877,6 +2877,66 @@ export interface paths {
         patch: operations["patchAdminBackupTargetsTargetId"];
         trace?: never;
     };
+    "/api/v1/servers/{serverId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * States of the server from before the assistant changed it, newest first
+         * @description Requires `server.backups.read`.
+         */
+        get: operations["getServersServerIdVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servers/{serverId}/versions/{versionId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put files and startup settings back to this state. Worlds, databases and uploads stay.
+         * @description Requires `server.backups.restore`.
+         */
+        post: operations["postServersServerIdVersionsVersionIdRestore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servers/{serverId}/versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget a version. The server stays as it is.
+         * @description Requires `server.backups.delete`.
+         */
+        delete: operations["deleteServersServerIdVersionsVersionId"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/servers/{serverId}/databases": {
         parameters: {
             query?: never;
@@ -3620,6 +3680,26 @@ export interface paths {
          * @description Requires `admin.settings.manage`.
          */
         patch: operations["patchAdminSettingsAppearance"];
+        trace?: never;
+    };
+    "/api/v1/admin/settings/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change assistant settings
+         * @description Requires `admin.settings.manage`.
+         */
+        patch: operations["patchAdminSettingsAssistant"];
         trace?: never;
     };
     "/api/v1/admin/settings/secrets/{name}": {
@@ -6624,6 +6704,246 @@ export interface paths {
          * @description Only for people who are signed in. API keys are refused.
          */
         post: operations["postAccountApprovalsApprovalIdDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the assistant is there for you, and what is left for today
+         * @description Only for people who are signed in. API keys are refused.
+         */
+        get: operations["getAssistant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your conversations with the assistant
+         * @description Only for people who are signed in. API keys are refused.
+         */
+        get: operations["getAssistantChats"];
+        put?: never;
+        /**
+         * Start a conversation with the assistant
+         * @description Only for people who are signed in. API keys are refused. At most 30 requests per minute.
+         */
+        post: operations["postAssistantChats"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/chats/{chatId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One conversation with everything the assistant did
+         * @description Only for people who are signed in. API keys are refused.
+         */
+        get: operations["getAssistantChatsChatId"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a conversation
+         * @description Only for people who are signed in. API keys are refused.
+         */
+        delete: operations["deleteAssistantChatsChatId"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a conversation, or change its model and what the assistant may do alone
+         * @description Only for people who are signed in. API keys are refused.
+         */
+        patch: operations["patchAssistantChatsChatId"];
+        trace?: never;
+    };
+    "/api/v1/assistant/chats/{chatId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write to the assistant. Open questions are answered with no.
+         * @description Only for people who are signed in. API keys are refused. At most 30 requests per minute.
+         */
+        post: operations["postAssistantChatsChatIdMessages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/chats/{chatId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the assistant
+         * @description Only for people who are signed in. API keys are refused.
+         */
+        post: operations["postAssistantChatsChatIdStop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/chats/{chatId}/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let the assistant go on after an error
+         * @description Only for people who are signed in. API keys are refused. At most 30 requests per minute.
+         */
+        post: operations["postAssistantChatsChatIdContinue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/chats/{chatId}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow or deny what the assistant wants to do
+         * @description Only for people who are signed in. API keys are refused.
+         */
+        post: operations["postAssistantChatsChatIdDecide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/assistant/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Models of the assistant
+         * @description Requires `admin.settings.read`.
+         */
+        get: operations["getAdminAssistantModels"];
+        put?: never;
+        /**
+         * Add a model
+         * @description Requires `admin.settings.manage`.
+         */
+        post: operations["postAdminAssistantModels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/assistant/models/{modelId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a model
+         * @description Requires `admin.settings.manage`.
+         */
+        delete: operations["deleteAdminAssistantModelsModelId"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a model
+         * @description Requires `admin.settings.manage`.
+         */
+        patch: operations["patchAdminAssistantModelsModelId"];
+        trace?: never;
+    };
+    "/api/v1/admin/assistant/models/{modelId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a model for a short answer and a tool call
+         * @description Requires `admin.settings.manage`. At most 10 requests per minute.
+         */
+        post: operations["postAdminAssistantModelsModelIdTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/assistant/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How much the assistant was used
+         * @description Requires `admin.settings.read`.
+         */
+        get: operations["getAdminAssistantUsage"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10508,6 +10828,7 @@ export interface operations {
                             actorId: string | null;
                             actorName: string | null;
                             impersonatorId: string | null;
+                            via: string | null;
                             action: string;
                             targetType: string | null;
                             targetId: string | null;
@@ -10780,6 +11101,7 @@ export interface operations {
                             actorId: string | null;
                             actorName: string | null;
                             impersonatorId: string | null;
+                            via: string | null;
                             action: string;
                             targetType: string | null;
                             targetId: string | null;
@@ -13645,7 +13967,7 @@ export interface operations {
                         /** @default 0 */
                         subdomains?: number;
                         /** @default [] */
-                        locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage")[];
+                        locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage" | "server.assistant.use")[];
                         /** @default null */
                         siteTypes?: ("static" | "build" | "php" | "wordpress" | "node" | "python")[] | null;
                     };
@@ -13758,7 +14080,7 @@ export interface operations {
                         /** @default 0 */
                         subdomains?: number;
                         /** @default [] */
-                        locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage")[];
+                        locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage" | "server.assistant.use")[];
                         /** @default null */
                         siteTypes?: ("static" | "build" | "php" | "wordpress" | "node" | "python")[] | null;
                     };
@@ -13985,7 +14307,7 @@ export interface operations {
                             /** @default 0 */
                             subdomains: number;
                             /** @default [] */
-                            locked: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage")[];
+                            locked: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage" | "server.assistant.use")[];
                             /** @default null */
                             siteTypes: ("static" | "build" | "php" | "wordpress" | "node" | "python")[] | null;
                         };
@@ -13999,6 +14321,7 @@ export interface operations {
                             /** @default false */
                             cleanExitIsCrash: boolean;
                         };
+                        crashRepair: ("off" | "suggest" | "fix") | null;
                         features: {
                             [key: string]: unknown;
                         };
@@ -14105,6 +14428,7 @@ export interface operations {
                         /** @default false */
                         cleanExitIsCrash?: boolean;
                     };
+                    crashRepair?: ("off" | "suggest" | "fix") | null;
                     sleep?: {
                         enabled: boolean;
                         minutes: number;
@@ -14186,7 +14510,7 @@ export interface operations {
                         backups?: number;
                         allocations?: number;
                         subdomains?: number;
-                        locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage")[];
+                        locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage" | "server.assistant.use")[];
                         siteTypes?: ("static" | "build" | "php" | "wordpress" | "node" | "python")[] | null;
                     };
                     /** Format: uuid */
@@ -15233,6 +15557,7 @@ export interface operations {
                             actorId: string | null;
                             actorName: string | null;
                             impersonatorId: string | null;
+                            via: string | null;
                             action: string;
                             targetType: string | null;
                             targetId: string | null;
@@ -17842,6 +18167,145 @@ export interface operations {
             };
         };
     };
+    getServersServerIdVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            /** @enum {string} */
+                            kind: "assistant" | "undo" | "redo";
+                            steps: {
+                                tool: string;
+                                input: {
+                                    [key: string]: unknown;
+                                };
+                                failed: boolean;
+                            }[];
+                            user: string | null;
+                            size: number;
+                            undone: boolean;
+                            /** Format: date-time */
+                            createdAt: string;
+                        }[];
+                        limit: number;
+                        stored: number;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    postServersServerIdVersionsVersionIdRestore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: string;
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        jobId: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    deleteServersServerIdVersionsVersionId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: string;
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
     getServersServerIdDatabases: {
         parameters: {
             query?: never;
@@ -19882,6 +20346,49 @@ export interface operations {
             };
         };
     };
+    patchAdminSettingsAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
     putAdminSettingsSecretsName: {
         parameters: {
             query?: never;
@@ -21190,7 +21697,7 @@ export interface operations {
                 "application/json": {
                     name: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "assistant.repair" | "assistant.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     channel: {
                         /** @enum {string} */
                         kind: "email";
@@ -21312,7 +21819,7 @@ export interface operations {
                 "application/json": {
                     name?: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "assistant.repair" | "assistant.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     enabled?: boolean;
                 };
             };
@@ -21437,7 +21944,7 @@ export interface operations {
                 "application/json": {
                     name: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "assistant.repair" | "assistant.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     channel: {
                         /** @enum {string} */
                         kind: "email";
@@ -21559,7 +22066,7 @@ export interface operations {
                 "application/json": {
                     name?: string;
                     /** @default [] */
-                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
+                    kinds?: ("server.crash" | "server.installed" | "server.suspended" | "server.shared" | "traffic.limit" | "backup.succeeded" | "backup.failed" | "automation.message" | "automation.failed" | "update.available" | "ticket.reply" | "ticket.new" | "alert.opened" | "alert.resolved" | "scan.finding" | "mcp.approval" | "assistant.repair" | "assistant.approval" | "panel.update" | "node.update.failed" | "panel.backup.failed" | "security" | "announcement")[];
                     enabled?: boolean;
                 };
             };
@@ -23241,7 +23748,7 @@ export interface operations {
                                 /** @default 0 */
                                 subdomains: number;
                                 /** @default [] */
-                                locked: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage")[];
+                                locked: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage" | "server.assistant.use")[];
                                 /** @default null */
                                 siteTypes: ("static" | "build" | "php" | "wordpress" | "node" | "python")[] | null;
                             };
@@ -23355,7 +23862,7 @@ export interface operations {
                             /** @default 0 */
                             subdomains?: number;
                             /** @default [] */
-                            locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage")[];
+                            locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage" | "server.assistant.use")[];
                             /** @default null */
                             siteTypes?: ("static" | "build" | "php" | "wordpress" | "node" | "python")[] | null;
                         };
@@ -23482,7 +23989,7 @@ export interface operations {
                             /** @default 0 */
                             subdomains?: number;
                             /** @default [] */
-                            locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage")[];
+                            locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage" | "server.assistant.use")[];
                             /** @default null */
                             siteTypes?: ("static" | "build" | "php" | "wordpress" | "node" | "python")[] | null;
                         };
@@ -25728,7 +26235,7 @@ export interface operations {
                         /** @default 0 */
                         subdomains?: number;
                         /** @default [] */
-                        locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage")[];
+                        locked?: ("server.console.read" | "server.console.send" | "server.power.start" | "server.power.stop" | "server.power.restart" | "server.power.kill" | "server.files.read" | "server.files.write" | "server.files.delete" | "server.files.sftp" | "server.backups.read" | "server.backups.create" | "server.backups.delete" | "server.backups.restore" | "server.backups.download" | "server.databases.read" | "server.databases.credentials" | "server.databases.manage" | "server.databases.browse" | "server.network.read" | "server.network.manage" | "server.automations.read" | "server.automations.manage" | "server.startup.read" | "server.startup.update" | "server.users.read" | "server.users.manage" | "server.activity.read" | "server.settings.update" | "server.settings.reinstall" | "server.mounts.manage" | "server.git.read" | "server.git.manage" | "server.players.read" | "server.players.manage" | "server.content.read" | "server.content.manage" | "server.assistant.use")[];
                         /** @default null */
                         siteTypes?: ("static" | "build" | "php" | "wordpress" | "node" | "python")[] | null;
                     };
@@ -29413,6 +29920,832 @@ export interface operations {
             };
         };
     };
+    getAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available: boolean;
+                        auto: boolean;
+                        messages: {
+                            used: number;
+                            limit: number;
+                        } | null;
+                        waiting: number;
+                        models: {
+                            id: string;
+                            name: string;
+                            effort: boolean;
+                        }[];
+                        usual: {
+                            id: string;
+                            effort: boolean;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getAssistantChats: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                search?: string;
+                serverId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            title: string;
+                            /** @enum {string} */
+                            kind: "chat" | "repair";
+                            /** @enum {string} */
+                            mode: "auto" | "ask" | "plan";
+                            modelId: string | null;
+                            effort: ("low" | "medium" | "high") | null;
+                            /** @enum {string} */
+                            status: "idle" | "running" | "waiting";
+                            serverId: string | null;
+                            error: string | null;
+                            errorParams: {
+                                [key: string]: unknown;
+                            };
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    postAssistantChats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                    /** @default  */
+                    page?: string;
+                    /** @default null */
+                    serverId?: string | null;
+                    /** @enum {string} */
+                    mode?: "auto" | "ask" | "plan";
+                    modelId?: string | null;
+                    effort?: ("low" | "medium" | "high") | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getAssistantChatsChatId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        title: string;
+                        /** @enum {string} */
+                        kind: "chat" | "repair";
+                        /** @enum {string} */
+                        mode: "auto" | "ask" | "plan";
+                        modelId: string | null;
+                        effort: ("low" | "medium" | "high") | null;
+                        /** @enum {string} */
+                        status: "idle" | "running" | "waiting";
+                        serverId: string | null;
+                        error: string | null;
+                        errorParams: {
+                            [key: string]: unknown;
+                        };
+                        /** Format: date-time */
+                        updatedAt: string;
+                        messages: {
+                            id: string;
+                            /** @enum {string} */
+                            role: "user" | "assistant";
+                            content: string;
+                            page: string | null;
+                            crash: boolean;
+                            stopped: boolean;
+                            /** Format: date-time */
+                            createdAt: string;
+                            actions: {
+                                id: string;
+                                tool: string;
+                                input: unknown;
+                                changes: boolean;
+                                sensitive: boolean;
+                                /** @enum {string} */
+                                status: "queued" | "waiting" | "approved" | "running" | "done" | "failed" | "denied" | "skipped";
+                                reason: string | null;
+                                result: string | null;
+                            }[];
+                        }[];
+                        partial: string;
+                        versions: {
+                            id: string;
+                            serverId: string;
+                            messageId: string;
+                            undone: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    deleteAssistantChatsChatId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    patchAssistantChatsChatId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    /** @enum {string} */
+                    mode?: "auto" | "ask" | "plan";
+                    modelId?: string | null;
+                    effort?: ("low" | "medium" | "high") | null;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    postAssistantChatsChatIdMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                    /** @default  */
+                    page?: string;
+                    /** @default null */
+                    serverId?: string | null;
+                    /** @enum {string} */
+                    mode?: "auto" | "ask" | "plan";
+                    modelId?: string | null;
+                    effort?: ("low" | "medium" | "high") | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    postAssistantChatsChatIdStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    postAssistantChatsChatIdContinue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    postAssistantChatsChatIdDecide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    actions: string[];
+                    allow: boolean;
+                    /** @default false */
+                    always?: boolean;
+                    /** @default false */
+                    eula?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getAdminAssistantModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        name: string;
+                        /** Format: uri */
+                        url: string;
+                        model: string;
+                        /** @default 128000 */
+                        context: number;
+                        /** @default {} */
+                        extra: {
+                            [key: string]: unknown;
+                        };
+                        /** @default true */
+                        enabled: boolean;
+                        /** @default false */
+                        choice: boolean;
+                        /** @default false */
+                        effort: boolean;
+                        id: string;
+                        hasKey: boolean;
+                        lastError: string | null;
+                    }[];
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    postAdminAssistantModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uri */
+                    url: string;
+                    model: string;
+                    /** @default null */
+                    key?: string | null;
+                    /** @default 128000 */
+                    context?: number;
+                    /** @default {} */
+                    extra?: {
+                        [key: string]: unknown;
+                    };
+                    /** @default true */
+                    enabled?: boolean;
+                    /** @default false */
+                    choice?: boolean;
+                    /** @default false */
+                    effort?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    deleteAdminAssistantModelsModelId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                modelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    patchAdminAssistantModelsModelId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                modelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** Format: uri */
+                    url?: string;
+                    model?: string;
+                    key?: string | null;
+                    context?: number;
+                    extra?: {
+                        [key: string]: unknown;
+                    };
+                    enabled?: boolean;
+                    choice?: boolean;
+                    effort?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    postAdminAssistantModelsModelIdTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                modelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        tools: boolean;
+                        ms: number;
+                        code: string | null;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getAdminAssistantUsage: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: {
+                            id: string;
+                            username: string;
+                            messages: number;
+                            tokens: number;
+                        }[];
+                        models: {
+                            name: string;
+                            requests: number;
+                            input: number;
+                            output: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        code: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
     getAdminMigrations: {
         parameters: {
             query?: never;
@@ -31808,6 +33141,8 @@ export interface operations {
                         images?: string[] | null;
                         /** @default true */
                         mail?: boolean;
+                        /** @default true */
+                        assistant?: boolean;
                     };
                     /** @default {} */
                     trafficLimit?: {
@@ -32068,6 +33403,8 @@ export interface operations {
                             images: string[] | null;
                             /** @default true */
                             mail: boolean;
+                            /** @default true */
+                            assistant: boolean;
                         };
                         trafficLimit: {
                             /** @default 0 */
@@ -32196,6 +33533,7 @@ export interface operations {
                         forwards?: number;
                         images?: string[] | null;
                         mail?: boolean;
+                        assistant?: boolean;
                     };
                     trafficLimit?: {
                         max?: number;

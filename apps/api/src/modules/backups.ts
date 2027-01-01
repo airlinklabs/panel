@@ -89,12 +89,14 @@ export const backupMount = async (nodeId: string) =>
       .where(sql<boolean>`'server_backups' = any(kinds)`)
       .executeTakeFirst()
   )?.mount ?? ''
+/** Versions have their own routes and are no backups for anybody else. */
 const load = async (serverId: string, id: string) =>
   (await db
     .selectFrom('backups')
     .selectAll()
     .where('server_id', '=', serverId)
     .where('id', '=', id)
+    .where('version', '=', false)
     .executeTakeFirst()) ??
   (() => {
     throw notFound('backup')
@@ -104,7 +106,7 @@ const ready = (b: Awaited<ReturnType<typeof load>>) => {
   return b
 }
 
-defineJob('backup.create', {
+const create: Parameters<typeof defineJob>[1] = {
   where: 'node',
   async build(job) {
     const i = job.input as { backupId: string }
@@ -135,7 +137,9 @@ defineJob('backup.create', {
       .execute()
     if (status === 'cancelled') await db.deleteFrom('backups').where('id', '=', id).execute()
   },
-})
+}
+defineJob('backup.create', create)
+defineJob('version.save', create)
 defineJob('backup.restore', {
   where: 'node',
   async build(job) {
@@ -211,27 +215,24 @@ export interface NewBackup {
   targetId?: string
   automatic?: boolean
 }
+export async function targetFor(id?: string) {
+  const t = await db
+    .selectFrom('backup_targets')
+    .select('id')
+    .$if(!!id, (q) => q.where('id', '=', id!))
+    .orderBy('is_default', 'desc')
+    .orderBy('created_at')
+    .executeTakeFirst()
+  if (!t) throw notFound('backup_target')
+  return t.id
+}
 export async function createBackup(
   actor: Actor | null,
   s: { id: string; node_id: string; feature_limits: unknown },
   b: NewBackup,
 ) {
   await assertIdle(s.id)
-  const target =
-    b.targetId ??
-    (
-      await db
-        .selectFrom('backup_targets')
-        .select('id')
-        .orderBy('is_default', 'desc')
-        .orderBy('created_at')
-        .executeTakeFirst()
-    )?.id
-  if (
-    !target ||
-    !(await db.selectFrom('backup_targets').select('id').where('id', '=', target).executeTakeFirst())
-  )
-    throw notFound('backup_target')
+  const target = await targetFor(b.targetId)
   const id = uuidv7()
   const jobId = await db.transaction().execute(async (trx) => {
     await sql`select 1 from servers where id = ${s.id} for update`.execute(trx)
@@ -240,6 +241,7 @@ export async function createBackup(
       .selectFrom('backups')
       .select(['id', 'locked', 'automatic', 'status', 'snapshot_id', 'repository_id'])
       .where('server_id', '=', s.id)
+      .where('version', '=', false)
       .where('status', 'not in', ['failed', 'deleting'])
       .orderBy('id')
       .execute()
@@ -290,7 +292,7 @@ export async function createBackup(
   })
   return { id, jobId }
 }
-async function removeBackup(
+export async function removeBackup(
   actor: Actor | null,
   s: { id: string; node_id: string },
   b: { id: string; snapshot_id: string | null; repository_id: string; name?: string },
@@ -419,6 +421,7 @@ export default function backups(app: FastifyInstance) {
         .selectAll('backups')
         .select('t.name as target')
         .where('backups.server_id', '=', access.server.id)
+        .where('backups.version', '=', false)
         .orderBy('backups.id', 'desc')
         .execute()
       return {

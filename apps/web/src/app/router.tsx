@@ -129,6 +129,7 @@ const tree = root.addChildren([
       page(server, '/domains', () => import('../pages/server/site.tsx'), 'Domains'),
       page(server, '/files', () => import('../pages/server/files.tsx')),
       page(server, '/backups', () => import('../pages/server/backups.tsx')),
+      page(server, '/versions', () => import('../pages/server/versions.tsx')),
       page(server, '/databases', () => import('../pages/server/databases.tsx')),
       page(server, '/databases/$database', () => import('../pages/server/databases.tsx'), 'Browser'),
       page(server, '/automations', () => import('../pages/server/automations.tsx')),

@@ -155,6 +155,7 @@ test('an owner keeps to the systems and the mail rule of the machine', async () 
   expect((await admin.call('PATCH', at, { limits: { images: [good], mail: false } })).status).toBe(204)
   // What was not sent stays as it was.
   expect((await s.owner.call('GET', at)).body.limits).toEqual({
+    assistant: true,
     backups: 3,
     forwards: 4,
     images: [good],

@@ -235,6 +235,16 @@ Each tool can be switched per installation, egg and server, and uses the phase 4
 - [x] 9.3 Own section on the dashboard and in the administration, Git, backups, moving and Radar as for servers
 - [~] 9.4 Next.js, Express, Vite, WordPress, Flask, Django and FastAPI were tried. _Open: certificates from Let's Encrypt for websites on a real server, projects with yarn._
 
+## Phase 10: Assistant
+
+- [x] 10.1 Models of any OpenAI compatible service, rules for servers, nodes, eggs and roles, limits
+- [x] 10.2 Chat on every page with tools for the whole API and for plugins, approvals and a second check
+- [x] 10.3 Setup of a server from a description
+- [x] 10.4 Repair after a crash
+- [x] 10.5 Plans to approve, a checklist of the work, and a card with the address at the end
+- [x] 10.6 Versions of a server: undo what the assistant changed, without touching worlds
+- [x] 10.7 Choice of model and effort in the chat
+
 ## Known problems and next steps
 
 - **Direct access to a node needs a reverse proxy with a certificate.** The daemon cannot request one. Without it everything runs through the panel.
@@ -255,4 +265,4 @@ Each tool can be switched per installation, egg and server, and uses the phase 4
 - Translation, permissions, jobs and audit recording start in phase 1, because adding them later means rewriting. Phase 3 completes languages and polish.
 - Schedules ship in phase 2 on the final automation engine. Phase 6 adds the visual builder.
 - Safe mode exists from phase 1, before anything can break the UI.
-- The AI assistant and Discord bot are not planned. Only their knowledge base is.
+- The Discord bot is not planned. Only its knowledge base is.

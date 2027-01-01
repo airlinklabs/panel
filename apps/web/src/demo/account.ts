@@ -498,6 +498,14 @@ get('/announcements', () => news.filter((n) => !hidden.has(n.id)))
 on('POST /announcements/{announcementId}/dismiss', (c) => {
   hidden.add(c.p.announcementId!)
 })
+get('/assistant', () => ({
+  available: false,
+  auto: false,
+  messages: null,
+  waiting: 0,
+  models: [],
+  usual: null,
+}))
 on('GET /account/export', () => ({ account: me }))
 get('/notifications/push-key', () => {
   throw unavailable()

@@ -4,6 +4,14 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 
 ## [Unreleased]
 
+- **Assistant:** a chat next to every page that reads, explains and does things with your rights: servers, files, console, plugins, websites, virtual machines, administration and add-ons. What you ask for runs at once, other changes wait for a click. Works with every OpenAI compatible service, also with a model on your own computer
+- **Setup from a description:** write what you need, such as a Discord bot, a game server, a website or a virtual machine. The assistant chooses egg, version and settings and tests the result. For Minecraft it takes the place of the ready-made setups, which stay one click away
+- **Plan first:** the assistant shows what it will build and why, with the EULA of Minecraft in the same step. After one click it works through a checklist and ends with the address to copy
+- **Versions:** before the assistant changes a server, the panel keeps its files and startup settings. Undo it in the chat or on the new page **Versions**. Worlds, player data and databases stay as they are. Needs the new daemon
+- **Model and effort** can be chosen in the chat, as far as you allow it
+- **Repair after a crash:** the assistant finds the cause and suggests a repair or does it, as you choose for each server
+- **Assistant for some:** other models or none for servers, nodes, eggs and roles, limits for each day, and a switch for each server, website and machine, also in templates and through the API. Free hosting 2.4 leaves it off for free ones
+- **Fixed:** the notification about a crash led to a page that does not exist
 - **Start command only for administrators:** it is changed under **Admin → Startup** of a server and no longer on the page **Startup**. **Users can change the start command** allows it for one server
 - **Image preview:** images open over the whole window and much faster. The arrow keys lead to the other images of the folder, a click shows the full size, and tiny textures stay sharp
 - **Open on this PC:** right-click a file to open it with the program your PC uses for it, through the Airlink app. If the app is missing, the panel offers the download. Everything else opens in the browser, and the old options and questions about programs of the PC are gone

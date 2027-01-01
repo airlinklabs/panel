@@ -36,6 +36,10 @@ export async function sites(h: Host) {
   const alone = lane()
   const stored = await ctx.kv.get<Partial<SiteConfig>>('sites')
   let config: SiteConfig = { ...siteDefaults, perDay: usualPerDay(stored), ...stored }
+  if (h.fresh && !config.off.includes('assistant')) {
+    config.off = [...config.off, 'assistant']
+    await ctx.kv.set('sites', config)
+  }
   const time = renewal(h, 'sites', 'server_id')
   const row = async (id: string) =>
     (await q<Row>('select * from sites where server_id = $1 and not trashed', [id]))[0]
@@ -108,7 +112,7 @@ export async function sites(h: Host) {
   const rules = () => ({
     siteTypes: config.types,
     locked: Object.entries(siteFeatures)
-      .filter(([k]) => config.off.includes(k))
+      .filter(([k]) => config.off.includes(k) && (k !== 'assistant' || h.assistant))
       .map(([, right]) => right as string),
   })
   const allowed = () => ({
@@ -148,6 +152,8 @@ export async function sites(h: Host) {
     ctx
       .api('POST', `/servers/${id}/power/stop`)
       .catch((e) => e.code === 'not_running' || ctx.log.warn('stop failed', id, e.code))
+
+  if (h.fresh) void change({ featureLimits: rules() })
 
   ctx.route('POST', '/sites', { access: 'user' }, async (req) => {
     const u = req.user!
@@ -219,17 +225,22 @@ export async function sites(h: Host) {
       return no(req, 'siteFull')
     })
   })
-  ctx.route('POST', '/sites/:id/renew', { access: 'user' }, async (req) => {
-    const r = await own(req)
-    if (!r) return no(req, 'none')
-    if (r.blocked) return no(req, 'blocked')
-    await time.renew(r.server_id)
-    if (r.expired)
-      await ctx.api('POST', `/servers/${r.server_id}/power/start`).catch((e) => {
-        if (e.code !== 'already_running') ctx.log.warn('website could not be started', r.server_id, e.code)
-      })
-    return null
-  })
+  ctx.route(
+    'POST',
+    '/sites/:id/renew',
+    { access: 'user', summary: 'Free hosting: say that a free website is still needed' },
+    async (req) => {
+      const r = await own(req)
+      if (!r) return no(req, 'none')
+      if (r.blocked) return no(req, 'blocked')
+      await time.renew(r.server_id)
+      if (r.expired)
+        await ctx.api('POST', `/servers/${r.server_id}/power/start`).catch((e) => {
+          if (e.code !== 'already_running') ctx.log.warn('website could not be started', r.server_id, e.code)
+        })
+      return null
+    },
+  )
   ctx.route('DELETE', '/sites/:id', { access: 'user' }, async (req) => {
     const r = await own(req)
     if (!r) return no(req, 'none')
@@ -263,44 +274,54 @@ export async function sites(h: Host) {
     }),
   )
 
-  ctx.route('GET', '/admin/sites', { access: 'admin' }, async (): Promise<AdminSites> => {
-    const o = await choices()
-    return {
-      config,
-      nodes: (await nodes()).map((n) => ({ id: n.id, name: n.name, memory: n.memory })),
-      domains: o.domains,
-      database: o.database,
-      free: await room(),
-      list: await q(
-        'select server_id id, username, name, blocked, expired, created_at from sites where not trashed order by created_at desc limit 500',
-      ),
-    }
-  })
-  ctx.route('PUT', '/admin/sites/config', { access: 'admin' }, async (req) => {
-    const b = req.body ?? {}
-    const c = { ...config }
-    const wrong = simple(b, c, siteDefaults, siteRanges)
-    if (wrong) return bad(wrong)
-    if ('types' in b) c.types = siteTypes.filter((t) => strings(b.types).includes(t))
-    if ('off' in b) c.off = strings(b.off).filter((x) => x in siteFeatures)
-    if ('domainId' in b) c.domainId = String(b.domainId ?? '').slice(0, 40)
-    if ('nodes' in b)
-      c.nodes = b.nodes
-        ? Object.fromEntries(
-            entries(b.nodes)
-              .map(([id, n]) => [id, percent(n)] as const)
-              .filter(([, n]) => n),
-          )
-        : null
-    const before = JSON.stringify(rules())
-    config = c
-    await ctx.kv.set('sites', config)
-    options = null
-    h.changed()
-    // What is allowed counts for all websites. Sizes change only when asked.
-    if (before !== JSON.stringify(rules())) await change({ featureLimits: rules() })
-    return config
-  })
+  ctx.route(
+    'GET',
+    '/admin/sites',
+    { access: 'admin', summary: 'Free hosting: settings and list of free websites' },
+    async (): Promise<AdminSites> => {
+      const o = await choices()
+      return {
+        config,
+        nodes: (await nodes()).map((n) => ({ id: n.id, name: n.name, memory: n.memory })),
+        domains: o.domains,
+        database: o.database,
+        free: await room(),
+        list: await q(
+          'select server_id id, username, name, blocked, expired, created_at from sites where not trashed order by created_at desc limit 500',
+        ),
+      }
+    },
+  )
+  ctx.route(
+    'PUT',
+    '/admin/sites/config',
+    { access: 'admin', summary: 'Free hosting: change settings of free websites' },
+    async (req) => {
+      const b = req.body ?? {}
+      const c = { ...config }
+      const wrong = simple(b, c, siteDefaults, siteRanges)
+      if (wrong) return bad(wrong)
+      if ('types' in b) c.types = siteTypes.filter((t) => strings(b.types).includes(t))
+      if ('off' in b) c.off = strings(b.off).filter((x) => x in siteFeatures)
+      if ('domainId' in b) c.domainId = String(b.domainId ?? '').slice(0, 40)
+      if ('nodes' in b)
+        c.nodes = b.nodes
+          ? Object.fromEntries(
+              entries(b.nodes)
+                .map(([id, n]) => [id, percent(n)] as const)
+                .filter(([, n]) => n),
+            )
+          : null
+      const before = JSON.stringify(rules())
+      config = c
+      await ctx.kv.set('sites', config)
+      options = null
+      h.changed()
+      // What is allowed counts for all websites. Sizes change only when asked.
+      if (before !== JSON.stringify(rules())) await change({ featureLimits: rules() })
+      return config
+    },
+  )
   ctx.route('POST', '/admin/sites/apply', { access: 'admin' }, () =>
     change({ limits: limits(), featureLimits: allowed() }),
   )

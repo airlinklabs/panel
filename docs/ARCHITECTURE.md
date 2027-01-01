@@ -256,6 +256,7 @@ Updating an egg never changes existing servers silently. Admins see a diff and a
 - **Isolation:** one repository and one key per server. A node receives keys only for its own servers.
 - **Storage credentials stay in the panel.** For S3, the node requests presigned URLs limited to that server's prefix. For SFTP storage, the panel relays the data.
 - **Consistency:** an egg can define pre- and post-commands. For Minecraft: `save-off`, `save-all flush`, wait for confirmation, snapshot, `save-on`. The last step runs even if the backup fails or the daemon restarts.
+- **Versions** of the assistant are snapshots in the same repository. They are no backups for limits, lists and restoring. `RollbackJob` compares size and time of each file, writes only what differs, removes what is newer and never touches what matches `keep`.
 - `rustic_core` describes its API as unstable, so only one file of the daemon uses it. Tests cover interruption, damage, restoring, and reading the result with the original `restic`.
 
 ## 12. Themes
@@ -292,6 +293,18 @@ The package is a `.tgz` with an `airlink.json`. `packages/schemas/src/extension.
 
 **Store.** A registry is a folder with an `index.json` on any web server, for example a Git repository. It lists plugins, themes and images with size, SHA-256 and compatible versions. If a registry has a public key, the panel only accepts an index with a valid Ed25519 signature. Checksums are always verified. The official registry ships inside the panel, so it works offline. Any package also installs from a file.
 
+### Assistant
+
+`apps/api/src/assistant` runs a loop: the history goes to the model, its tool calls become rows in `ai_actions`, and their results go back until it only answers. Each run is a job (`assistant.run`) that does not take a place in the queue, because it waits for other jobs. All state is in the database, so a question can wait for days and survives a restart.
+
+- **Tools** call the public API through `callApi` as the person, like MCP. Common work has own tools. Everything else goes through `find_actions`, which searches the OpenAPI document and the routes of plugins, and `call_api`.
+- **Policy:** an actor with `assistant` set passes `limitAssistant` after the policy of each route. It refuses personal routes and routes with `secret`. `requireServer` and `requireVm` ask the gate in `access.ts`, which knows `server.assistant.use` and the rules.
+- **Decisions:** reading runs. `sensitive` actions wait for a click. The rest goes to `judge`, a separate request with only the words of the person. An error there means a click.
+- **Plans:** `propose_plan` is an action that always waits for a click. In the mode `plan`, changes are refused until one is approved. The approved plan goes to `judge` next to the words of the person, and the EULA of Minecraft counts as accepted only if the person ticked it there.
+- **Versions** (`apps/api/src/modules/versions.ts`): before the first change that a message leads to, the panel saves a snapshot of the files and the startup settings of that server in `server_versions`. The tools name that server with `saves`. Worlds, player data, databases, uploads and logs are left out. Going back is the job `version.restore`: it keeps the present state first, sets the settings with the rights of the person, and lets the daemon make the files equal to the snapshot. If no version can be saved, the work goes on and the assistant says so.
+- **Text** reaches the browser in pieces over the topic `user:<id>`. Each one names its position. After a gap the page loads the conversation again.
+- **Models** differ in small things. `llm.ts` repeats a refused request without the part that was refused and remembers it.
+
 ## 14. Translation
 
 - Source text is English in ICU format, collected into `apps/web/locales/en.json`. CI fails when a text is missing there or in German.
@@ -309,7 +322,7 @@ The numbered files in `apps/api/migrations` are the reference. Conventions: UUID
 | Servers        | `servers` `server_variables` `allocations` `subusers` `mounts` `mount_targets` `server_mounts` `firewall_rules` `server_templates` `server_folders` `server_prefs` `saved_commands` `console_shares` `server_content` `hosted_files` |
 | Nodes and eggs | `nodes` `node_tunnels` `node_gateways` `node_events` `locations` `images` `image_versions`                                                                                                                                           |
 | Work           | `jobs` `job_logs` `automations` `automation_runs` `idempotency_keys`                                                                                                                                                                 |
-| Data           | `backup_targets` `backup_repositories` `backups` `node_backups` `node_backup_items` `database_hosts` `databases` `git_links` `git_deploys` `dns_domains` `subdomains`                                                                |
+| Data           | `backup_targets` `backup_repositories` `backups` `server_versions` `node_backups` `node_backup_items` `database_hosts` `databases` `git_links` `git_deploys` `dns_domains` `subdomains`                                              |
 | Machines       | `vms` `vm_hosts` `vm_pools` `vm_networks` `vm_tunnels` `vm_addresses` `vm_forwards` `vm_disks` `vm_images` `vm_image_files` `vm_backups` `vm_names` `vm_clusters`                                                                    |
 | Watching       | `metrics_raw` `metrics_5m` `metrics_1h` `metrics_1d` `alert_rules` `alerts` `notifications` `notification_channels` `audit_log`                                                                                                      |
 | Help           | `tickets` `ticket_messages` `ticket_attachments` `ticket_categories` `canned_replies` `support_grants` `announcements` `announcement_dismissals` `scan_findings` `scan_ignores` `hash_reports`                                       |

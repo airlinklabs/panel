@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { cookieName } from '../src/core/auth.ts'
@@ -128,7 +129,7 @@ export async function server(ownerId: string) {
     .insertInto('servers')
     .values({
       id,
-      short_id: id.slice(-8),
+      short_id: randomBytes(4).toString('hex'),
       owner_id: ownerId,
       node_id: node,
       image_version_id: version,

@@ -94,6 +94,38 @@ export const settingGroups = {
   }),
   statuspage: z.object({ enabled: z.boolean().default(false), showNodes: z.boolean().default(true) }),
   appearance: z.object({ theme: z.string().default('') }),
+  assistant: z.object({
+    enabled: z.boolean().default(false),
+    audience: z.enum(['everyone', 'admins']).default('everyone'),
+    /** Ids of `ai_models`. Null uses the general one, and without that the first. */
+    model: z.uuid().nullable().default(null),
+    adminModel: z.uuid().nullable().default(null),
+    repairModel: z.uuid().nullable().default(null),
+    checkModel: z.uuid().nullable().default(null),
+    /** The first one that fits decides. `model: null` switches the assistant off there. */
+    rules: z
+      .array(
+        z.object({
+          type: z.enum(['server', 'node', 'image', 'role']),
+          id: z.uuid(),
+          model: z.uuid().nullable(),
+        }),
+      )
+      .max(200)
+      .default([]),
+    /** Does what somebody asked for without a second question. Off: every change waits for a click. */
+    auto: z.boolean().default(true),
+    /** After a crash, for servers without an own choice. */
+    repair: z.enum(['off', 'suggest', 'fix']).default('off'),
+    /** How many states of each server are kept from before its changes. 0: none, so nothing can be undone. */
+    versions: z.number().int().min(0).max(100).default(10),
+    repairsPerDay: z.number().int().min(1).max(50).default(3),
+    /** For each person and day, administrators excluded. 0: no limit. */
+    dailyMessages: z.number().int().min(0).max(100_000).default(100),
+    dailyTokens: z.number().int().min(0).max(10_000_000_000).default(0),
+    instructions: z.string().max(10_000).default(''),
+    keepDays: z.number().int().min(1).max(3650).default(90),
+  }),
 } as const
 export const secretKeys = [
   'mail.password',

@@ -31,6 +31,11 @@ interface Common {
 }
 interface PanelJob extends Common {
   where: 'panel'
+  /**
+   * Mostly waits for others. It does not take one of the places of the queue, so it can wait for other jobs.
+   * It shows its progress itself and is not listed with the work of its person.
+   */
+  detached?: boolean
   run(ctx: JobContext): Promise<unknown>
 }
 interface NodeJob extends Common {
@@ -38,6 +43,8 @@ interface NodeJob extends Common {
   build(job: JobRow): Promise<StartJob['job']>
 }
 const types = new Map<string, PanelJob | NodeJob>()
+export const detachedTypes = () =>
+  [...types].filter(([, d]) => d.where === 'panel' && d.detached).map(([t]) => t)
 export const defineJob = (type: string, def: PanelJob | NodeJob) => {
   if (types.has(type)) throw new Error(`Job type ${type} is defined twice`)
   types.set(type, def)
@@ -123,6 +130,8 @@ export const view = (j: JobRow) => ({
 async function publish(id: string, row?: JobRow) {
   const j = row ?? (await getJob(id))
   if (!j) return
+  const def = types.get(j.type)
+  if (def?.where === 'panel' && def.detached) return
   const data = {
     ...view(j),
     createdAt: j.created_at.toISOString(),
@@ -159,7 +168,11 @@ export async function dispatch(id: string) {
       .executeTakeFirst()
     if (busy) return
   }
-  if (def.where === 'panel') return runPanel(job, def)
+  if (def.where === 'panel') {
+    const work = runPanel(job, def)
+    if (!def.detached) return work
+    return void work.catch((err) => log.error({ err, job: id }, 'detached job failed'))
+  }
   try {
     const value = {
       jobId: id,

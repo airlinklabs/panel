@@ -24,6 +24,10 @@ export interface Host {
   often(user: string, type: string, most: number): Promise<boolean>
   created(user: string, type: string): Promise<unknown>
   block(): boolean
+  /** Whether this panel has an assistant. Older ones do not know its right and refuse it. */
+  assistant: boolean
+  /** The first start after an update from a version without it: free things lose it, as new ones do. */
+  fresh: boolean
   /** The public page shows old numbers otherwise. */
   changed(): void
 }

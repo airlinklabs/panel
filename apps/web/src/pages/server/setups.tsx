@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { SetupPrompt, useAssistant } from '../../app/ask.tsx'
 import { NumberInput, ServerPicker } from '../../app/inputs.tsx'
 import { showJob } from '../../app/jobs.tsx'
 import { api, type Result, useApi } from '../../lib/api.ts'
@@ -68,6 +69,8 @@ export function Setups() {
   const [kind, setKind] = useState<Data['presets'][number] | null>(null)
   const d = q.data
   const manage = s.can('server.content.manage')
+  const [byHand, setByHand] = useState(false)
+  const helper = !!useAssistant()?.available && s.can('server.assistant.use') && manage
   const card = (icon: string, name: string, what: string, badge: ReactNode, onClick: () => void) => (
     <button
       key={name}
@@ -90,7 +93,32 @@ export function Setups() {
     <Load q={q}>
       {d && (
         <div className="grid gap-8">
-          {d.presets.length > 0 && (
+          {helper && (
+            <SetupPrompt
+              title={t('Describe the Minecraft server you want')}
+              hint={t(
+                'The assistant chooses plugins or mods, installs them, writes the settings and tests the result.',
+              )}
+              prefix={t('Set up this server:')}
+              ideas={
+                d.presets.length
+                  ? [
+                      msg('Survival for me and five friends with homes, claims and a shop'),
+                      msg('The newest Paper version with voice chat and a small lobby'),
+                      msg('Fabric with performance mods and a hard, large world'),
+                    ]
+                  : [
+                      msg('Let Bedrock players join and add voice chat'),
+                      msg('Ranks for admins, builders and players with colored prefixes'),
+                    ]
+              }
+            >
+              <Button size="sm" variant="ghost" aria-expanded={byHand} onClick={() => setByHand(!byHand)}>
+                {t('Choose it yourself')}
+              </Button>
+            </SetupPrompt>
+          )}
+          {(!helper || byHand) && d.presets.length > 0 && (
             <section>
               <h2 className="mb-1">{t('Ready-made servers')}</h2>
               <p className="mb-3 text-dim">
@@ -108,22 +136,24 @@ export function Setups() {
               </div>
             </section>
           )}
-          <section>
-            <h2 className="mb-1">{t('Features')}</h2>
-            <p className="mb-3 text-dim">
-              {t('Airlink tests the result and undoes everything if something does not work.')}
-            </p>
-            <div className={grid}>
-              {d.setups
-                .filter((x) => x.available)
-                .map((x) => {
-                  const [icon, name, what] = text[x.id]!
-                  return card(icon, name, what, x.installed && <Badge tone="ok">{t('Set up')}</Badge>, () =>
-                    setOpen(x.id),
-                  )
-                })}
-            </div>
-          </section>
+          {(!helper || byHand) && (
+            <section>
+              <h2 className="mb-1">{t('Features')}</h2>
+              <p className="mb-3 text-dim">
+                {t('Airlink tests the result and undoes everything if something does not work.')}
+              </p>
+              <div className={grid}>
+                {d.setups
+                  .filter((x) => x.available)
+                  .map((x) => {
+                    const [icon, name, what] = text[x.id]!
+                    return card(icon, name, what, x.installed && <Badge tone="ok">{t('Set up')}</Badge>, () =>
+                      setOpen(x.id),
+                    )
+                  })}
+              </div>
+            </section>
+          )}
           {kind && <ServerKind p={kind} d={d} icons={icons} onClose={() => setKind(null)} />}
           {open && <Setup id={open} d={d} onClose={() => setOpen(null)} />}
         </div>

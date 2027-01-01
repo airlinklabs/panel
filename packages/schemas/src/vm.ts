@@ -58,6 +58,8 @@ export const vmLimits = z.object({
   images: z.array(z.uuid()).max(500).nullable().default(null),
   /** Whether the owner may allow outgoing mail, see `blockMail`. */
   mail: z.boolean().default(true),
+  /** Whether the assistant may work on this machine for its owner. */
+  assistant: z.boolean().default(true),
 })
 export const vmBackupPlan = z.object({
   every: z.enum(['never', 'day', 'week']).default('never'),

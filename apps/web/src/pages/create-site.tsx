@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
+import { CreatePrompt } from '../app/ask.tsx'
 import {
   FeatureFields,
   type Features,
@@ -35,6 +36,7 @@ export function NewSite() {
         title={t('New website')}
         description={t('Runs on a node and is opened under its domain, with HTTPS.')}
       />
+      <CreatePrompt kind="website" />
       <Load q={q}>{q.data && <Create o={q.data} />}</Load>
     </>
   )

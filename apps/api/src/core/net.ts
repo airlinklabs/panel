@@ -26,6 +26,9 @@ export interface SafeOptions {
   maxBytes?: number
   redirects?: number
   allowPrivate?: boolean
+  signal?: AbortSignal
+  /** Gets a successful answer piece by piece. Its body is empty then. */
+  onData?: (chunk: Buffer) => void
 }
 
 /**
@@ -53,6 +56,7 @@ export function safeFetch(url: string, o: SafeOptions = {}): Promise<SafeRespons
         headers: { 'user-agent': 'Airlink', ...o.headers },
         timeout: idle,
         agent: false,
+        ...(o.signal ? { signal: o.signal } : {}),
         lookup: (h, opts, cb) =>
           lookup(h, { ...opts, all: true }, (e, list) => {
             if (e) return cb(e, '', 0)
@@ -88,6 +92,7 @@ export function safeFetch(url: string, o: SafeOptions = {}): Promise<SafeRespons
         res.on('data', (c: Buffer) => {
           n += c.length
           if (n > max) req.destroy(new Error('response_too_large'))
+          else if (o.onData && res.statusCode! < 300) o.onData(c)
           else chunks.push(c)
         })
         res.on('end', () => {

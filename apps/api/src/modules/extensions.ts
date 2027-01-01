@@ -562,6 +562,7 @@ export default function extensions(app: FastifyInstance) {
         if (!r) throw notFound('route')
         const a = req.actor
         rateLimit(`plugin:${a?.userId ?? req.ip}`, (await getSetting('limits')).plugins, reply)
+        if (a?.assistant?.only && method !== 'GET') throw new ApiError(403, 'assistant_not_here')
         if (r.access !== 'public') {
           if (!a) throw new ApiError(401, 'unauthenticated')
           if (req.firstPassword) throw new ApiError(403, 'password_change_required')

@@ -404,6 +404,7 @@ export function FeatureFields({
               ['server.network.read', t('Network')],
               ['server.users.read', t('People')],
               ['server.activity.read', t('Activity')],
+              ['server.assistant.use', t('Assistant')],
               ['server.git.read', t('Git')],
               ['server.settings.update', t('Name and settings')],
               ['server.settings.reinstall', t('Install again')],

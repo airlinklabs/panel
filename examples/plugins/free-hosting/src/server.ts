@@ -242,6 +242,15 @@ export default definePlugin({
     const count = async (where: string) =>
       (await q<{ n: number }>(`select count(*)::int n from servers where not trashed and ${where}`))[0]!.n
     let config: Config = { ...defaults, ...joined(await ctx.kv.get('config')) }
+    const assistant = await ctx.api('GET', '/assistant').then(
+      () => true,
+      (e: any) => e.code !== 'not_found',
+    )
+    const fresh = assistant && !(await ctx.kv.get('assistant'))
+    if (fresh && !config.off.includes('assistant')) {
+      config.off = [...config.off, 'assistant']
+      await ctx.kv.set('config', config)
+    }
     config.sections = sections(config.sections)
 
     /** Own pictures of eggs as data addresses, by egg. */
@@ -311,7 +320,7 @@ export default definePlugin({
         allocations: config.allocations,
         subdomains: 0,
         locked: Object.entries(features)
-          .filter(([k]) => config.off.includes(k))
+          .filter(([k]) => config.off.includes(k) && (k !== 'assistant' || assistant))
           .map(([, right]) => right as string),
       },
     })
@@ -495,12 +504,19 @@ export default definePlugin({
       often,
       created,
       block: () => config.block,
+      assistant,
+      fresh,
       changed: () => {
         page = null
       },
     }
     const web = await sites(host)
     const machines = await vms(host)
+    if (fresh) {
+      // Later choices of the administrator stay.
+      await ctx.kv.set('assistant', true)
+      void change({ featureLimits: { locked: allowed().featureLimits.locked } })
+    }
 
     ctx.guard('server.start', (i) =>
       alone(async () => {
@@ -947,16 +963,21 @@ export default definePlugin({
       page = null
       return null
     })
-    ctx.route('GET', '/mine', { access: 'user' }, async (req) => {
-      const list = await mine(req.user!.id)
-      return {
-        info: await info(),
-        ...(await web.mine(req.user!.id)),
-        ...(await machines.mine(req.user!.id)),
-        servers: await Promise.all(list.map(show)),
-        deleted: list.length < config.perUser ? ((await gone(req.user!.id))?.name ?? null) : null,
-      }
-    })
+    ctx.route(
+      'GET',
+      '/mine',
+      { access: 'user', summary: 'Free hosting: the free servers of this person' },
+      async (req) => {
+        const list = await mine(req.user!.id)
+        return {
+          info: await info(),
+          ...(await web.mine(req.user!.id)),
+          ...(await machines.mine(req.user!.id)),
+          servers: await Promise.all(list.map(show)),
+          deleted: list.length < config.perUser ? ((await gone(req.user!.id))?.name ?? null) : null,
+        }
+      },
+    )
     ctx.route('GET', '/servers/:serverId', { access: { server: true } }, async (req) => {
       const r = await row(req.params.serverId!)
       const o = r
@@ -1044,32 +1065,42 @@ export default definePlugin({
         creating.delete(u.id)
       }
     })
-    ctx.route('POST', '/mine/:id/start', { access: 'user' }, async (req) => {
-      const r = await own(req)
-      if (!r) return no(req, 'none')
-      if (r.blocked) return no(req, 'blocked')
-      await ctx.kv.set(`locale:${r.user_id}`, req.user!.locale)
-      const s = await ctx.api('GET', `/servers/${r.server_id}`)
-      if (s.status === 'stopping') return no(req, 'stopping')
-      if (await alone(async () => ask((await row(r.server_id))!)))
-        await ctx.api('POST', `/servers/${r.server_id}/power/start`).catch(async (e) => {
-          if (e.code === 'already_running') return
-          // Nothing runs, so the place goes back at once. Installing takes a moment: it waits in the queue.
-          await free(r.server_id)
-          if (e.code !== 'server_installing') throw e
-          retry.set(r.server_id, Date.now() + 10_000)
-          await wait(r.server_id)
-          setTimeout(() => void alone(next).catch(() => {}), 11_000)
-        })
-      page = null
-      return show((await row(r.server_id))!)
-    })
-    ctx.route('POST', '/mine/:id/leave', { access: 'user' }, async (req) => {
-      const r = await own(req)
-      if (r?.place === 'waiting') await alone(() => free(r.server_id))
-      page = null
-      return null
-    })
+    ctx.route(
+      'POST',
+      '/mine/:id/start',
+      { access: 'user', summary: 'Free hosting: start a free server, or wait in the queue for a place' },
+      async (req) => {
+        const r = await own(req)
+        if (!r) return no(req, 'none')
+        if (r.blocked) return no(req, 'blocked')
+        await ctx.kv.set(`locale:${r.user_id}`, req.user!.locale)
+        const s = await ctx.api('GET', `/servers/${r.server_id}`)
+        if (s.status === 'stopping') return no(req, 'stopping')
+        if (await alone(async () => ask((await row(r.server_id))!)))
+          await ctx.api('POST', `/servers/${r.server_id}/power/start`).catch(async (e) => {
+            if (e.code === 'already_running') return
+            // Nothing runs, so the place goes back at once. Installing takes a moment: it waits in the queue.
+            await free(r.server_id)
+            if (e.code !== 'server_installing') throw e
+            retry.set(r.server_id, Date.now() + 10_000)
+            await wait(r.server_id)
+            setTimeout(() => void alone(next).catch(() => {}), 11_000)
+          })
+        page = null
+        return show((await row(r.server_id))!)
+      },
+    )
+    ctx.route(
+      'POST',
+      '/mine/:id/leave',
+      { access: 'user', summary: 'Free hosting: leave the queue' },
+      async (req) => {
+        const r = await own(req)
+        if (r?.place === 'waiting') await alone(() => free(r.server_id))
+        page = null
+        return null
+      },
+    )
     ctx.route('DELETE', '/mine/:id', { access: 'user' }, async (req) => {
       const r = await own(req)
       if (!r) return no(req, 'none')
@@ -1082,93 +1113,106 @@ export default definePlugin({
     })
 
     // ── Administration ────────────────────────────────────────────────────
-    ctx.route('GET', '/admin', { access: 'admin' }, async () => {
-      const [images, all] = await Promise.all([ctx.api('GET', '/admin/images'), nodes()])
-      return {
-        config,
-        pictures: Object.fromEntries(Object.entries(pictures).map(([id, p]) => [id, p.version])),
-        images: images.map((i: any) => ({
-          id: i.id,
-          name: i.name,
-          description: i.description,
-          features: i.features,
-        })),
-        nodes: all.map((n) => ({ id: n.id, name: n.name, memory: n.memory })),
-        places: await info(),
-        servers: await q(
-          "select server_id, username, name, place, waiting_since, on_since, empty_since, stopped, blocked, created_at from servers where not trashed order by (place = 'on') desc, (place = 'waiting') desc, waiting_since, created_at desc limit 500",
-        ),
-        findings: await q(
-          "select id::text, type, server_id, server_name, username, kind, detail, blocked, state, created_at from events order by (state = 'open') desc, id desc limit 200",
-        ),
-      }
-    })
-    ctx.route('PUT', '/admin/config', { access: 'admin' }, async (req) => {
-      const c = { ...config } as Record<string, any>
-      for (const [k, v] of Object.entries(req.body ?? {})) {
-        const r = ranges[k as keyof typeof ranges]
-        if (r) {
-          const n = Math.round(Number(v))
-          if (!Number.isFinite(n) || n < r[0] || n > r[1])
-            return { status: 422, body: { code: 'invalid_setting', params: { key: k } } }
-          c[k] = n
-        } else if (k === 'images') c[k] = (Array.isArray(v) ? v : []).map(String).slice(0, 200)
-        else if (k === 'off')
-          c[k] = (Array.isArray(v) ? v : []).filter((x) => x in features || tools.includes(x))
-        else if (k === 'looks')
-          c[k] = Object.fromEntries(
-            Object.entries(v && typeof v === 'object' ? (v as Record<string, any>) : {})
-              .slice(0, 200)
-              .map(([id, l]) => [
-                id,
-                {
-                  name: String(l?.name ?? '')
-                    .trim()
-                    .slice(0, 100),
-                  description: String(l?.description ?? '')
-                    .trim()
-                    .slice(0, 1000),
-                  category: str(l?.category, 40),
-                  whole: !!l?.whole,
-                },
-              ]),
-          )
-        else if (k === 'steps')
-          c[k] = list(v, 12)
-            .map((x) => str(x, 500))
-            .filter(Boolean)
-        else if (k === 'categories')
-          c[k] = list(v, 50)
-            .map((x) => ({ id: str(x?.id, 40), name: str(x?.name, 60) }))
-            .filter((x) => x.id && x.name)
-        else if (k === 'sections') c[k] = sections(v)
-        else if (k === 'nodes')
-          c[k] =
-            v && typeof v === 'object'
-              ? Object.fromEntries(
-                  Object.entries(v)
-                    .slice(0, 500)
-                    .map(([id, n]) => [id, Math.min(1000, Math.max(0, Math.round(Number(n)) || 0))])
-                    .filter(([, n]) => n),
-                )
-              : null
-        else if (k in defaults)
-          c[k] = typeof defaults[k as keyof Config] === 'boolean' ? !!v : String(v).slice(0, 5000)
-      }
-      const hidden = (x: string[]) => [...x].sort().join()
-      const before = hidden(config.off)
-      config = c as Config
-      await ctx.kv.set('config', config)
-      // Hiding something is for all servers. Sizes change only when asked.
-      if (before !== hidden(config.off))
-        await change({ featureLimits: { locked: allowed().featureLimits.locked } })
-      page = null
-      known = null
-      eggs.clear()
-      await alone(next)
-      await alone(nextOther)
-      return config
-    })
+    ctx.route(
+      'GET',
+      '/admin',
+      { access: 'admin', summary: 'Free hosting: settings, free servers, the queue and findings' },
+      async () => {
+        const [images, all] = await Promise.all([ctx.api('GET', '/admin/images'), nodes()])
+        return {
+          config,
+          pictures: Object.fromEntries(Object.entries(pictures).map(([id, p]) => [id, p.version])),
+          images: images.map((i: any) => ({
+            id: i.id,
+            name: i.name,
+            description: i.description,
+            features: i.features,
+          })),
+          nodes: all.map((n) => ({ id: n.id, name: n.name, memory: n.memory })),
+          places: await info(),
+          servers: await q(
+            "select server_id, username, name, place, waiting_since, on_since, empty_since, stopped, blocked, created_at from servers where not trashed order by (place = 'on') desc, (place = 'waiting') desc, waiting_since, created_at desc limit 500",
+          ),
+          findings: await q(
+            "select id::text, type, server_id, server_name, username, kind, detail, blocked, state, created_at from events order by (state = 'open') desc, id desc limit 200",
+          ),
+        }
+      },
+    )
+    ctx.route(
+      'PUT',
+      '/admin/config',
+      {
+        access: 'admin',
+        summary: 'Free hosting: change settings of free servers, with the fields of GET /admin',
+      },
+      async (req) => {
+        const c = { ...config } as Record<string, any>
+        for (const [k, v] of Object.entries(req.body ?? {})) {
+          const r = ranges[k as keyof typeof ranges]
+          if (r) {
+            const n = Math.round(Number(v))
+            if (!Number.isFinite(n) || n < r[0] || n > r[1])
+              return { status: 422, body: { code: 'invalid_setting', params: { key: k } } }
+            c[k] = n
+          } else if (k === 'images') c[k] = (Array.isArray(v) ? v : []).map(String).slice(0, 200)
+          else if (k === 'off')
+            c[k] = (Array.isArray(v) ? v : []).filter((x) => x in features || tools.includes(x))
+          else if (k === 'looks')
+            c[k] = Object.fromEntries(
+              Object.entries(v && typeof v === 'object' ? (v as Record<string, any>) : {})
+                .slice(0, 200)
+                .map(([id, l]) => [
+                  id,
+                  {
+                    name: String(l?.name ?? '')
+                      .trim()
+                      .slice(0, 100),
+                    description: String(l?.description ?? '')
+                      .trim()
+                      .slice(0, 1000),
+                    category: str(l?.category, 40),
+                    whole: !!l?.whole,
+                  },
+                ]),
+            )
+          else if (k === 'steps')
+            c[k] = list(v, 12)
+              .map((x) => str(x, 500))
+              .filter(Boolean)
+          else if (k === 'categories')
+            c[k] = list(v, 50)
+              .map((x) => ({ id: str(x?.id, 40), name: str(x?.name, 60) }))
+              .filter((x) => x.id && x.name)
+          else if (k === 'sections') c[k] = sections(v)
+          else if (k === 'nodes')
+            c[k] =
+              v && typeof v === 'object'
+                ? Object.fromEntries(
+                    Object.entries(v)
+                      .slice(0, 500)
+                      .map(([id, n]) => [id, Math.min(1000, Math.max(0, Math.round(Number(n)) || 0))])
+                      .filter(([, n]) => n),
+                  )
+                : null
+          else if (k in defaults)
+            c[k] = typeof defaults[k as keyof Config] === 'boolean' ? !!v : String(v).slice(0, 5000)
+        }
+        const hidden = (x: string[]) => [...x].sort().join()
+        const before = hidden(config.off)
+        config = c as Config
+        await ctx.kv.set('config', config)
+        // Hiding something is for all servers. Sizes change only when asked.
+        if (before !== hidden(config.off))
+          await change({ featureLimits: { locked: allowed().featureLimits.locked } })
+        page = null
+        known = null
+        eggs.clear()
+        await alone(next)
+        await alone(nextOther)
+        return config
+      },
+    )
     ctx.route('PUT', '/admin/pictures/:id', { access: 'admin' }, async (req) => {
       const id = req.params.id!
       const data = req.body?.data
@@ -1191,14 +1235,24 @@ export default definePlugin({
       page = null
       return null
     })
-    ctx.route('POST', '/admin/apply', { access: 'admin' }, () => change(build()))
-    ctx.route('POST', '/admin/servers/:id/stop', { access: 'admin' }, async (req) => {
-      const r = await row(req.params.id!)
-      if (!r) return { status: 404, body: { code: 'not_found' } }
-      if (r.place === 'on') await finish(r, 'admin')
-      else await alone(() => free(r.server_id))
-      return null
-    })
+    ctx.route(
+      'POST',
+      '/admin/apply',
+      { access: 'admin', summary: 'Free hosting: give all free servers the configured size' },
+      () => change(build()),
+    )
+    ctx.route(
+      'POST',
+      '/admin/servers/:id/stop',
+      { access: 'admin', summary: 'Free hosting: stop a free server and free its place' },
+      async (req) => {
+        const r = await row(req.params.id!)
+        if (!r) return { status: 404, body: { code: 'not_found' } }
+        if (r.place === 'on') await finish(r, 'admin')
+        else await alone(() => free(r.server_id))
+        return null
+      },
+    )
     ctx.route('POST', '/admin/findings/:id', { access: 'admin' }, async (req) => {
       const allow = req.body?.allow === true
       const [f] = await q<{ server_id: string; type: string }>(

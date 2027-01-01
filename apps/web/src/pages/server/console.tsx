@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { AskButton } from '../../app/ask.tsx'
 import { TrafficNote } from '../../app/inputs.tsx'
 import { Slot } from '../../app/plugins.tsx'
 import { isOn } from '../../app/servers.tsx'
@@ -164,26 +165,31 @@ export default function Console({ full }: { full?: boolean }) {
           kind="bad"
           title={t(cause.title, cause.params)}
           actions={
-            cause.page && (
-              <Link to={`/servers/${s.shortId}/${cause.page}` as string} className="link">
-                {
+            <>
+              <AskButton text={t('This server crashed. Find out why and fix it.')}>
+                {t('Fix it with the assistant')}
+              </AskButton>
+              {cause.page && (
+                <Link to={`/servers/${s.shortId}/${cause.page}` as string} className="link">
                   {
-                    startup: t('Open startup'),
-                    files: t('Open files'),
-                    content: t('Open plugins and mods'),
-                    network: t('Open network'),
-                    worlds: t('Open worlds'),
-                  }[cause.page]
-                }
-              </Link>
-            )
+                    {
+                      startup: t('Open startup'),
+                      files: t('Open files'),
+                      content: t('Open plugins and mods'),
+                      network: t('Open network'),
+                      worlds: t('Open worlds'),
+                    }[cause.page]
+                  }
+                </Link>
+              )}
+            </>
           }
         >
           {t(cause.help, cause.params)}
         </Note>
       )}
       {!full && (
-        <div className="grid grid-cols-5 gap-3 max-lg:grid-cols-3 max-sm:grid-cols-2">
+        <div className="grid grid-cols-5 gap-3 max-2xl:in-data-assistant:grid-cols-3 max-lg:grid-cols-3 max-sm:grid-cols-2">
           {tiles.map(([label, value, sub, data, max]) => (
             <div key={label} className="panel min-w-0 px-4 py-3">
               <p className="text-sm text-dim">{label}</p>

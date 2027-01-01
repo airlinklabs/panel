@@ -25,6 +25,14 @@ const texts: Record<string, [string, string?]> = {
   security: [msg('Security notice'), '{message}'],
   announcement: ['{title}', '{body}'],
   'mcp.approval': [msg('{action}: approval needed'), msg('An AI client wants to do this on {server}.')],
+  'assistant.repair': [
+    msg('{server}: the assistant looked at the crash'),
+    msg('Read what was wrong and what it did.'),
+  ],
+  'assistant.approval': [
+    msg('{server}: the assistant needs your decision'),
+    msg('It found a way to repair the server and waits for you.'),
+  ],
   'panel.update': [
     msg('Airlink {version} is available'),
     msg('Read the notes and install it when it suits you.'),
@@ -52,6 +60,8 @@ export const kindNames: Record<string, string> = {
   'alert.resolved': msg('Alert ended'),
   'scan.finding': msg('Suspicious file'),
   'mcp.approval': msg('AI client asks for approval'),
+  'assistant.repair': msg('Assistant looked at a crash'),
+  'assistant.approval': msg('Assistant waits for a decision'),
   'panel.update': msg('Panel update'),
   'node.update.failed': msg('Node update failed'),
   'panel.backup.failed': msg('Panel backup failed'),

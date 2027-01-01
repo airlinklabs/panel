@@ -1,6 +1,7 @@
 import { Link, Navigate, useNavigate } from '@tanstack/react-router'
 import { ArrowRightLeft, Ban, CircleCheck, ExternalLink, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { CreatePrompt } from '../app/ask.tsx'
 import {
   GiB,
   NumberInput,
@@ -501,6 +502,9 @@ export function NewVm() {
   return (
     <>
       <PageHeader title={t('Create machine')} description={<Experimental />} />
+      <div className="max-w-4xl">
+        <CreatePrompt kind="vm" />
+      </div>
       <Form
         className="max-w-4xl"
         submit={t('Create machine')}

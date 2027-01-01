@@ -40,7 +40,7 @@ interface Running {
   pool: pg.Pool | null
   seq: number
   waiting: Map<number, { ok(v: any): void; no(e: Error): void; timer: NodeJS.Timeout }>
-  routes: { method: string; path: string; access: Access }[]
+  routes: { method: string; path: string; access: Access; summary?: string; input?: object }[]
   events: Set<string>
   off: (() => void)[]
   stopping: boolean
@@ -49,6 +49,14 @@ interface Running {
 const running = new Map<string, Running>()
 const crashes = new Map<string, number[]>()
 export const isRunning = (id: string) => running.has(id)
+/** What running plugins offer, for the assistant. */
+export const described = () =>
+  [...running].map(([id, r]) => ({
+    id,
+    name: r.manifest.name,
+    description: r.manifest.description,
+    routes: r.routes,
+  }))
 const role = (id: string) =>
   `plugin_${id.replace(/[^a-z0-9]/g, '_')}`.slice(0, 50) + `_${sha256(id).toString('hex').slice(0, 6)}`
 
@@ -420,11 +428,21 @@ export async function start(id: string): Promise<void> {
   }
   await db.updateTable('plugins').set({ failures: 0, disabled_reason: null }).where('id', '=', id).execute()
 }
-function register(r: Running, m: { kind: string; key: string; access?: Access }) {
+function register(
+  r: Running,
+  m: { kind: string; key: string; access?: Access; summary?: unknown; input?: unknown },
+) {
   const id = r.manifest.id
   if (m.kind === 'route') {
     const [method, path] = m.key.split(' ') as [string, string]
-    r.routes.push({ method, path, access: m.access ?? 'user' })
+    const input = m.input && typeof m.input === 'object' && JSON.stringify(m.input).length < 20_000
+    r.routes.push({
+      method,
+      path,
+      access: m.access ?? 'user',
+      ...(typeof m.summary === 'string' ? { summary: m.summary.slice(0, 300) } : {}),
+      ...(input ? { input: m.input as object } : {}),
+    })
   }
   if (m.kind === 'action' && r.manifest.actions.some((a) => a.name === m.key)) {
     const k = `${id}:${m.key}`

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import account from './account.ts'
+import assistant from './assistant.ts'
 import audit from './audit.ts'
 import auth from './auth.ts'
 import automations from './automations.ts'
@@ -33,6 +34,7 @@ import support from './support.ts'
 import system from './system.ts'
 import tunnels from './tunnels.ts'
 import './traffic.ts'
+import versions from './versions.ts'
 import vmAdmin from './vm/admin.ts'
 import vms from './vm/machines.ts'
 import webhooks from './webhooks.ts'
@@ -54,6 +56,7 @@ export const modules: ((app: FastifyInstance) => void | Promise<void>)[] = [
   files,
   desktop,
   backups,
+  versions,
   databases,
   infra,
   settings,
@@ -68,6 +71,7 @@ export const modules: ((app: FastifyInstance) => void | Promise<void>)[] = [
   extensions,
   minecraft,
   mcp,
+  assistant,
   migrate,
   system,
   nodeBackups,

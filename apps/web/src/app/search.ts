@@ -38,6 +38,7 @@ export const pageWords: Record<string, string> = {
   '/admin/security': 'login password registration 2fa oauth anmeldung passwort sicherheit',
   '/admin/settings/look': 'design logo color theme branding aussehen farbe',
   '/admin/settings/servers': 'self service minecraft limits',
+  '/admin/settings/assistant': 'ai ki model key openai chat crash modell schlüssel absturz',
   '/admin/settings/mail': 'smtp discord push benachrichtigung',
   '/admin/backup-targets': 's3 sftp storage sicherung speicher ziel',
   '/admin/database-hosts': 'mysql mariadb postgres redis datenbank',
@@ -174,6 +175,8 @@ export const places: Place[] = [
     on: 'server',
     need: 'server.settings.update',
   }),
+  p(`${S}/assistant`, msg('Models'), 'ai ki openai api key llm chat assistant assistent modell schluessel'),
+  p(`${S}/assistant`, msg('What it may do'), 'ai ki assistant repair crash limit assistent reparatur'),
   p('~/settings', msg('Sleep when empty'), 'hibernate idle stop schlafen leer', {
     on: 'server',
     minecraft: true,

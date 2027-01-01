@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { audit } from '../core/audit.ts'
 import { notFound } from '../core/errors.ts'
 import { iso, page, pageQuery, paginate, router } from '../core/http.ts'
-import { cancel, getJob, type JobRow, retry, view } from '../core/jobs.ts'
+import { cancel, detachedTypes, getJob, type JobRow, retry, view } from '../core/jobs.ts'
 import { type Actor, canAdmin, serverAccess } from '../core/policy.ts'
 import { db } from '../db/index.ts'
 
@@ -59,6 +59,8 @@ export default function jobs(app: FastifyInstance) {
         b = b.where('server_id', '=', q.serverId)
       } else if (!(q.all && canAdmin(actor, 'admin.overview.read')))
         b = b.where('actor_id', '=', actor.userId)
+      const quiet = detachedTypes()
+      if (quiet.length) b = b.where('type', 'not in', quiet)
       if (q.active) b = b.where('status', 'in', ['queued', 'waiting', 'running', 'cancelling'])
       if (q.cursor) b = b.where('id', '<', q.cursor)
       const rows = await b
