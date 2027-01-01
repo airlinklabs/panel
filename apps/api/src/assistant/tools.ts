@@ -29,13 +29,17 @@ export interface Tool<S extends z.ZodObject = any> {
   saves?: (i: z.output<S>) => string | null
   /** Where the text comes from, when people outside wrote it. */
   untrusted?: string
+  /** Characters that the model gets at most. */
+  max?: number
   run(i: z.output<S>, c: Ctx): Promise<unknown>
 }
 const tool = <S extends z.ZodObject>(t: Tool<S>) => t as Tool
 /** For the model: what went wrong, with the code it can look up. */
 export class ToolError extends Error {}
 
-const MAX = 40_000
+/** Characters of one result. Every request sends all results again, so long ones are paid many times. */
+const MAX = 24_000
+const MAX_API = 12_000
 const q = (o: Record<string, unknown>) => {
   const p = new URLSearchParams()
   for (const [k, v] of Object.entries(o))
@@ -113,6 +117,14 @@ async function follow(c: Ctx, id: string, seconds: number) {
 }
 const started = async (c: Ctx, r: { body: any }, seconds = 240) =>
   r.body?.jobId ? follow(c, r.body.jobId, seconds) : (r.body ?? { ok: true })
+async function listing(c: Ctx, id: string, path: string, most: number): Promise<string> {
+  const all: any[] = (await get(c, `/servers/${id}/files${q({ path })}`)).entries
+  const text = all
+    .slice(0, most)
+    .map((e) => (e.kind === 'dir' ? `${e.name}/` : `${e.name} (${e.size} bytes)`))
+    .join('\n')
+  return `${text || '(empty)'}${all.length > most ? `\n[${all.length - most} more: use search_files]` : ''}`
+}
 const plain = (l: any) => String(l.x ?? '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
 const lines = async (c: Ctx, id: string, n: number): Promise<any[]> =>
   (await get(c, `/servers/${id}/console/log?lines=${n}`)).lines
@@ -120,8 +132,8 @@ const lines = async (c: Ctx, id: string, n: number): Promise<any[]> =>
 const server = z
   .string()
   .regex(/^([0-9a-f]{8}|[0-9a-f-]{36})$/i)
-  .describe('Id of the server or website')
-const path = z.string().min(1).max(4096).describe('Path relative to the folder of the server')
+  .describe('Id')
+const path = z.string().min(1).max(4096)
 const S = (id: string) => `/servers/${id}`
 const isEula = (p: string) => /(^|\/)eula\.txt$/i.test(p)
 async function nodeCalled(c: Ctx, name: string) {
@@ -192,26 +204,40 @@ export const tools: Record<string, Tool> = {
         c,
         `/servers${q({ ...rest, scope: i.scope ?? (node ? 'all' : 'mine'), nodeId, limit: 50 })}`,
       )
-      return { items: r.items.map(brief), nextCursor: r.nextCursor }
+      return { nextCursor: r.nextCursor, items: r.items.map(brief) }
     },
   }),
   get_server: tool({
     description:
-      'Details of one server or website: state, limits, features, the permissions this person has on it, and startup settings.',
+      'Everything about one server or website at once: state, limits, features, permissions, startup settings, files in its main folder and the newest console lines. Start here.',
+    untrusted: 'server',
     input: z.object({ server }),
     async run(i, c) {
       const s = await get(c, S(i.server))
-      const start = s.permissions.includes('server.startup.read')
-        ? (await callApi(c.actor, 'GET', `${S(i.server)}/startup`)).body
-        : undefined
-      return { ...s, prefs: undefined, background: undefined, ownBackground: undefined, startup: start }
+      const may = (p: ServerPermission) => s.permissions.includes(p)
+      const [start, files, log] = await Promise.all([
+        may('server.startup.read')
+          ? callApi(c.actor, 'GET', `${S(i.server)}/startup`).then((r) => r.body)
+          : undefined,
+        may('server.files.read') ? listing(c, i.server, '', 60).catch(() => undefined) : undefined,
+        may('server.console.read') ? lines(c, i.server, 30).catch(() => []) : [],
+      ])
+      return {
+        ...s,
+        prefs: undefined,
+        background: undefined,
+        ownBackground: undefined,
+        startup: start,
+        files,
+        console: log.length ? log.map(plain).join('\n').slice(-4000) : undefined,
+      }
     },
   }),
   read_console: tool({
     description: 'The newest lines of the console.',
     needs: 'server.console.read',
     untrusted: 'console',
-    input: z.object({ server, lines: z.number().int().min(1).max(1000).default(150) }),
+    input: z.object({ server, lines: z.number().int().min(1).max(1000).default(80) }),
     run: async (i, c) => (await lines(c, i.server, i.lines)).map(plain).join('\n') || '(empty)',
   }),
   list_files: tool({
@@ -219,21 +245,18 @@ export const tools: Record<string, Tool> = {
     needs: 'server.files.read',
     untrusted: 'file names',
     input: z.object({ server, path: z.string().max(4096).default('') }),
-    run: async (i, c) =>
-      (await get(c, `${S(i.server)}/files${q({ path: i.path })}`)).entries
-        .slice(0, 500)
-        .map((e: any) => `${e.kind === 'dir' ? `${e.name}/` : `${e.name} (${e.size} bytes)`}`)
-        .join('\n') || '(empty)',
+    run: (i, c) => listing(c, i.server, i.path, 300),
   }),
   read_file: tool({
-    description: 'Reads a text file, or some lines of a long one.',
+    description:
+      'Reads a text file, or some lines of it. Find the place in long files with search_files first.',
     needs: 'server.files.read',
     untrusted: 'file',
     input: z.object({
       server,
       path,
       from: z.number().int().min(1).default(1).describe('First line'),
-      lines: z.number().int().min(1).max(5000).default(1500),
+      lines: z.number().int().min(1).max(5000).default(400),
     }),
     async run(i, c) {
       const { text } = await request(c, 'GET', `${S(i.server)}/files/content${q({ path: i.path })}`)
@@ -260,7 +283,7 @@ export const tools: Record<string, Tool> = {
   }),
   write_file: tool({
     description:
-      'Creates a text file or replaces all of it. Folders are created as needed. The earlier version is kept in the version history. Use edit_file for small changes.',
+      'Creates a text file, with its folders, or replaces all of it. Use edit_file for small changes.',
     needs: 'server.files.write',
     changes: true,
     sensitive: (i) => isEula(i.path),
@@ -356,8 +379,7 @@ export const tools: Record<string, Tool> = {
     },
   }),
   wait_for_job: tool({
-    description:
-      'Waits for a background job, such as an installation or a backup, and returns how it ended. Use it for every `jobId` you get.',
+    description: 'Waits for a background job and returns how it ended.',
     input: z.object({ job: z.uuid(), seconds: z.number().int().min(1).max(600).default(300) }),
     run: (i, c) => follow(c, i.job, i.seconds),
   }),
@@ -732,7 +754,7 @@ export const tools: Record<string, Tool> = {
   }),
   show_progress: tool({
     description:
-      'Shows the person a checklist of your work. Use it for tasks with several steps. Call it again with all steps whenever one is finished or begins, together with the next tool. One step is active at a time. At the end all are done, or open if they did not work.',
+      'Shows the person a checklist. Only for changing or building something in three or more steps, never for looking things up. Call it again with all steps when one is finished, always together with the next tool. One step is active at a time. At the end all are done, or open if they did not work.',
     input: z.object({
       steps: z
         .array(z.object({ text: z.string().min(1).max(80), state: z.enum(['done', 'active', 'open']) }))
@@ -743,14 +765,14 @@ export const tools: Record<string, Tool> = {
   }),
   show_server: tool({
     description:
-      'Shows the person a card with the state and the address of a server or website and buttons to copy and open it. Use it once at the end when something new is ready to use, instead of writing the address.',
+      'Shows the person a card with state and address. Use it once at the end when something new is ready, instead of writing the address.',
     input: z.object({ server }),
     run: async (i, c) => brief(await get(c, S(i.server))),
   }),
 
   find_actions: tool({
     description:
-      'Searches everything else the panel can do: backups, databases, automations, network, domains, websites, virtual machines, players, worlds, people, nodes, eggs, settings, tickets, add-ons and more. Returns operations for call_api with their fields. Search in English with a few words, for example "create backup" or "vm firewall".',
+      'Searches everything else the panel can do, such as backups, databases, automations, network, domains, machines, players, worlds, people, nodes, settings, tickets and add-ons. Returns operations for call_api with their fields. Search in English with the thing and the action, for example "create backup" or "vm firewall".',
     input: z.object({ query: z.string().min(2).max(200) }),
     async run(i, c) {
       const l = search(c.actor, i.query)
@@ -758,14 +780,14 @@ export const tools: Record<string, Tool> = {
       return l
         .map((o, n) => {
           const b = bodies[`${o.method} ${o.path}`]
-          return `${describe(o, n < 7)}${b && n < 7 ? `\n  body ${b}` : ''}`
+          return `${describe(o, n < 5)}${b && n < 5 ? `\n  body ${b}` : ''}`
         })
         .join('\n')
     },
   }),
   call_api: tool({
     description:
-      'Runs one operation that find_actions returned. Put real ids into the path. Sizes are bytes unless the fields say otherwise. `purpose` tells the person in their language what this does, in everyday words and without names of fields, for example "Allow a second subdomain for this server".',
+      'Runs one operation of the panel. Put real ids into the path. Sizes are bytes unless the fields say otherwise. `purpose` tells the person in their language what this does, in everyday words and without names of fields, for example "Allow a second subdomain for this server".',
     input: z.object({
       purpose: z.string().min(1).max(160),
       method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
@@ -789,7 +811,10 @@ export const tools: Record<string, Tool> = {
     },
     needs(i, c) {
       const o = operation(i, c)
-      if (!o) return 'No such operation. Search with find_actions.'
+      if (!o) {
+        const like = search(c.actor, `${i.method} ${i.path.replace(/[0-9a-f-]{8,}/gi, '')}`, 4)
+        return `No such operation.${like.length ? ` Similar ones:\n${like.map((x) => describe(x, true)).join('\n')}` : ' Search with find_actions.'}`
+      }
       if (o.policy && 'admin' in o.policy && !canAdmin(c.actor, o.policy.admin)) return help.forbidden!
       return o.policy && 'server' in o.policy && o.policy.server !== true ? o.policy.server : null
     },
@@ -798,15 +823,23 @@ export const tools: Record<string, Tool> = {
       /^\/servers\/([0-9a-f-]{8,36})\/(?:files|startup|minecraft|git|site)(?:\/|$)/i.exec(i.path)?.[1] ??
       null,
     untrusted: 'panel',
+    max: MAX_API,
     async run(i, c) {
       // The router decodes the path once more, so nothing may hide in it.
       if (/%|\.\.|\/\//.test(i.path)) throw new ToolError('Use a plain path without escapes.')
+      const o = operation(i, c)
+      const page = i.method === 'GET' && o?.query.some(([k]) => k === 'limit') ? { limit: 25 } : {}
       const r = await request(
         c,
         i.method,
-        `${i.path}${q(i.query ?? {})}`,
+        `${i.path}${q({ ...page, ...i.query })}`,
         i.method === 'GET' ? undefined : (i.body ?? {}),
-      )
+      ).catch((e) => {
+        // With the fields at hand the next try fits, without another search.
+        if (o && e instanceof ToolError && /^Error 4(00|22) /.test(e.message))
+          throw new ToolError(`${e.message}\n${describe(o, true)}`)
+        throw e
+      })
       if (r.text.includes('\0')) return 'The answer is not text.'
       if (r.body?.jobId && i.method !== 'GET')
         return { ...(scrub(r.body) as object), job: await follow(c, r.body.jobId, 20) }
@@ -815,25 +848,186 @@ export const tools: Record<string, Tool> = {
   }),
   read_docs: tool({
     description:
-      'The documentation of this panel. Without a page it lists all pages. Use it for questions about how something works.',
+      'Searches the documentation of this panel and returns the parts that fit. Use it for questions about how something works, not to find operations.',
     input: z.object({
-      page: z
-        .string()
-        .regex(/^[a-z-]{0,40}$/)
-        .default(''),
+      query: z.string().min(2).max(200).describe('A few words in English'),
     }),
     async run(i) {
-      const files = readdirSync(docs).filter((f) => f.endsWith('.md'))
-      if (!files.includes(`${i.page}.md`))
-        return files
-          .map((f) => {
-            const head = readFileSync(new URL(f, docs), 'utf8').slice(0, 600)
-            return `${f.slice(0, -3)}: ${/^description: (.*)$/m.exec(head)?.[1] ?? ''}`
-          })
-          .join('\n')
-      return readFileSync(new URL(`${i.page}.md`, docs), 'utf8')
+      const hits = passages(i.query)
+      return hits.length ? hits.join('\n\n') : 'Nothing found. Try other words.'
     },
   }),
+  recall: tool({
+    description:
+      'Searches what you looked up and wrote earlier in this chat and no longer see. Use it instead of looking up the same thing again, unless it may have changed since, such as a state or a console.',
+    untrusted: 'earlier in this chat',
+    input: z.object({
+      query: z.string().min(2).max(200).describe('Names, paths or words that were in it'),
+    }),
+    async run(i, c) {
+      const id = c.actor.assistant?.chatId
+      const before = id
+        ? await db
+            .selectFrom('ai_actions')
+            .select(['tool', 'input', 'result', 'finished_at'])
+            .where('chat_id', '=', id)
+            .where('status', '=', 'done')
+            .where('tool', 'not in', ['recall', 'more_tools', 'show_progress'])
+            .orderBy('id', 'desc')
+            .limit(300)
+            .execute()
+        : []
+      const hits = remembered(before, i.query)
+      return hits.length ? hits.join('\n\n') : 'Nothing like that was seen in this chat. Look it up.'
+    },
+  }),
+  more_tools: tool({
+    description:
+      'Gets special tools that are not in your list yet. `create`: list_eggs, create_server, create_website, create_vm, propose_plan. `minecraft`: plugins, mods, software, ready-made setups and the EULA. Ask for all you need at once. Tools for files, console and power come by themselves after get_server or list_servers.',
+    input: z.object({ groups: z.array(z.enum(['create', 'minecraft'])).min(1) }),
+    run: async () => 'You have them now.',
+  }),
+}
+
+// ── Tools that only some conversations need ───────────────────────────────
+// Every request describes all its tools to the model, so these come when they are wanted.
+export type Group = 'server' | 'work' | 'create' | 'minecraft'
+const groups: Record<Group, string[]> = {
+  server: [
+    'read_console',
+    'list_files',
+    'read_file',
+    'search_files',
+    'write_file',
+    'edit_file',
+    'delete_files',
+    'power',
+    'run_command',
+  ],
+  // To follow what was started and to show it.
+  work: ['wait_for_server', 'wait_for_job', 'show_progress', 'show_server'],
+  create: ['list_eggs', 'create_server', 'create_website', 'create_vm', 'propose_plan'],
+  minecraft: [
+    'minecraft_info',
+    'find_content',
+    'install_content',
+    'change_minecraft_software',
+    'minecraft_setup',
+    'accept_minecraft_eula',
+  ],
+}
+/** Those the model has to ask for. The others come by themselves. */
+const asked: Group[] = ['create', 'minecraft']
+/** What these actions asked for, used or will need next. */
+export function groupsOf(
+  actions: { tool: string; input: unknown; changes?: boolean }[],
+  from: Group[],
+): Group[] {
+  const has = (g: Group): boolean =>
+    from.includes(g) ||
+    actions.some(
+      (a) =>
+        groups[g].includes(a.tool) ||
+        (a.tool === 'more_tools' && !!(a.input as { groups?: string[] }).groups?.includes?.(g)),
+    ) ||
+    (g === 'server' &&
+      (has('create') || has('minecraft') || actions.some((a) => /_servers?$/.test(a.tool)))) ||
+    (g === 'work' && (has('create') || actions.some((a) => a.changes)))
+  return (Object.keys(groups) as Group[]).filter(has)
+}
+export const specsFor = (have: Group[], past = false) =>
+  allTools.filter((t) => {
+    if (t.name === 'recall') return past
+    if (t.name === 'more_tools') return !asked.every((g) => have.includes(g))
+    const g = (Object.keys(groups) as Group[]).find((x) => groups[x].includes(t.name))
+    return !g || have.includes(g)
+  })
+
+type Seen = { tool: string; input: unknown; result: string | null; finished_at: Date | null }
+/** The pieces of earlier calls that fit the words best. Newer ones win, because older ones may be out of date. */
+export function remembered(before: Seen[], query: string, room = 6000): string[] {
+  const words = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}_.-]+/u))].filter((w) => w.length > 1)
+  const PIECE = 1500
+  const found = before.flatMap((a, age) => {
+    // The marks are replaced by one around everything.
+    const text = (a.result ?? '').replace(/<\/?untrusted-[^>]*>\n?/g, '')
+    const call = JSON.stringify(a.input)
+    const named = call.toLowerCase()
+    const pieces: { a: Seen; call: string; text: string; n: number }[] = []
+    const sent = call.length > 400 ? [call] : []
+    // They overlap, so nothing is lost at a border.
+    for (const whole of [text, ...sent])
+      for (let at = 0; at === 0 || at < whole.length - 200; at += PIECE - 200) {
+        const part = whole.slice(at, at + PIECE)
+        const low = part.toLowerCase()
+        const n = words.reduce((s, w) => s + (low.includes(w) ? 2 : 0) + (named.includes(w) ? 1 : 0), 0)
+        if (n) pieces.push({ a, call: call.slice(0, 300), text: part, n: n - age / 1000 - at / 1e7 })
+      }
+    return pieces
+  })
+  const out: string[] = []
+  for (const p of found.sort((x, y) => y.n - x.n)) {
+    if (p.n < found[0]!.n * 0.5 || room < p.text.length) break
+    out.push(`[${p.a.tool} ${p.call}, ${p.a.finished_at?.toISOString().slice(0, 16) ?? ''}]\n${p.text}`)
+    room -= p.text.length
+  }
+  return out
+}
+
+// ── Documentation ─────────────────────────────────────────────────────────
+let parts: { at: string; head: string; text: string }[] | null = null
+/** The sections that fit the words best, few enough to be read at once. */
+export function passages(query: string, room = 5000): string[] {
+  parts ??= readdirSync(docs)
+    .filter((f) => f.endsWith('.md'))
+    .flatMap((f) => {
+      const all = readFileSync(new URL(f, docs), 'utf8')
+      const title = /^title: (.*)$/m.exec(all)?.[1] ?? f
+      const body = all.replace(/^---[\s\S]*?\n---\n/, '')
+      return body.split(/^(?=#{2,3} )/m).map((text) => {
+        const name = /^#+ (.*)/.exec(text)?.[1]
+        return {
+          at: `${f.slice(0, -3)}${name ? ` › ${name}` : ''}`,
+          head: `${title} ${name ?? ''}`.toLowerCase(),
+          text: text.trim(),
+        }
+      })
+    })
+    .filter((p) => p.text)
+  const words = [
+    ...new Set(
+      query
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length > 2),
+    ),
+  ].map((w) => (w.length > 4 ? w.replace(/(es|s|ing)$/, '') : w))
+  // Words that are everywhere say little.
+  const weigh = new Map(
+    words.map((w) => {
+      const n = parts!.filter((p) => p.head.includes(w) || p.text.toLowerCase().includes(w)).length
+      return [w, Math.log((parts!.length + 1) / (n + 1))]
+    }),
+  )
+  const found = parts
+    .map((p) => {
+      const text = p.text.toLowerCase()
+      const n = words.reduce(
+        (sum, w) => sum + weigh.get(w)! * ((p.head.includes(w) ? 2 : 0) + (text.includes(w) ? 1 : 0)),
+        0,
+      )
+      return { p, n }
+    })
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n)
+  const out: string[] = []
+  for (const { p, n } of found.slice(0, 4)) {
+    if (n < found[0]!.n * 0.5 || room < 300) break
+    const text = p.text.slice(0, Math.min(room, 3000))
+    out.push(`[${p.at}]\n${text}${text.length < p.text.length ? '\n[cut]' : ''}`)
+    room -= text.length
+  }
+  return out
 }
 /** Ids in a path become placeholders. Good enough to name a kind of operation. */
 function templated(p: string) {
@@ -887,17 +1081,68 @@ async function settle(c: Ctx, id: string, up: boolean, seconds: number) {
   return `State: ${status}\n${log}`
 }
 
+/** Without the rules that the panel checks anyway: they are sent with every request and hardly help a model. */
+function lean(s: any): Record<string, unknown> {
+  const { properties, items, $schema, pattern, minLength, minItems, propertyNames, ...rest } = s
+  for (const k of ['maxLength', 'maximum', 'maxItems']) if (rest[k] >= 1000) delete rest[k]
+  if (rest.minimum === 1 || rest.minimum === 0) delete rest.minimum
+  if (rest.additionalProperties === false || !Object.keys(rest.additionalProperties ?? {}).length)
+    delete rest.additionalProperties
+  if (rest.default === '' || rest.default === false) delete rest.default
+  return {
+    ...rest,
+    ...(items ? { items: lean(items) } : {}),
+    ...(properties
+      ? {
+          properties: Object.fromEntries(Object.entries(properties).map(([k, v]) => [k, lean(v)])),
+        }
+      : {}),
+  }
+}
 export const allTools = Object.entries(tools).map(([name, t]) => {
-  const { $schema: _, ...parameters } = z.toJSONSchema(t.input, { io: 'input', unrepresentable: 'any' })
+  const parameters = lean(z.toJSONSchema(t.input, { io: 'input', unrepresentable: 'any' }))
   return { name, description: t.description, parameters }
 })
 
+/**
+ * Lists of similar things as a table: names of fields once, and what all rows share only once. Empty fields are left out.
+ * That needs less than half of the tokens.
+ */
+export function compact(v: any): any {
+  if (Array.isArray(v)) {
+    const rows = v.filter((x) => x && typeof x === 'object' && !Array.isArray(x))
+    if (v.length < 3 || rows.length !== v.length) return v.map(compact)
+    const keys = [...new Set(rows.flatMap((x) => Object.keys(x)))].filter((k) =>
+      rows.some((x) => x[k] !== undefined && x[k] !== null),
+    )
+    const same: Record<string, unknown> = {}
+    const columns = keys.filter((k) => {
+      const first = JSON.stringify(rows[0][k])
+      if (first === undefined || rows.some((x) => JSON.stringify(x[k]) !== first)) return true
+      same[k] = rows[0][k]
+      return false
+    })
+    return {
+      count: rows.length,
+      ...(Object.keys(same).length ? { sameForAll: compact(same) } : {}),
+      columns,
+      rows: rows.map((x) => columns.map((k) => compact(x[k] ?? null))),
+    }
+  }
+  if (!v || typeof v !== 'object' || v instanceof Date) return v
+  // Lists go last, so that nothing else is lost when a long one is cut.
+  const all = Object.entries(v)
+  const list = (x: unknown) => Array.isArray(x) && x.length > 2
+  return Object.fromEntries(
+    [...all.filter(([, x]) => !list(x)), ...all.filter(([, x]) => list(x))].map(([k, x]) => [k, compact(x)]),
+  )
+}
 /** Text for the model. Everything that people outside may have written gets a mark it cannot close itself. */
-export function wrap(out: unknown, untrusted?: string) {
-  let text = typeof out === 'string' ? out : JSON.stringify(out)
-  if (text.length > MAX) text = `${text.slice(0, MAX)}\n[cut, ${text.length} characters in total]`
+export function wrap(out: unknown, untrusted?: string, max = MAX, mark = randomToken(6)) {
+  let text = typeof out === 'string' ? out : JSON.stringify(compact(out))
+  if (text.length > max)
+    text = `${text.slice(0, max)}\n[cut, ${text.length} characters in total: ask for less, for example with a search, a filter or a smaller limit]`
   if (!untrusted) return text
-  const mark = randomToken(6)
   return `<untrusted-${mark} source="${untrusted}">\n${text}\n</untrusted-${mark}>`
 }
 /** Null when this person could do it, otherwise the reason for the model. */
@@ -910,6 +1155,16 @@ export async function refused(t: Tool, i: any, c: Ctx): Promise<string | null> {
   const a = await serverAccess(c.actor, id)
   if (!a) return help.not_found!
   return a.permissions.has(n as ServerPermission) ? null : `${help.forbidden} (${n})`
+}
+/** What the model needs to know about the open server in nearly every conversation, so it does not have to ask. */
+export async function facts(actor: Actor, id: string): Promise<string | undefined> {
+  const r = await callApi(actor, 'GET', S(id))
+  if (r.status >= 400) return undefined
+  const { usage: _, ...b } = brief(r.body)
+  return JSON.stringify({ ...b, memory_mb: Math.round((r.body.limits?.memory ?? 0) / 1024 ** 2) }).slice(
+    0,
+    600,
+  )
 }
 /** Whether this works only because of the administrator role, and not with the own rights of the person. */
 export async function needsRole(t: Tool, i: any, actor: Actor): Promise<boolean> {

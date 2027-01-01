@@ -33,6 +33,8 @@ const words: Record<string, string> = {
   accept_minecraft_eula: msg('Accept the Minecraft EULA for {server}'),
   find_actions: msg('Look up what the panel can do'),
   read_docs: msg('Read the documentation'),
+  recall: msg('Look back in this chat'),
+  more_tools: msg('Get the right tools'),
 }
 const power: Record<string, string> = {
   start: msg('Start {server}'),

@@ -63,7 +63,7 @@ const wait = (ms: number, signal?: AbortSignal) =>
     signal?.addEventListener('abort', stop, { once: true })
   })
 
-function body(m: Model, a: Ask, known: Set<string>) {
+export function body(m: Model, a: Ask, known: Set<string>) {
   const { reasoning_effort, ...extra } = m.extra
   return {
     model: m.model,
@@ -90,6 +90,10 @@ function body(m: Model, a: Ask, known: Set<string>) {
             }
           : x,
     ),
+    // Claude charges a tenth for what stays the same, but only when it is asked to remember it. Others do that alone.
+    ...(/^https:\/\/openrouter\.ai\//.test(m.url) && /claude/i.test(m.model)
+      ? { cache_control: { type: 'ephemeral' } }
+      : {}),
     ...(a.tools?.length ? { tools: a.tools.map((t) => ({ type: 'function', function: t })) } : {}),
     ...extra,
     ...(reasoning_effort !== undefined && !known.has('no-effort') ? { reasoning_effort } : {}),

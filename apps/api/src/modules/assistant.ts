@@ -16,6 +16,7 @@ import {
 import { find } from '../assistant/catalog.ts'
 import { complete, endpoint } from '../assistant/llm.ts'
 import { changed, go, loadChat, type MessageMeta, partial, ROLE } from '../assistant/run.ts'
+import { facts } from '../assistant/tools.ts'
 import { audit, diff } from '../core/audit.ts'
 import { encrypt, uuidv7 } from '../core/crypto.ts'
 import { ApiError, conflict, isUnique, notFound } from '../core/errors.ts'
@@ -297,6 +298,7 @@ export default function assistant(app: FastifyInstance) {
         })
         .returningAll()
         .executeTakeFirstOrThrow()
+    const known = server ? await facts({ ...actor, assistant: { chatId: c.id } }, server) : undefined
     await db
       .insertInto('ai_messages')
       .values({
@@ -307,6 +309,7 @@ export default function assistant(app: FastifyInstance) {
         meta: JSON.stringify({
           ...(b.page ? { page: b.page.replaceAll('\0', '') } : {}),
           serverId: server,
+          ...(known ? { facts: known } : {}),
         } satisfies MessageMeta),
       })
       .execute()

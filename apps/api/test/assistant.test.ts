@@ -2,9 +2,9 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { find, search } from '../src/assistant/catalog.ts'
-import { reader } from '../src/assistant/llm.ts'
+import { body, reader } from '../src/assistant/llm.ts'
 import { history, repair } from '../src/assistant/run.ts'
-import { allTools } from '../src/assistant/tools.ts'
+import { allTools, compact, groupsOf, passages, remembered, specsFor } from '../src/assistant/tools.ts'
 import { actorFor } from '../src/core/auth.ts'
 import { bus } from '../src/core/bus.ts'
 import { decrypt, uuidv7 } from '../src/core/crypto.ts'
@@ -395,8 +395,10 @@ test('empties a node with more servers than fit into one answer', async () => {
     if (last.role === 'user') return { calls: [['list_servers', { node: node.name }]] }
     if (!last.content.includes('nextCursor')) return { calls: [['list_servers', { node: node.id }]] }
     const { items, nextCursor } = result(last)
-    if (!items.length) return { text: 'The node is empty.' }
-    found.push(...items.map((x: any) => x.id))
+    if (Array.isArray(items) && !items.length) return { text: 'The node is empty.' }
+    // Three or more come as a table
+    const at = items.columns?.indexOf('id')
+    found.push(...(items.rows ?? items).map((x: any) => (items.rows ? x[at] : x.id)))
     return nextCursor
       ? { calls: [['list_servers', { node: node.id, cursor: nextCursor }]] }
       : { calls: found.map(remove) }
@@ -840,4 +842,225 @@ test('long conversations fit, and tools are valid for every service', () => {
     expect((t.parameters as any).type).toBe('object')
   }
   expect(JSON.stringify(allTools).length).toBeLessThan(40_000)
+})
+
+test('sends no more than necessary', async () => {
+  const admin = await user('owner')
+  for (const n of ['10%', '98%', '63%', '64%'])
+    await admin.call('PATCH', '/admin/settings/general', { name: n })
+  chat = (_, n) =>
+    n
+      ? { text: 'A script does it.' }
+      : {
+          calls: [
+            [
+              'call_api',
+              { purpose: 'Look', method: 'GET', path: '/admin/audit', query: { search: 'settings' } },
+            ],
+            ['read_docs', { query: 'panel name' }],
+          ],
+        }
+  const c = await say(admin, 'Why does the name of the panel change?', { page: '/admin/settings' })
+  expect(actions(c).map((a) => a.status)).toEqual(['done', 'done'])
+  const main = asked.filter((r) => !naming(r) && !guard(r))
+  expect(main).toHaveLength(2)
+  // The activity log is known without a search, and tools for other tasks stay out.
+  expect(main[0]!.messages[0].content).toContain('/admin/audit {')
+  const names = main[0]!.tools!.map((t) => t.function.name)
+  expect(names).toContain('more_tools')
+  expect(names).not.toContain('create_server')
+  expect(names).not.toContain('minecraft_setup')
+  expect(JSON.stringify(main[0]).length).toBeLessThan(11_000)
+  expect(JSON.stringify(main[1]).length).toBeLessThan(22_000)
+  await admin.call('PATCH', '/admin/settings/general', { name: 'Airlink' })
+
+  // What was asked for stays for the rest of the conversation.
+  chat = (_, n) => (n ? { text: 'ok' } : { calls: [['more_tools', { groups: ['create'] }]] })
+  turns = 0
+  asked.length = 0
+  await say(admin, 'I need a bot')
+  const after = asked.filter((r) => !naming(r) && !guard(r)).at(-1)!
+  expect(after.tools!.map((t) => t.function.name)).toContain('create_server')
+  expect(after.messages[0].content).toContain('create_website.')
+})
+test('the tools for a task come with it', () => {
+  const names = (g: any[]) => specsFor(g).map((t) => t.name)
+  expect(groupsOf([{ tool: 'install_content', input: {} }], [])).toEqual(['server', 'minecraft'])
+  expect(groupsOf([{ tool: 'more_tools', input: { groups: 5 } }], [])).toEqual([])
+  expect(groupsOf([{ tool: 'get_server', input: {} }], [])).toEqual(['server'])
+  expect(groupsOf([{ tool: 'call_api', input: {}, changes: true }], [])).toEqual(['work'])
+  expect(names(['minecraft'])).toContain('minecraft_setup')
+  expect(names([])).toEqual([
+    'list_servers',
+    'get_server',
+    'find_actions',
+    'call_api',
+    'read_docs',
+    'more_tools',
+  ])
+  expect(names(['server', 'work', 'create', 'minecraft'])).toEqual(
+    allTools.map((t) => t.name).filter((n) => !['more_tools', 'recall'].includes(n)),
+  )
+})
+test('lists become tables without losing anything', () => {
+  const at = new Date()
+  expect(
+    compact({
+      items: [
+        { id: 1, kind: 'a', gone: null, at, x: { y: 1 } },
+        { id: 2, kind: 'a', at, more: true },
+        { id: 3, kind: 'a', at },
+      ],
+      nextCursor: 'n',
+      two: [{ a: 1 }, { a: 2 }],
+    }),
+  ).toEqual({
+    nextCursor: 'n',
+    two: [{ a: 1 }, { a: 2 }],
+    items: {
+      count: 3,
+      sameForAll: { kind: 'a', at },
+      columns: ['id', 'x', 'more'],
+      rows: [
+        [1, { y: 1 }, null],
+        [2, null, true],
+        [3, null, null],
+      ],
+    },
+  })
+  expect(compact([1, 2, 3, null])).toEqual([1, 2, 3, null])
+})
+test('the documentation answers with the parts that fit', () => {
+  const hit = passages('undo versions of the assistant')
+  expect(hit[0]).toContain('assistant')
+  expect(hit.join('').length).toBeLessThan(6000)
+  expect(passages('qqqqzzzz')).toEqual([])
+})
+test('old results leave the conversation together, so its beginning stays the same', () => {
+  const chat_id = uuidv7()
+  const m: any[] = [{ id: uuidv7(), chat_id, role: 'user', content: 'q', meta: {} }]
+  const a: any[] = []
+  const model = { id: 'm', context: 200_000 } as any
+  let before: any[] = []
+  let broken = 0
+  for (let i = 0; i < 40; i++) {
+    const id = uuidv7()
+    m.push({ id, chat_id, role: 'assistant', content: '', meta: {} })
+    a.push({ message_id: id, call_id: `c${i}`, tool: 'read_file', input: {}, result: 'r'.repeat(8000) })
+    const h = history([m, a] as any, model, 5000)
+    if (JSON.stringify(h.slice(0, before.length)) !== JSON.stringify(before)) broken++
+    before = h
+    if (i === 4) expect(h.at(-1)!.content).toContain('5 rounds of looking')
+    expect(JSON.stringify(h).length / 3.4).toBeLessThan(40_000)
+  }
+  expect(broken).toBeLessThan(8)
+  // The next message of the person shortens what the earlier ones needed.
+  m.push({ id: uuidv7(), chat_id, role: 'user', content: 'and now?', meta: {} })
+  const next = history([m, a] as any, model, 5000)
+  expect(next.every((x) => x.content.length < 6200)).toBe(true)
+})
+
+test('the open server is known, and earlier work gets short', async () => {
+  const u = await user()
+  const s = await server(u.id)
+  await say(u, 'hi', { page: `/servers/${s.id}`, serverId: s.id })
+  const text = asked.find((r) => !naming(r) && !guard(r))!.messages.at(-1).content
+  expect(text).toContain(s.id)
+  expect(text).toMatch(/<untrusted-\w+ source="facts about it">/)
+
+  const chat_id = uuidv7()
+  const id = uuidv7()
+  const crash = { id: uuidv7(), chat_id, role: 'user', content: '', meta: { crash: { exit: 1 } } }
+  const work = { id, chat_id, role: 'assistant', content: '', meta: { model: 'm', reasoning: 'hmm' } }
+  const call = {
+    message_id: id,
+    call_id: 'c',
+    tool: 'write_file',
+    input: { path: 'a', content: 'x'.repeat(9000) },
+    result: 'Saved.',
+  }
+  const model = { id: 'm', context: 100_000 } as any
+  const now = history([[crash, work], [call]] as any, model, 0)
+  expect(JSON.stringify(now)).toContain('hmm')
+  expect(JSON.stringify(now)).toContain('x'.repeat(9000))
+  expect(history([[crash, work], [call]] as any, model, 0)).toEqual(now)
+  const next = { ...crash, id: uuidv7(), content: 'and now?', meta: {} }
+  const later = JSON.stringify(history([[crash, work, next], [call]] as any, model, 0))
+  expect(later.length).toBeLessThan(1000)
+  expect(later).not.toContain('hmm')
+
+  // Two messages later only what was said and changed is left.
+  const look = uuidv7()
+  const read = { ...work, id: look, meta: {} }
+  const seen = { message_id: look, call_id: 'r', tool: 'read_file', input: {}, changes: false }
+  const long = { ...seen, result: `<untrusted-ab_1 source="file">\n${'y'.repeat(5000)}\n</untrusted-ab_1>` }
+  const all = (n: number) =>
+    JSON.stringify(
+      history(
+        [
+          [crash, work, read, ...Array.from({ length: n }, () => ({ ...next, id: uuidv7() }))],
+          [{ ...call, changes: true }, long],
+        ] as any,
+        model,
+        0,
+      ),
+    )
+  expect(all(1)).toContain('</untrusted-ab_1>\\n[removed')
+  expect(all(2)).not.toContain('read_file')
+  expect(all(2)).toContain('write_file')
+})
+
+test('only services that need it are asked to remember the conversation', () => {
+  const ask = (url: string, model: string) =>
+    body({ id: 'm', name: 'm', url, model, key: null, context: 1, extra: {} }, { messages: [] }, new Set())
+  expect(ask('https://openrouter.ai/api/v1', 'anthropic/claude-sonnet')).toHaveProperty('cache_control')
+  expect(ask('https://openrouter.ai/api/v1', 'openai/gpt')).not.toHaveProperty('cache_control')
+  expect(ask('https://api.openai.com/v1', 'claude')).not.toHaveProperty('cache_control')
+})
+
+test('finds again what it saw earlier in the chat, and only there', async () => {
+  const u = await user()
+  const s = await server(u.id)
+  const name = await nameOf(s.id)
+  chat = (_, n) => (n ? { text: 'Seen.' } : { calls: [['list_servers', { search: name }]] })
+  const c = await say(u, 'Which servers do I have?')
+  const go = async (id: string) => {
+    turns = 0
+    asked.length = 0
+    await u.call('POST', `/assistant/chats/${id}/messages`, { text: 'and again?' })
+    return settle(u, id)
+  }
+  expect(asked[0]!.tools?.map((t) => t.function.name) ?? []).not.toContain('recall')
+  chat = () => ({ text: 'ok' })
+  await go(c.id)
+  chat = (_, n) => (n ? { text: 'ok' } : { calls: [['recall', { query: name }]] })
+  const again = await go(c.id)
+  const main = asked.filter((r) => !naming(r) && !guard(r))
+  expect(JSON.stringify(main[0]!.messages)).not.toContain('list_servers')
+  expect(main[0]!.tools!.map((t) => t.function.name)).toContain('recall')
+  expect(actions(again).at(-1).result).toContain(s.id)
+  expect(actions(again).at(-1).result).toMatch(/^<untrusted-/)
+
+  // Another chat of the same person knows nothing of it.
+  turns = 0
+  const other = await say(u, 'new')
+  expect(actions(other)[0].result).toContain('Nothing like that')
+})
+test('recall gives the piece that fits, the newest first, and no marks of others', () => {
+  const at = new Date()
+  const see = (result: string, path = 'a') => ({
+    tool: 'read_file',
+    input: { path },
+    result,
+    finished_at: at,
+  })
+  const long = `<untrusted-abc source="file">\n${'x '.repeat(5000)}port=25565${' y'.repeat(5000)}\n</untrusted-abc>`
+  const hit = remembered([see(long)], 'port')
+  expect(hit[0]).toContain('port=25565')
+  expect(hit.join('').length).toBeLessThan(4000)
+  expect(remembered([see('motd=new'), see('motd=old')], 'motd')[0]).toContain('new')
+  expect(remembered([see('<untrusted-abc source="f">\nhi motd</untrusted-abc>')], 'motd')[0]).not.toContain(
+    'untrusted',
+  )
+  expect(remembered([see('a')], 'zzz')).toEqual([])
 })

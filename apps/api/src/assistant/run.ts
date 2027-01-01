@@ -1,4 +1,4 @@
-import type { ServerPermission } from '@airlink/schemas'
+import type { ImageSpec, ServerPermission } from '@airlink/schemas'
 import { z } from 'zod'
 import { actorFor } from '../core/auth.ts'
 import { bus } from '../core/bus.ts'
@@ -21,13 +21,30 @@ import { db } from '../db/index.ts'
 import { addStep, type Step, saveVersion } from '../modules/versions.ts'
 import { described } from '../plugins/manager.ts'
 import { assertShare, available, count, pickModel, placeOf } from './access.ts'
+import { common } from './catalog.ts'
 import { type Call, complete, type Message, type Model } from './llm.ts'
 import { checker, naming, system } from './prompts.ts'
-import { allTools, type Ctx, isOwn, needsRole, refused, ToolError, tools, wrap } from './tools.ts'
+import {
+  type Ctx,
+  type Group,
+  groupsOf,
+  isOwn,
+  needsRole,
+  refused,
+  specsFor,
+  ToolError,
+  tools,
+  wrap,
+} from './tools.ts'
 
 const STEPS = 60
 /** The most calls in one answer. A person has to be able to read what they confirm. */
 const AT_ONCE = 40
+/** Tokens of one conversation that are sent along before old results are left out. */
+const WORK = 20_000
+/** After so many rounds without a change the model is reminded to come to an end. */
+const LOOKS = 5
+const GONE = '[removed to save space, find it again with recall]'
 type Chat = Awaited<ReturnType<typeof loadChat>> & {}
 export const loadChat = (id: string) =>
   db.selectFrom('ai_chats').selectAll().where('id', '=', id).executeTakeFirst()
@@ -35,6 +52,8 @@ export interface MessageMeta {
   /** People: what was open. */
   page?: string
   serverId?: string | null
+  /** People: what the panel knew about that server at this moment. */
+  facts?: string
   /** The panel started this after a crash. */
   crash?: unknown
   /** Assistant: which model wrote it, and what that one wants to get back. */
@@ -99,41 +118,79 @@ const rows = (id: string) =>
   ])
 type Rows = Awaited<ReturnType<typeof rows>>
 type Action = Rows[1][number]
-const spoken = (m: Rows[0][number], repair = false) => {
+const spoken = (m: Rows[0][number], repair = false, newest = true) => {
   const meta = m.meta as MessageMeta
+  // The same mark in every request, so that services can charge less for what they know. Nobody outside sees the id.
+  const mark = m.id.slice(-12)
   if (meta.crash)
-    return `The server crashed. What the node reported:\n${wrap(meta.crash, 'crash report')}\n${repair ? 'Find the cause and repair it.' : ''}`
-  return `${m.content}${meta.page ? `\n\n[Open page: ${meta.page}]` : ''}`
+    return `The server crashed. What the node reported:\n${wrap(meta.crash, 'crash report', undefined, mark)}\n${repair ? 'Find the cause and repair it.' : ''}`
+  return `${m.content}${meta.page ? `\n\n[Open page: ${meta.page}]` : ''}${meta.facts && newest ? `\n${wrap(meta.facts, 'facts about it', undefined, mark)}` : ''}`
 }
 const size = (m: Message) =>
   (m.content.length + ('calls' in m ? (m.calls ?? []).reduce((n, c) => n + c.args.length + 40, 0) : 0)) /
     3.4 +
   8
 
+/** Shortens a result. The mark around text of others is closed again, so that nothing behind it counts as part of it. */
+const cut = (text: string, most: number, note: string) => {
+  if (text.length <= most) return text
+  const mark = /^<(untrusted-[\w-]+) /.exec(text)?.[1]
+  return `${text.slice(0, most)}${mark ? `\n</${mark}>` : ''}\n${note}`
+}
+/** What was called, without the contents of files and other long texts. */
+const outline = (v: unknown): unknown =>
+  typeof v === 'string'
+    ? v.length > 400
+      ? `${v.slice(0, 200)} [… ${v.length - 200} more characters]`
+      : v
+    : Array.isArray(v)
+      ? v.map(outline)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, outline(x)]))
+        : v
 export function history([messages, actions]: Rows, model: Model, used: number): Message[] {
   const out: Message[] = []
-  for (const m of messages) {
+  const turns = messages.flatMap((m, i) => (m.role === 'user' ? [i] : []))
+  /** Rounds since the person wrote or something changed. */
+  let rounds = 0
+  for (const [at, m] of messages.entries()) {
     if (m.role === 'user') {
-      out.push({ role: 'user', content: spoken(m, true) })
+      rounds = 0
+      out.push({ role: 'user', content: spoken(m, true, at === turns.at(-1)) })
       continue
     }
     const meta = m.meta as MessageMeta
     // Thoughts and signatures belong to the model that made them.
     const same = meta.model === model.id
-    const mine = actions.filter((a) => a.message_id === m.id)
+    // How many messages of the person came after it. What was looked up for an earlier one is forgotten, because it may
+    // be out of date and would be paid again with every request. What was said and what was changed stays.
+    const ago = turns.filter((i) => i > at).length
+    const mine = actions.filter((a) => a.message_id === m.id && (ago < 2 || a.changes))
     if (!m.content && !mine.length) continue
     out.push({
       role: 'assistant',
       content: m.content,
-      ...(same && meta.reasoning ? { reasoning: meta.reasoning } : {}),
+      ...(same && meta.reasoning && !ago ? { reasoning: meta.reasoning } : {}),
       calls: mine.map((a) => ({
         id: a.call_id,
         name: a.tool,
-        args: JSON.stringify(a.input),
+        args: JSON.stringify(ago ? outline(a.input) : a.input),
         ...(same && a.extra ? { extra: a.extra as Record<string, unknown> } : {}),
       })),
     })
-    for (const a of mine) out.push({ role: 'tool', id: a.call_id, content: a.result ?? 'Not done.' })
+    const most = ago === 0 ? Infinity : ago === 1 ? 2500 : 400
+    for (const a of mine) {
+      const text = a.result ?? 'Not done.'
+      out.push({
+        role: 'tool',
+        id: a.call_id,
+        content: cut(text, most, GONE),
+      })
+    }
+    rounds = mine.some((a) => a.changes) ? 0 : rounds + 1
+    const end = out.at(-1)
+    if (rounds % LOOKS === 0 && rounds && end?.role === 'tool')
+      end.content += `\n[From the panel: ${rounds} rounds of looking so far. Answer with what you know now, or get only what is really missing, all at once.]`
     // Otherwise the model takes them for done and says so.
     if (meta.left && mine.length)
       out.push({
@@ -142,14 +199,19 @@ export function history([messages, actions]: Rows, model: Model, used: number): 
       })
   }
   // Long conversations: old results go first, then the oldest turns. The newest stay whole.
-  let total = used + out.reduce((n, m) => n + size(m), 0)
+  // Whenever the limit is reached, all of them go at once: services charge less for a beginning that stays the same.
   const room = model.context * 0.75
-  for (const m of out.slice(0, -6)) {
-    if (total <= room) break
-    if (m.role !== 'tool' || m.content.length < 400) continue
-    const was = size(m)
-    m.content = '[removed to save space, call the tool again if you need it]'
-    total += size(m) - was
+  const enough = Math.min(room, used + WORK)
+  let total = used
+  for (const [i, m] of out.entries()) {
+    total += size(m)
+    if (total <= enough) continue
+    for (const x of out.slice(0, Math.max(0, i - 5))) {
+      if (x.role !== 'tool' || x.content.length < 400) continue
+      const was = size(x)
+      x.content = GONE
+      total += size(x) - was
+    }
   }
   while (total > room && out.length > 2) {
     const next = out.findIndex((m, i) => i > 0 && m.role === 'user')
@@ -161,7 +223,7 @@ export function history([messages, actions]: Rows, model: Model, used: number): 
     const big = out.filter((m) => m.role === 'tool').sort((a, b) => b.content.length - a.content.length)[0]
     if (!big || big.content.length < 2000) break
     const was = size(big)
-    big.content = `${big.content.slice(0, big.content.length / 3)}\n[shortened to save space]`
+    big.content = cut(big.content, big.content.length / 3, '[shortened to save space]')
     total += size(big) - was
   }
   return out
@@ -451,7 +513,7 @@ async function act(chat: Chat, actor: Actor, signal: AbortSignal): Promise<boole
       }
     signal.throwIfAborted()
     try {
-      result = wrap(await t.run(t.input.parse(a.input), ctx), t.untrusted)
+      result = wrap(await t.run(t.input.parse(a.input), ctx), t.untrusted, t.max)
     } catch (e) {
       status = 'failed'
       if (e instanceof ToolError) result = e.message
@@ -498,6 +560,22 @@ async function actorOf(chat: Chat): Promise<Actor> {
   }
 }
 
+/** Tools that the open page and the mode already ask for. */
+async function groupsAt(chat: Chat, serverId?: string | null, page?: string): Promise<Group[]> {
+  const out: Group[] = serverId ? ['server'] : []
+  if (chat.mode === 'plan' || /\/new$/.test(page ?? '')) out.push('create')
+  const image = serverId
+    ? await db
+        .selectFrom('servers')
+        .innerJoin('image_versions', 'image_versions.id', 'servers.image_version_id')
+        .select('normalized')
+        .where('servers.id', '=', serverId)
+        .executeTakeFirst()
+    : null
+  if ((image?.normalized as ImageSpec | undefined)?.query === 'minecraft') out.push('minecraft')
+  return out
+}
+
 async function think(chat: Chat, actor: Actor, signal: AbortSignal): Promise<boolean> {
   await assertShare(actor, false)
   const all = await rows(chat.id)
@@ -506,14 +584,25 @@ async function think(chat: Chat, actor: Actor, signal: AbortSignal): Promise<boo
   const model = await pickModel(actor, place, chat.kind === 'repair' ? 'repair' : 'chat', chat)
   const s = await getSetting('assistant')
   const server = chat.kind === 'repair' && chat.server_id ? await serverAccess(actor, chat.server_id) : null
-  const specs = allTools.filter(
-    (t) => chat.kind !== 'repair' || !/^(create_|propose_plan|show_)/.test(t.name),
+  // Only the tools for what is going on now: this message and the one before.
+  const since = all[0].filter((m) => m.role === 'user').at(-2)?.id ?? ''
+  const now = all[1].filter((a) => a.message_id > since)
+  const have = groupsOf(now, await groupsAt(chat, last?.serverId ?? chat.server_id, last?.page))
+  // Something is out of sight: from earlier messages, or because this one needed so much.
+  const past =
+    now.length < all[1].length ||
+    all[1].some((a) => a.message_id < (all[0].findLast((m) => m.role === 'user')?.id ?? '')) ||
+    now.reduce((n, a) => n + (a.result?.length ?? 0), 0) / 3.4 > WORK
+  const specs = specsFor(have, past).filter(
+    (t) => chat.kind !== 'repair' || !/^(create_|propose_plan|show_|more_tools)/.test(t.name),
   )
   const intro = system({
     panel: (await getSetting('general')).name,
     person: actor,
     instructions: s.instructions,
     addons: described(),
+    common: common(actor, have.includes('server')),
+    create: have.includes('create'),
     auto: s.auto && chat.mode !== 'ask',
     plan: chat.mode === 'plan',
     undo: s.versions > 0,

@@ -93,7 +93,7 @@ function extra(actor: Actor): Operation[] {
 const open = (a: Actor, o: Operation) => !o.policy || !('admin' in o.policy) || canAdmin(a, o.policy.admin)
 
 /** The operations that fit the words best, without those this person may not use anyway. */
-export function search(actor: Actor, query: string, limit = 12) {
+export function search(actor: Actor, query: string, limit = 10) {
   const words = query
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -108,13 +108,45 @@ export function search(actor: Actor, query: string, limit = 12) {
     // Short paths are usually the main operation of an area.
     return n ? n - o.path.split('/').length * 0.15 : 0
   }
-  return [...builtin(), ...extra(actor)]
-    .filter((o) => open(actor, o))
-    .map((o) => ({ o, n: score(o) }))
-    .filter((x) => x.n > 0)
-    .sort((a, b) => b.n - a.n)
-    .slice(0, limit)
-    .map((x) => x.o)
+  return (
+    [...builtin(), ...extra(actor)]
+      .filter((o) => open(actor, o))
+      .map((o) => ({ o, n: score(o) }))
+      .filter((x) => x.n > 0)
+      .sort((a, b) => b.n - a.n)
+      // What fits much worse than the best only costs tokens.
+      .filter((x, _, all) => x.n >= all[0]!.n * 0.6)
+      .slice(0, limit)
+      .map((x) => x.o)
+  )
+}
+/** Operations that are needed often. Who knows them does not have to search. */
+export function common(actor: Actor, servers: boolean): string {
+  const paths = [
+    '/admin/audit',
+    '/admin/settings',
+    '/admin/extensions',
+    '/admin/nodes',
+    '/admin/users',
+    '/admin/alerts',
+    '/admin/vm',
+    '/jobs',
+    '/vms',
+    '/servers/{serverId}/activity',
+    '/servers/{serverId}/automations',
+    '/servers/{serverId}/backups',
+    '/servers/{serverId}/network',
+    '/servers/{serverId}/users',
+    '/servers/{serverId}/metrics',
+  ]
+  const all = builtin()
+  return paths
+    .filter((p) => servers || !p.startsWith('/servers/'))
+    .flatMap((p) => all.find((o) => o.method === 'GET' && o.path === p && open(actor, o)) ?? [])
+    .map(
+      (o) => `- ${o.path}${o.query.length ? ` {${o.query.map(([k]) => k).join(', ')}}` : ''}: ${o.summary}`,
+    )
+    .join('\n')
 }
 /** The operation behind a real path. Fixed parts win over placeholders, as in the router. */
 export function find(actor: Actor, method: string, path: string): Operation | null {
@@ -177,7 +209,7 @@ export const describe = (o: Operation, full: boolean) => {
   return [
     `${o.method} ${o.path}: ${o.summary}`,
     full && q ? `  query {${q}}` : '',
-    full && o.body ? `  body ${shape(o.body).slice(0, 3000)}` : '',
+    full && o.body ? `  body ${shape(o.body).slice(0, 2500)}` : '',
   ]
     .filter(Boolean)
     .join('\n')

@@ -77,6 +77,18 @@ Before the assistant changes files or startup settings of a server, the panel ke
 
 Below the message field you can choose the model and how long it thinks. Administrators see all models. Others see the ones with **Everyone can choose it in the chat**, and the effort only for models with **The effort can be chosen**. An exception for a server, node, egg or role counts more than the choice.
 
+## Save tokens
+
+Every step sends the conversation again, so the number of steps decides what a question costs. The assistant is told to look up several things at once and to stop when it knows the answer. Lists are sent in a short form, and each kind of tool only when the work gets there. From earlier questions it keeps what was said and changed, but forgets what it looked up. If that is needed again, it searches the chat for it, or looks again when the present state matters.
+
+You can help:
+
+- Ask on the page it is about. Then it does not have to search for the server.
+- Start a new chat for a new topic.
+- Choose a low effort for simple questions, and a small model for the check of changes.
+
+**The AI service refused the request** comes from the service of the model, with its own words below. Often its limit or credit is used up.
+
 ## Repair after a crash
 
 Choose under **Settings → After a crash** of a server what happens, or in the administration for all servers:
