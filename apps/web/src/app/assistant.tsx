@@ -40,6 +40,7 @@ import {
   useDebounced,
 } from '../ui/core.tsx'
 import { ask, assistant, createPrefix, useAssistant, useExamples } from './ask.tsx'
+import { Decide } from './assistant-ask.tsx'
 import { serverOf, useLabel, useServerName } from './assistant-words.ts'
 import { Markdown } from './markdown.tsx'
 import { addressOf, StatusBadge } from './servers.tsx'
@@ -278,122 +279,6 @@ function Ready({ id }: { id: string }) {
       <LinkButton size="sm" className="justify-self-start" to={`/servers/${s.shortId}`}>
         {t('Open')}
       </LinkButton>
-    </div>
-  )
-}
-
-/** What waits for a decision, all at once. Each one can be taken out. */
-function Decide({ chat, list }: { chat: string; list: Action[] }) {
-  const [off, setOff] = useState<string[]>([])
-  const on = list.filter((a) => !off.includes(a.id))
-  const decide = useAction(async (allow: boolean, always?: boolean) => {
-    const post = (actions: Action[], yes: boolean) =>
-      actions.length
-        ? api.post('/assistant/chats/{chatId}/decide', {
-            path: { chatId: chat },
-            body: { actions: actions.map((a) => a.id), allow: yes, always: !!always },
-          })
-        : undefined
-    if (!allow) await post(list, false)
-    else {
-      // Allowing comes first: it may ask for the password, and a cancelled question must decide nothing.
-      await post(on, true)
-      await post(
-        list.filter((a) => off.includes(a.id)),
-        false,
-      )
-    }
-    await refresh('/assistant')
-  })
-  return (
-    <div
-      className="grid gap-3 rounded-lg border border-warn/25 bg-warn/8 p-3"
-      role="group"
-      aria-label={t('Waits for you')}
-    >
-      <p className="font-medium">
-        {list.length > 1
-          ? t('May the assistant do these {n} things?', { n: list.length })
-          : t('May the assistant do this?')}
-      </p>
-      <div className="grid max-h-[45dvh] gap-3 overflow-y-auto">
-        {list.map((a) => (
-          <Pending
-            key={a.id}
-            a={a}
-            {...(list.length > 1
-              ? {
-                  on: !off.includes(a.id),
-                  onChange: (v: boolean) => setOff(v ? off.filter((x) => x !== a.id) : [...off, a.id]),
-                }
-              : {})}
-          />
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          variant="primary"
-          busy={decide.busy}
-          disabled={!on.length}
-          onClick={() => decide.run(true)}
-        >
-          {list.length > 1 ? t('Allow {n}', { n: on.length }) : t('Allow')}
-        </Button>
-        <Button size="sm" disabled={decide.busy} onClick={() => decide.run(false)}>
-          {t('Deny')}
-        </Button>
-        {list.some((a) => !a.sensitive) && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={decide.busy || !on.length}
-            onClick={() => decide.run(true, true)}
-          >
-            {t('Always allow in this chat')}
-          </Button>
-        )}
-      </div>
-    </div>
-  )
-}
-function Pending({ a, on, onChange }: { a: Action; on?: boolean; onChange?: (v: boolean) => void }) {
-  const label = useLabel(a)
-  const server = useServerName(serverOf(a))
-  const exact = a.tool === 'call_api' ? `${a.input.method} ${a.input.path}` : ''
-  return (
-    <div className="grid gap-1.5">
-      {onChange ? (
-        <Checkbox label={label} checked={!!on} onChange={(e) => onChange(e.target.checked)} />
-      ) : (
-        <p>{label}</p>
-      )}
-      {/* The label of a call comes from the model. This line does not. */}
-      {onChange && (server || exact) && (
-        <p className="text-sm text-dim">
-          {server && <span className="text-ink">{server}</span>}
-          {server && exact && ' · '}
-          {exact && <code className="font-mono text-xs">{exact}</code>}
-        </p>
-      )}
-      {a.reason && <p className="text-sm text-dim">{a.reason}</p>}
-      {a.tool === 'accept_minecraft_eula' && (
-        <p className="text-sm">
-          <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer" className="link">
-            {t('Read the Minecraft EULA')}
-          </a>
-        </p>
-      )}
-      {onChange ? (
-        <details>
-          <summary className="text-sm text-dim">{t('Details')}</summary>
-          <div className="mt-1">
-            <Exactly a={a} />
-          </div>
-        </details>
-      ) : (
-        <Exactly a={a} />
-      )}
     </div>
   )
 }

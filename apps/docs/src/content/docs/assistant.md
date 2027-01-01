@@ -50,7 +50,13 @@ For a new Minecraft server it shows a plan in the automatic mode too, because yo
 
 Longer work appears as a checklist. When something new is ready, a card shows its state and address with a button to copy it.
 
-These always wait, whatever you wrote: everything for which the panel asks for your password, such as deleting a server, and the EULA of Minecraft. Several changes are confirmed together, and you can take single ones out. At most 40 are shown at once. For more, such as all servers of a large node, it comes back with the next ones until nothing is left.
+These always wait, whatever you wrote: everything for which the panel asks for your password, such as deleting a server, and the EULA of Minecraft. The question says in plain words what would change, with the old and the new value. Several changes are confirmed together, and you can take single ones out. At most 40 are shown at once. For more, such as all servers of a large node, it comes back with the next ones until nothing is left.
+
+### Administrator rights
+
+On your own servers, websites and machines, and on those that were shared with you, the assistant works with the rights you have there. If you are also an administrator and something needs more, for example a higher limit, it asks **Use your administrator rights?** first. **Allow for this whole chat** answers that for the rest of the conversation. What it does with them still has to fit your request, otherwise it asks as usual.
+
+In the administration, and on servers that you only reach as an administrator, it uses them without this question.
 
 It can never reach passwords, two-step login, keys, login services, secrets or its own settings.
 

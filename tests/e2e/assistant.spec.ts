@@ -30,6 +30,22 @@ const scripts: Record<string, (id: string) => Step[]> = {
     { calls: [['power', { server, action: 'stop' }]] },
     { text: 'I did not touch it.' },
   ],
+  'Another subdomain': (server) => [
+    {
+      calls: [
+        [
+          'call_api',
+          {
+            purpose: 'Allow two more subdomains and a second port for this server',
+            method: 'PATCH',
+            path: `/admin/servers/${server}/build`,
+            body: { featureLimits: { subdomains: 2, allocations: 2 }, limits: { memory: 1024 ** 3 } },
+          },
+        ],
+      ],
+    },
+    { text: 'There is room for two more now.' },
+  ],
   'Delete both': (ids) => [
     {
       calls: ids
@@ -205,7 +221,7 @@ test('works on the open page, which stays open', async ({ page: p }) => {
   await p.keyboard.press('Enter')
   await expect(chat.getByText('You only asked how it is.')).toBeVisible({ timeout: 20_000 })
   await shot(p, 'ask')
-  await chat.getByRole('button', { name: 'Deny' }).click()
+  await chat.getByRole('button', { name: 'Do not allow' }).click()
   await expect(chat.getByText('I did not touch it.')).toBeVisible()
   expect((await call('GET', `/servers/${s.id}`)).status).toBe('running')
   // The chat is there again after a reload
@@ -318,6 +334,29 @@ test('creates a website from its own page', async ({ page: p }) => {
   expect(made.kind).toBe('site')
   await call('DELETE', `/servers/${made.id}`)
 })
+test('asks in plain words before it uses the administrator role', async ({ page: p }) => {
+  const call = api(p)
+  const s = await echoServer(call, unique('limits'), false)
+  ids = s.id
+  const { name, shortId } = await call('GET', `/servers/${s.id}`)
+  await p.setViewportSize({ width: 390, height: 780 })
+  await p.goto(`/servers/${shortId}`)
+  await p.getByRole('button', { name: 'Assistant', exact: true }).last().click()
+  const chat = p.getByRole('complementary', { name: 'Assistant' })
+  await chat.getByRole('textbox').fill('Another subdomain please')
+  await chat.getByRole('button', { name: 'Send' }).click()
+  const card = chat.getByRole('group', { name: 'Waits for you' })
+  await expect(card.getByText('Use your administrator rights?')).toBeVisible({ timeout: 20_000 })
+  await expect(card.getByRole('definition').getByText(name)).toBeVisible()
+  await expect(card.getByText('Subdomains', { exact: true })).toBeVisible()
+  await expect(card.getByText('1 GiB')).toBeVisible()
+  await expect(card).not.toContainText(/PATCH|featureLimits|[{}]/)
+  await shot(p, 'role')
+  await card.getByRole('button', { name: 'Allow', exact: true }).click()
+  await expect(chat.getByText('There is room for two more now.')).toBeVisible({ timeout: 20_000 })
+  expect((await call('GET', `/servers/${s.id}`)).featureLimits.subdomains).toBe(2)
+  await call('DELETE', `/servers/${s.id}`)
+})
 test('deletes several servers after one click', async ({ page: p }) => {
   const call = api(p)
   const list = [
@@ -330,8 +369,13 @@ test('deletes several servers after one click', async ({ page: p }) => {
   const chat = p.getByRole('complementary', { name: 'Assistant' })
   await chat.getByRole('textbox').fill('Delete both bulk servers')
   await p.keyboard.press('Enter')
-  await expect(chat.getByText('May the assistant do these 2 things?')).toBeVisible({ timeout: 20_000 })
-  for (const s of list) await expect(chat.getByText(`DELETE /servers/${s.id}`).first()).toBeVisible()
+  await expect(chat.getByText('Allow these 2 changes?')).toBeVisible({ timeout: 20_000 })
+  // The name comes from the panel. Nobody has to read addresses or code here.
+  for (const s of list) {
+    const { name } = await call('GET', `/servers/${s.id}`)
+    await expect(chat.getByRole('definition').getByText(name)).toBeVisible()
+  }
+  await expect(chat.getByRole('group', { name: 'Waits for you' })).not.toContainText('DELETE')
   await shot(p, 'bulk')
   await chat.getByRole('button', { name: 'Allow 2' }).click()
   await expect(chat.getByText('Both servers are in the bin.')).toBeVisible({ timeout: 20_000 })

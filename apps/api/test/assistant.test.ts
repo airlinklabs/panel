@@ -209,6 +209,84 @@ test('allowing once or for the whole conversation', async () => {
   expect(c.status).toBe('idle')
   expect(await nameOf(s.id)).toBe('Name 2')
 })
+test('the administrator role is only used after a question at own servers', async () => {
+  const admin = await user('owner')
+  const owner = await user()
+  const mine = await server(admin.id)
+  const theirs = await server(owner.id)
+  const raise = (id: string, subdomains: number): [string, object] => [
+    'call_api',
+    {
+      purpose: 'More subdomains',
+      method: 'PATCH',
+      path: `/admin/servers/${id}/build`,
+      body: { featureLimits: { subdomains } },
+    },
+  ]
+  const limit = async (id: string) =>
+    (
+      (await db.selectFrom('servers').select('feature_limits').where('id', '=', id).executeTakeFirstOrThrow())
+        .feature_limits as any
+    ).subdomains
+  const at = (id: string) => ({ page: `/servers/${id}`, serverId: id })
+  const once = (c: [string, object]) => {
+    turns = 0
+    chat = (_, n) => (n === 0 ? { calls: [c] } : { text: 'ok' })
+  }
+  // At the own server it waits, although the second look would let it run
+  once(raise(mine.id, 2))
+  let c = await say(admin, 'Another subdomain please', at(mine.id))
+  expect(c.status).toBe('waiting')
+  expect(actions(c)[0]).toMatchObject({ status: 'waiting', admin: true })
+  expect(await limit(mine.id)).not.toBe(2)
+  const decide = (o: object) =>
+    admin.call('POST', `/assistant/chats/${c.id}/decide`, {
+      actions: [actions(c).at(-1).id],
+      allow: true,
+      ...o,
+    })
+  await decide({})
+  c = await settle(admin, c.id)
+  expect(await limit(mine.id)).toBe(2)
+  // Once more is another question, until it is allowed for the whole conversation
+  const more = async (n: number) => {
+    once(raise(mine.id, n))
+    await admin.call('POST', `/assistant/chats/${c.id}/messages`, { text: 'more', ...at(mine.id) })
+    c = await settle(admin, c.id)
+    return c.status
+  }
+  expect(await more(3)).toBe('waiting')
+  await decide({ always: true })
+  c = await settle(admin, c.id)
+  expect(await more(4)).toBe('idle')
+  expect(await limit(mine.id)).toBe(4)
+  // The role is allowed then, but not everything that can be done with it
+  check = (a) => JSON.stringify(a.map((x) => ({ n: x.n, decision: 'ask', why: 'Not asked for.' })))
+  expect(await more(5)).toBe('waiting')
+  expect(actions(c).at(-1).admin).toBe(false)
+  check = (a) => JSON.stringify(a.map((x) => ({ n: x.n, decision: 'run' })))
+  // What the own rights cover needs no question
+  once(rename(mine.id, 'Plain'))
+  expect((await say(admin, 'Call it Plain', at(mine.id))).status).toBe('idle')
+  // From the own server to the one of somebody else
+  once(rename(theirs.id, 'Foreign'))
+  expect(actions(await say(admin, 'Rename theirs', at(mine.id)))[0]).toMatchObject({ admin: true })
+  // At the server of somebody else and in the administration the role is used directly
+  once(raise(theirs.id, 6))
+  expect((await say(admin, 'Another subdomain', at(theirs.id))).status).toBe('idle')
+  once(raise(mine.id, 7))
+  expect((await say(admin, 'Another subdomain', { page: '/admin/servers' })).status).toBe('idle')
+  expect([await limit(theirs.id), await limit(mine.id)]).toEqual([6, 7])
+  // Shared with the administrator counts like an own one
+  await subuser(theirs.id, admin.id, ['server.console.read'])
+  once(rename(theirs.id, 'Shared'))
+  expect((await say(admin, 'Rename it', at(theirs.id))).status).toBe('waiting')
+  // Without a role nothing is offered
+  once(raise(theirs.id, 9))
+  c = await say(owner, 'Another subdomain', at(theirs.id))
+  expect(actions(c)[0].status).toBe('failed')
+  expect(await limit(theirs.id)).toBe(6)
+})
 test('a broken or missing second look means a question', async () => {
   const u = await user()
   const s = await server(u.id)

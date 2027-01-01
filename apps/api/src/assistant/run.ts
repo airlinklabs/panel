@@ -23,7 +23,7 @@ import { described } from '../plugins/manager.ts'
 import { assertShare, available, count, pickModel, placeOf } from './access.ts'
 import { type Call, complete, type Message, type Model } from './llm.ts'
 import { checker, naming, system } from './prompts.ts'
-import { allTools, type Ctx, refused, ToolError, tools, wrap } from './tools.ts'
+import { allTools, type Ctx, isOwn, needsRole, refused, ToolError, tools, wrap } from './tools.ts'
 
 const STEPS = 60
 /** The most calls in one answer. A person has to be able to read what they confirm. */
@@ -356,7 +356,10 @@ const used = (t: { input: number; output: number }, text: string, guess: number)
   output: t.output || Math.round(text.length / 3.4),
 })
 
-const setAction = (id: string, set: Partial<{ status: string; reason: string | null; result: string }>) =>
+const setAction = (
+  id: string,
+  set: Partial<{ status: string; reason: string | null; result: string; admin: boolean }>,
+) =>
   db
     .updateTable('ai_actions')
     .set({
@@ -367,6 +370,21 @@ const setAction = (id: string, set: Partial<{ status: string; reason: string | n
     })
     .where('id', '=', id)
     .execute()
+
+/** In `allowed`: the person lets the assistant use their administrator role in this conversation. */
+export const ROLE = 'administrator role'
+/**
+ * Whether the person is at something of their own. There the assistant works with the rights they have on it, and asks
+ * before it uses their administrator role. In the administration and at places of others that role is why they are there.
+ */
+async function atOwnPlace(chat: Chat, [messages]: Rows, actor: Actor) {
+  const meta = messages.findLast((m) => m.role === 'user')?.meta as MessageMeta | undefined
+  if (!meta || /^\/admin(\/|$)/.test(meta.page ?? '')) return false
+  return isOwn(actor, {
+    server: meta.serverId ?? (meta.crash ? chat.server_id : null),
+    vm: /^\/vms\/([0-9a-f-]{36})/i.exec(meta.page ?? '')?.[1],
+  })
+}
 
 /** Plan mode: nothing changes between a message and the plan for it. */
 const plansFirst = (chat: Chat, a: Action) => chat.mode === 'plan' && a.tool !== 'propose_plan'
@@ -386,6 +404,8 @@ async function act(chat: Chat, actor: Actor, signal: AbortSignal): Promise<boole
       // Everything undecided is checked together, so one question to the model is enough.
       const list = open.filter((x) => x.status === 'queued' && x.changes)
       const ask: Action[] = []
+      const own =
+        !!actor.grants.length && !chat.allowed.includes(ROLE) && (await atOwnPlace(chat, all, actor))
       for (const x of list) {
         const no = await refused(tools[x.tool]!, x.input, ctx)
         if (no) await setAction(x.id, { status: 'failed', result: no })
@@ -395,6 +415,8 @@ async function act(chat: Chat, actor: Actor, signal: AbortSignal): Promise<boole
             result: 'Nothing was changed: the person wants to read a plan first. Call propose_plan.',
           })
         else if (eulaCovered(chat, all[1], x)) await setAction(x.id, { status: 'approved' })
+        else if (own && (await needsRole(tools[x.tool]!, x.input, actor)))
+          await setAction(x.id, { status: 'waiting', admin: true })
         else if (x.sensitive) await setAction(x.id, { status: 'waiting' })
         else if (x.kind && chat.allowed.includes(x.kind)) await setAction(x.id, { status: 'approved' })
         else ask.push(x)

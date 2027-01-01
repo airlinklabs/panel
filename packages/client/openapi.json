@@ -52085,7 +52085,8 @@
           "anyOf": [
            {
             "type": "string",
-            "pattern": "^[0-9a-f]{8}((-[0-9a-f]{4}){3}-[0-9a-f]{12})?$"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
            },
            {
             "type": "null"
@@ -54432,6 +54433,9 @@
                 "sensitive": {
                  "type": "boolean"
                 },
+                "admin": {
+                 "type": "boolean"
+                },
                 "status": {
                  "type": "string",
                  "enum": [
@@ -54464,6 +54468,7 @@
                 "input",
                 "changes",
                 "sensitive",
+                "admin",
                 "status",
                 "reason",
                 "result"
@@ -54799,8 +54804,7 @@
           "anyOf": [
            {
             "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            "pattern": "^[0-9a-f]{8}((-[0-9a-f]{4}){3}-[0-9a-f]{12})?$"
            },
            {
             "type": "null"

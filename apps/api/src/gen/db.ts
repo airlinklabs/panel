@@ -32,6 +32,7 @@ export interface _Migrations {
 
 export interface AiActions {
   accepted: Generated<boolean>;
+  admin: Generated<boolean>;
   call_id: string;
   changes: boolean;
   chat_id: string;

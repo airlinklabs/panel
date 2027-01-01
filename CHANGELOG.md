@@ -7,6 +7,7 @@ This project follows [semantic versioning](https://semver.org). The newest relea
 - **Assistant:** a chat next to every page that reads, explains and does things with your rights: servers, files, console, plugins, websites, virtual machines, administration and add-ons. What you ask for runs at once, other changes wait for a click. Works with every OpenAI compatible service, also with a model on your own computer
 - **Setup from a description:** write what you need, such as a Discord bot, a game server, a website or a virtual machine. The assistant chooses egg, version and settings and tests the result. For Minecraft it takes the place of the ready-made setups, which stay one click away
 - **Plan first:** the assistant shows what it will build and why, with the EULA of Minecraft in the same step. After one click it works through a checklist and ends with the address to copy
+- **Questions in plain words:** before a change you see what it means, with the old and the new value and without code. On your own servers the assistant asks before it uses your administrator rights
 - **Versions:** before the assistant changes a server, the panel keeps its files and startup settings. Undo it in the chat or on the new page **Versions**. Worlds, player data and databases stay as they are. Needs the new daemon
 - **Model and effort** can be chosen in the chat, as far as you allow it
 - **Repair after a crash:** the assistant finds the cause and suggests a repair or does it, as you choose for each server

@@ -51,6 +51,8 @@ const help: Record<string, string> = {
   elevation_required: 'The person has to confirm this with their password in the panel.',
   node_offline: 'The node is not connected right now.',
   server_offline: 'The server is not running.',
+  subdomain_limit:
+    'A limit is in the way: that of the server (featureLimits.subdomains) or that of the domain for each server (perServer). Look at both.',
   no_free_port: 'The node has no free port left. An administrator adds more on the page /admin/nodes/ID.',
   no_free_ports: 'The node has no free port left. An administrator adds more on the page /admin/nodes/ID.',
   server_installing: 'The server is still being installed. Wait for that job first.',
@@ -763,7 +765,7 @@ export const tools: Record<string, Tool> = {
   }),
   call_api: tool({
     description:
-      'Runs one operation that find_actions returned. Put real ids into the path. Sizes are bytes unless the fields say otherwise. `purpose` tells the person in their language what this does.',
+      'Runs one operation that find_actions returned. Put real ids into the path. Sizes are bytes unless the fields say otherwise. `purpose` tells the person in their language what this does, in everyday words and without names of fields, for example "Allow a second subdomain for this server".',
     input: z.object({
       purpose: z.string().min(1).max(160),
       method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
@@ -908,5 +910,22 @@ export async function refused(t: Tool, i: any, c: Ctx): Promise<string | null> {
   const a = await serverAccess(c.actor, id)
   if (!a) return help.not_found!
   return a.permissions.has(n as ServerPermission) ? null : `${help.forbidden} (${n})`
+}
+/** Whether this works only because of the administrator role, and not with the own rights of the person. */
+export async function needsRole(t: Tool, i: any, actor: Actor): Promise<boolean> {
+  if (!actor.grants.length) return false
+  const plain = { ...actor, grants: [] }
+  if (await refused(t, i, { actor: plain, signal: new AbortController().signal })) return true
+  const [, kind, place] = /^\/(servers|vms)\/([0-9a-f]{8}[0-9a-f-]*)/i.exec(i.path ?? '') ?? []
+  if (kind === 'vms') return !(await isOwn(actor, { vm: place! }))
+  const server = i.server ?? place
+  return !!server && !(await isOwn(actor, { server }))
+}
+/** A server, website or machine that belongs to this person or is shared with them. */
+export async function isOwn(actor: Actor, at: { server?: string | null; vm?: string | null }) {
+  if (at.server) return !!(await serverAccess({ ...actor, grants: [] }, at.server))
+  if (!at.vm || !/^[0-9a-f-]{36}$/i.test(at.vm)) return false
+  const v = await db.selectFrom('vms').select('owner_id').where('id', '=', at.vm).executeTakeFirst()
+  return v?.owner_id === actor.userId
 }
 export const adminRights = (a: Actor) => allAdminPermissions.filter((p) => canAdmin(a, p))

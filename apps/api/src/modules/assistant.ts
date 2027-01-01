@@ -15,7 +15,7 @@ import {
 } from '../assistant/access.ts'
 import { find } from '../assistant/catalog.ts'
 import { complete, endpoint } from '../assistant/llm.ts'
-import { changed, go, loadChat, type MessageMeta, partial } from '../assistant/run.ts'
+import { changed, go, loadChat, type MessageMeta, partial, ROLE } from '../assistant/run.ts'
 import { audit, diff } from '../core/audit.ts'
 import { encrypt, uuidv7 } from '../core/crypto.ts'
 import { ApiError, conflict, isUnique, notFound } from '../core/errors.ts'
@@ -47,6 +47,8 @@ const actionView = z.object({
   input: z.any(),
   changes: z.boolean(),
   sensitive: z.boolean(),
+  /** The own rights of the person are not enough. It would use their administrator role. */
+  admin: z.boolean(),
   status: z.enum(['queued', 'waiting', 'approved', 'running', 'done', 'failed', 'denied', 'skipped']),
   /** Why a person has to decide, in the words of the model. */
   reason: z.string().nullable(),
@@ -219,6 +221,7 @@ export default function assistant(app: FastifyInstance) {
                 input: x.input,
                 changes: x.changes,
                 sensitive: x.sensitive,
+                admin: x.admin,
                 status: x.status as 'done',
                 reason: x.reason,
                 result: x.result && x.result.length > 4000 ? `${x.result.slice(0, 4000)}…` : x.result,
@@ -386,7 +389,7 @@ export default function assistant(app: FastifyInstance) {
     body: z.object({
       actions: z.array(z.uuid()).min(1).max(40),
       allow: z.boolean(),
-      /** Also allow the same kind of action for the rest of this conversation. */
+      /** Also allow the same kind of action for the rest of this conversation, or the use of the administrator role. */
       always: z.boolean().default(false),
       /** With a plan: you have read and accept the EULA of Minecraft. */
       eula: z.boolean().default(false),
@@ -410,7 +413,12 @@ export default function assistant(app: FastifyInstance) {
           return !!p && 'elevated' in p && !!p.elevated
         }
         if (list.some(strict) && !actor.elevated) throw new ApiError(403, 'elevation_required')
-        const kinds = body.always ? list.filter((x) => !x.sensitive && x.kind).map((x) => x.kind) : []
+        const kinds = body.always
+          ? list.flatMap((x) =>
+              // Then the role may be used. What is done with it is still looked at each time.
+              x.admin ? [ROLE] : !x.sensitive && x.kind ? [x.kind] : [],
+            )
+          : []
         await db.transaction().execute(async (trx) => {
           for (const x of list)
             await trx

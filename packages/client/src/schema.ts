@@ -30141,6 +30141,7 @@ export interface operations {
                                 input: unknown;
                                 changes: boolean;
                                 sensitive: boolean;
+                                admin: boolean;
                                 /** @enum {string} */
                                 status: "queued" | "waiting" | "approved" | "running" | "done" | "failed" | "denied" | "skipped";
                                 reason: string | null;
