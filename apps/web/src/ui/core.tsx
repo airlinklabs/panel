@@ -23,6 +23,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
+import type { ApiError } from '../lib/api.ts'
 import { codeText, errorText, fieldErrors } from '../lib/errors.ts'
 import { t } from '../lib/i18n.ts'
 import { usePrefs } from '../lib/prefs.ts'
@@ -408,7 +409,9 @@ export function Form({
       <Errors value={fields}>{children}</Errors>
       {!!a.error && (
         <Note kind="bad">
-          {errorText(a.error)}
+          {Object.keys(fields).length > 0
+            ? codeText((a.error as ApiError).code, (a.error as ApiError).params)
+            : errorText(a.error)}
           {Object.keys(fields).length > 0 && (
             <ul className="mt-1 list-disc ps-5 text-sm">
               {Object.entries(fields)

@@ -504,6 +504,8 @@ export function errorText(e: unknown): string {
   if (e.code === 'validation_failed') {
     const i = e.params.issues?.[0]
     if (i && !i.path) return issueText(i)
+    // Without a form around it, nothing else would say which value is meant.
+    if (i) return `${codeText(e.code)} ${i.path.replace(/^body\./, '')}: ${issueText(i)}`
   }
   return codeText(e.code, e.params)
 }
